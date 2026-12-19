@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import android.net.Uri
 import androidx.annotation.StringRes
 import com.patchbrush.R
 
@@ -91,8 +92,11 @@ data class EditorUiState(
     val busy: Boolean = false,
     /** Finished share of the running fill; null when none runs. */
     val progress: Float? = null,
+    val saving: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val dirty: Boolean = false,
+    /** An image another app sent while this one has unsaved changes. */
+    val offered: Uri? = null,
     val message: Message? = null,
 )

@@ -54,6 +54,12 @@ The Smart Patch Tool uses the fill from `src/shared/inpaint.ts` at vsgallery com
 
 The current web editor has a newer fill with an "accuracy" setting. That fill is not part of this port. The area searched is the hole plus a margin of at least 24 px (`contextRect`). The Search area option sets the margin as a share of the hole's longer side: Near 50%, Normal 75% (the default) or Wide 150%.
 
+## Saving
+
+- Save writes over the original only when the app may write to it, can encode its format and holds it complete: at full size and not one frame of an animation. If writing fails, the original is put back. Otherwise it opens the system dialog for a copy. Photos from the Photo Picker are read-only, so they always go that way.
+- PNG, JPEG and WebP keep their format. Other formats become JPEG, or PNG when they have transparency.
+- JPEG files keep the camera, date and location data that Android lets the app read. The embedded thumbnail is dropped, because it would still show the unedited image. Edited Ultra HDR photos lose their gain map for the same reason and are saved in standard range.
+
 ## Modules
 
 - `core`: pure Kotlin with no Android imports. Holds inpainting, selection masks, brush dabs, layer maths and the document model (layers, edits, undo history). It works on plain pixel arrays and is tested on the JVM.

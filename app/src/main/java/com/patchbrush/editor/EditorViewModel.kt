@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.patchbrush.R
 import core.LRect
 import core.Point
+import core.document.History
+import core.document.PixelChange
 import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
@@ -38,6 +40,7 @@ class EditorViewModel(
     private val store: ToolSettingsStore,
     private val inpainter: Inpainter,
     private val load: suspend (Uri) -> EditorImage,
+    private val write: suspend (EditorImage, Uri) -> Unit,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
@@ -49,7 +52,7 @@ class EditorViewModel(
     private var openJob: Job? = null
     private var fillJob: Job? = null
     private var selectJob: Job? = null
-    private var lastEdit: ImageEdit? = null
+    private var afterSave: Uri? = null
 
     /** Where the selection drag started. */
     private var anchor = Point(0.0, 0.0)
@@ -73,9 +76,10 @@ class EditorViewModel(
         openJob?.cancel()
         openJob = viewModelScope.launch {
             try {
-                canvas.show(load(uri), savedView)
-                lastEdit = null
-                state.update { it.copy(message = null, canUndo = false, dirty = false, selectionPresent = false) }
+                val image = load(uri)
+                canvas.show(image, savedView)
+                state.update { it.copy(message = null, selectionPresent = false) }
+                showHistory(image)
             } catch (_: IOException) {
                 showMessage(R.string.open_failed)
             } catch (_: SecurityException) {
@@ -83,6 +87,20 @@ class EditorViewModel(
             }
         }
     }
+
+    /** Opens an image that another app sent; asks first when there are unsaved changes. */
+    fun offer(uri: Uri) = if (ui.value.dirty) state.update { it.copy(offered = uri) } else open(uri)
+
+    /** Opens `uri` once the next save succeeds. */
+    fun openAfterSave(uri: Uri) {
+        afterSave = uri
+    }
+
+    fun saveAborted() {
+        afterSave = null
+    }
+
+    fun declineOffer() = state.update { it.copy(offered = null) }
 
     fun showMessage(message: Int) = state.update { it.copy(message = Message(message)) }
 
@@ -210,49 +228,81 @@ class EditorViewModel(
         }
     }
 
-    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions): List<FilledRegion> {
+    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions): List<PixelChange> {
         val start = SystemClock.elapsedRealtime()
         val total = regions.sumOf { it.hole.size.toLong() }.toFloat()
         var finished = 0L
         val filled = regions.map { region ->
             val area = region.area
-            val rgba = withContext(Dispatchers.Default) { image.bitmap.rgba(area) }
+            val rgba = withContext(Dispatchers.Default) { image.surface.read(area) }
             val before = finished
             val result = inpainter.fill(rgba, area.w, area.h, region.hole, options) { done ->
                 state.update { it.copy(progress = (before + done * region.hole.size) / total) }
             }
             finished += region.hole.size
-            FilledRegion(region, result)
+            PixelChange(area, result)
         }
         val sizes = regions.joinToString { "${it.area.w}x${it.area.h}" }
         Log.i(TAG, "Filled areas of $sizes px in ${SystemClock.elapsedRealtime() - start} ms")
         return filled
     }
 
-    private suspend fun apply(image: EditorImage, filled: List<FilledRegion>) {
-        val edit = withContext(Dispatchers.Default) {
-            val edit = ImageEdit(image, filled.map { it.region.area }, ui.value.dirty)
-            filled.forEach(image.bitmap::write)
-            edit
-        }
+    private suspend fun apply(image: EditorImage, filled: List<PixelChange>) {
+        withContext(Dispatchers.Default) { image.history.apply(filled) }
         if (canvas.image !== image) return
-        lastEdit = edit
         canvas.pixelsChanged()
-        state.update { it.copy(canUndo = true, dirty = true, message = Message(R.string.fill_done, offersUndo = true)) }
+        showHistory(image)
+        state.update { it.copy(message = Message(R.string.fill_done, offersUndo = true)) }
     }
 
-    fun undo() {
-        val edit = lastEdit ?: return
+    private fun showHistory(image: EditorImage) {
+        if (canvas.image !== image) return
+        val history = image.history
+        state.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo, dirty = history.mark != image.savedMark) }
+    }
+
+    fun undo() = step(History::undo)
+
+    fun redo() = step(History::redo)
+
+    private fun step(move: (History) -> Unit) {
+        val image = canvas.image ?: return
         if (ui.value.busy) return
-        lastEdit = null
-        state.update { it.copy(busy = true, canUndo = false, message = null) }
+        state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
-            withContext(Dispatchers.Default) { edit.undo() }
-            if (canvas.image === edit.image) {
+            try {
+                withContext(Dispatchers.Default) { move(image.history) }
                 canvas.pixelsChanged()
-                state.update { it.copy(dirty = edit.wasDirty) }
+                showHistory(image)
+            } catch (_: OutOfMemoryError) {
+                showMessage(R.string.undo_out_of_memory)
+            } finally {
+                state.update { it.copy(busy = false) }
             }
-            state.update { it.copy(busy = false) }
+        }
+    }
+
+    /** Writes the image to `target`, or over the file it came from. */
+    fun save(target: Uri? = null) {
+        val image = canvas.image ?: return
+        val uri = target ?: image.source?.uri ?: return
+        if (ui.value.busy) return
+        state.update { it.copy(busy = true, saving = true, message = null) }
+        viewModelScope.launch {
+            try {
+                write(image, uri)
+                image.savedMark = image.history.mark
+                showHistory(image)
+                showMessage(R.string.saved)
+                afterSave?.let(::open)
+            } catch (_: IOException) {
+                showMessage(R.string.save_failed)
+            } catch (_: SecurityException) {
+                showMessage(R.string.save_failed)
+            } finally {
+                afterSave = null
+                state.update { it.copy(busy = false, saving = false) }
+            }
         }
     }
 

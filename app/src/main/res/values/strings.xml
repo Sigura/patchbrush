@@ -5,7 +5,11 @@
     <string name="open_image">Open image</string>
     <string name="open_failed">This image could not be opened</string>
     <string name="no_picker">This device has no app for choosing images</string>
-    <string name="save_unavailable">Saving is not available yet</string>
+    <string name="no_save_dialog">This device has no app for choosing where to save</string>
+    <string name="saving">Saving…</string>
+    <string name="saved">Saved</string>
+    <string name="save_failed">The image could not be saved</string>
+    <string name="undo_out_of_memory">Not enough memory for this step</string>
 
     <string name="canvas">Image canvas</string>
     <string name="image_status">%1$d x %2$d, %3$d%%</string>

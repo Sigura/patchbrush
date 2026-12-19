@@ -3,6 +3,7 @@ package com.patchbrush.editor
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,17 @@ fun EditorScreen(model: EditorViewModel, onExit: () -> Unit) {
         WindowWidthSizeClass.MEDIUM -> EditorLayout.MEDIUM
         else -> EditorLayout.EXPANDED
     }
+    val image = model.canvas.image
+    val saveAs = rememberLauncherForActivityResult(CreateDocument((image?.format ?: ImageFormat.PNG).mimeType)) { if (it != null) model.save(it) else model.saveAborted() }
+    val saveCopy = {
+        try {
+            if (image != null) saveAs.launch(image.copyName)
+        } catch (_: ActivityNotFoundException) {
+            model.saveAborted()
+            model.showMessage(R.string.no_save_dialog)
+        }
+    }
+    val save = { if (image?.canReplaceSource == true) model.save() else saveCopy() }
     val actions = EditorActions(
         selectTool = model::selectTool,
         changeSettings = model::changeSettings,
@@ -36,8 +48,12 @@ fun EditorScreen(model: EditorViewModel, onExit: () -> Unit) {
             }
         },
         undo = model::undo,
-        save = { model.showMessage(R.string.save_unavailable) },
-        saveCopy = { model.showMessage(R.string.save_unavailable) },
+        redo = model::redo,
+        save = save,
+        saveCopy = saveCopy,
+        openOffered = model::open,
+        saveThenOpen = { model.openAfterSave(it); save() },
+        declineOffer = model::declineOffer,
         cancelFill = model::cancelFill,
         applyMask = model::applyMask,
         clearMask = model::clearMask,

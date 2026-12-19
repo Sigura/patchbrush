@@ -12,14 +12,21 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
 import core.LRect
 import core.Point
+import core.document.History
 import core.mask.maskOutline
 import core.mask.rectMask
 import core.view.ViewBounds
 import core.view.ViewTransform
 
 /** `width` and `height` are the real size of the image; `bitmap` can be smaller. */
-class EditorImage(val bitmap: Bitmap, val width: Int, val height: Int) {
+class EditorImage(val bitmap: Bitmap, val width: Int, val height: Int, val source: ImageSource? = null) {
     val drawable = bitmap.asImageBitmap()
+    val surface = BitmapSurface(bitmap)
+    val history = History(surface, Runtime.getRuntime().maxMemory() / 4)
+
+    /** The history state that is in a file. */
+    @Volatile
+    var savedMark = history.mark
 }
 
 /** A painted path in image coordinates. */

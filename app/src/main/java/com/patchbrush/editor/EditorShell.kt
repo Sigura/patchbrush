@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -113,6 +114,9 @@ class EditorActions(
     val fillSelection: () -> Unit = {},
     val deselect: () -> Unit = {},
     val messageShown: (Message) -> Unit = {},
+    val openOffered: (Uri) -> Unit = {},
+    val saveThenOpen: (Uri) -> Unit = {},
+    val declineOffer: () -> Unit = {},
     val exit: () -> Unit = {},
 )
 
@@ -175,7 +179,10 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
     if (layersOpen && layout != EditorLayout.EXPANDED) {
         ModalBottomSheet(onDismissRequest = { layersOpen = false }) { LayerList(canvas, Modifier.padding(16.dp)) }
     }
-    leave?.let { UnsavedDialog(onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
+    leave?.let { UnsavedDialog(!ui.busy, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
+    ui.offered?.let {
+        UnsavedDialog(!ui.busy, { actions.saveThenOpen(it) }, { actions.openOffered(it) }, actions.declineOffer)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -190,13 +197,13 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
         navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, labels) { confirmThen(actions.exit) } },
         actions = {
             BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, onClick = actions.undo)
-            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo, onClick = actions.redo)
+            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo && !ui.busy, onClick = actions.redo)
             BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, press) {}
             Box {
                 BarButton(Icons.Outlined.Save, R.string.save_menu, labels) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                    MenuItem(R.string.save, ui.dirty) { menuOpen = false; actions.save() }
-                    MenuItem(R.string.save_copy, ui.dirty) { menuOpen = false; actions.saveCopy() }
+                    MenuItem(R.string.save, ui.dirty && !ui.busy) { menuOpen = false; actions.save() }
+                    MenuItem(R.string.save_copy, ui.dirty && !ui.busy) { menuOpen = false; actions.saveCopy() }
                     HorizontalDivider()
                     MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
                 }
@@ -296,6 +303,7 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
             Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
         }
         if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter))
+        if (ui.saving) Chip(Modifier.align(Alignment.TopCenter)) { Text(stringResource(R.string.saving)) }
         MessageBar(ui.message, actions, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -414,12 +422,12 @@ private fun LayerList(canvas: CanvasState, modifier: Modifier) {
 }
 
 @Composable
-private fun UnsavedDialog(onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
+private fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.unsaved_title)) },
         text = { Text(stringResource(R.string.unsaved_text)) },
-        confirmButton = { TextButton({ onClose(); onSave() }) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton({ onClose(); onSave() }, enabled = canSave) { Text(stringResource(R.string.save)) } },
         dismissButton = {
             Row {
                 TextButton({ onClose(); onDiscard() }) { Text(stringResource(R.string.discard)) }
