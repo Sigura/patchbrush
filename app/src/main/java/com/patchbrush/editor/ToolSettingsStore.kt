@@ -35,6 +35,10 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             tolerance = p[TOLERANCE] ?: d.tolerance,
             cropRatio = CropRatio.entries.find { it.name == p[CROP_RATIO] } ?: d.cropRatio,
             cropSnap = p[CROP_SNAP] ?: d.cropSnap,
+            searchArea = SearchArea.entries.find { it.name == p[SEARCH_AREA] } ?: d.searchArea,
+            patchRadius = p[PATCH_RADIUS] ?: d.patchRadius,
+            autoApply = p[AUTO_APPLY] ?: d.autoApply,
+            showMask = p[SHOW_MASK] ?: d.showMask,
         )
     }
 
@@ -57,6 +61,10 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             it[TOLERANCE] = s.tolerance
             it[CROP_RATIO] = s.cropRatio.name
             it[CROP_SNAP] = s.cropSnap
+            it[SEARCH_AREA] = s.searchArea.name
+            it[PATCH_RADIUS] = s.patchRadius
+            it[AUTO_APPLY] = s.autoApply
+            it[SHOW_MASK] = s.showMask
         }
     }
 
@@ -78,5 +86,9 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
         val TOLERANCE = intPreferencesKey("tolerance")
         val CROP_RATIO = stringPreferencesKey("crop_ratio")
         val CROP_SNAP = intPreferencesKey("crop_snap")
+        val SEARCH_AREA = stringPreferencesKey("search_area")
+        val PATCH_RADIUS = intPreferencesKey("patch_radius")
+        val AUTO_APPLY = booleanPreferencesKey("auto_apply")
+        val SHOW_MASK = booleanPreferencesKey("show_mask")
     }
 }

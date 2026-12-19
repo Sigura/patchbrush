@@ -34,6 +34,7 @@ suspend fun loadImage(resolver: ContentResolver, uri: Uri): EditorImage = withCo
     if (width <= 0 || height <= 0) throw IOException("Not a readable image")
     options.inSampleSize = sampleSize(width, height, maxBitmapSide(), MAX_PIXELS)
     options.inJustDecodeBounds = false
+    options.inMutable = true
     val decoded = resolver.open(uri) { BitmapFactory.decodeStream(it, null, options) }
         ?: throw IOException("Not a readable image")
     val orientation = resolver.open(uri) {

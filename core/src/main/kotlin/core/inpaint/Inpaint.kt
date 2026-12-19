@@ -15,6 +15,8 @@ class NotEnoughSurroundingsException :
 
 private const val MAX_THREADS = 8
 
+const val DEFAULT_MARGIN_FACTOR = 0.75
+
 /** RGBA as floats; `hole` is 1 where the pixel has to be rebuilt. */
 private class Level(val w: Int, val h: Int, val img: FloatArray, val hole: ByteArray)
 
@@ -457,9 +459,12 @@ internal fun inpaint(
     return out
 }
 
-/** Area worth giving the solver: the hole bounds plus a margin (at least `minMargin`), clamped to w×h. */
-fun contextRect(hole: IntRect, w: Int, h: Int, minMargin: Int = 24): IntRect {
-    val m = max(minMargin, (max(hole.w, hole.h) * 0.75).roundToInt())
+/**
+ * Area worth giving the solver: the hole bounds plus a margin, clamped to w×h. The margin is
+ * `marginFactor` times the longer side of the hole, and at least `minMargin`.
+ */
+fun contextRect(hole: IntRect, w: Int, h: Int, minMargin: Int = 24, marginFactor: Double = DEFAULT_MARGIN_FACTOR): IntRect {
+    val m = max(minMargin, (max(hole.w, hole.h) * marginFactor).roundToInt())
     val x0 = max(0, hole.x - m)
     val y0 = max(0, hole.y - m)
     val x1 = min(w, hole.x + hole.w + m)

@@ -1,10 +1,15 @@
 package core.inpaint
 
 import core.IntRect
+import core.LRect
+import core.Point
 import core.image
+import core.mask.maskBounds
+import core.mask.rectMask
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +56,35 @@ class InpaintTest {
     fun contextRectAddsAMarginAndClamps() {
         assertEquals(IntRect(20, 20, 70, 80), contextRect(IntRect(50, 50, 10, 40), 200, 100))
         assertEquals(IntRect(0, 0, 10, 10), contextRect(IntRect(0, 0, 4, 4), 10, 10, 24))
+    }
+
+    @Test
+    fun marginFactorScalesTheSearchArea() {
+        val hole = IntRect(200, 200, 100, 40)
+        assertEquals(IntRect(150, 150, 200, 140), contextRect(hole, 600, 600, marginFactor = 0.5))
+        assertEquals(IntRect(125, 125, 250, 190), contextRect(hole, 600, 600, marginFactor = 0.75))
+        assertEquals(IntRect(50, 50, 400, 340), contextRect(hole, 600, 600, marginFactor = 1.5))
+    }
+
+    @Test
+    fun nearStrokesShareARegionAndDistantOnesDoNot() {
+        fun dot(x: Double, y: Double) = Stroke(listOf(Point(x, y)), 20.0)
+        val near = strokeRegions(listOf(dot(100.0, 100.0), dot(140.0, 100.0)), 1000, 800)
+        assertEquals(listOf(contextRect(IntRect(90, 90, 60, 20), 1000, 800)), near.map { it.area })
+        assertEquals(IntRect(45, 45, 60, 20), maskBounds(near[0].hole, near[0].area.w, near[0].area.h))
+
+        val far = strokeRegions(listOf(dot(100.0, 100.0), dot(900.0, 700.0)), 1000, 800)
+        assertEquals(listOf(IntRect(66, 66, 68, 68), IntRect(866, 666, 68, 68)), far.map { it.area })
+        assertEquals(emptyList<FillRegion>(), strokeRegions(listOf(dot(-50.0, 100.0)), 1000, 800))
+    }
+
+    @Test
+    fun maskRegionCutsTheHoleOutOfTheSelection() {
+        val region = maskRegion(rectMask(200, 100, LRect(50.0, 50.0, 10.0, 40.0)), 200, 100)!!
+        assertEquals(IntRect(20, 20, 70, 80), region.area)
+        assertEquals(IntRect(30, 30, 10, 40), maskBounds(region.hole, 70, 80))
+        assertEquals(400, region.hole.count { it.toInt() == 1 })
+        assertNull(maskRegion(ByteArray(20), 5, 4))
     }
 
     @Test

@@ -17,7 +17,7 @@ The features come from the image editor in `Sigura/vsgallery` (local checkout `/
 | Eraser | E | Same stroke options as the brush |
 | Wet paint | R | Smudges existing colours and mixes in the brush colour; adds wetness and mix (0 = smudge only) |
 | Clone stamp | S | Alt + click sets the source; can sample the visible image instead of the active layer |
-| Smart Patch | J | Fills the painted area on release; search area ("accuracy", 0 to 100 in steps of 25) and patch radius (2 to 8 px) |
+| Smart Patch | J | Fills the painted area on release, or several areas at once with Apply; search area (Near, Normal, Wide), detail size (patch radius, 2 to 8 px) and a switch for the mask overlay |
 | Eyedropper | I | Sample size 1 px, 3×3 or 5×5; recent colours |
 | Crop | C | Free, original ratio, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16; size can snap to multiples of 8 or 64 |
 | Move layer | V | Drag to move, corner handles scale, Shift keeps the ratio, arrow keys nudge |
@@ -52,7 +52,7 @@ Leave behind the slideshow taskbar delay, the slideshow window checks and the fi
 
 The Smart Patch Tool uses the fill from `src/shared/inpaint.ts` at vsgallery commit `b590e25`: multi-scale PatchMatch with patch voting, after Wexler et al. 2007. It is ported to `core.inpaint` and checked against golden files from the web editor. No Krita code is used.
 
-The current web editor has a newer fill with an "accuracy" setting. That setting is not part of this port: the area searched is the hole plus a margin of 75% of its longer side, at least 24 px (`contextRect`).
+The current web editor has a newer fill with an "accuracy" setting. That fill is not part of this port. The area searched is the hole plus a margin of at least 24 px (`contextRect`). The Search area option sets the margin as a share of the hole's longer side: Near 50%, Normal 75% (the default) or Wide 150%.
 
 ## Modules
 

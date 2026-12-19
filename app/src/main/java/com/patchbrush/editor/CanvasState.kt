@@ -4,12 +4,16 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
+import core.LRect
 import core.Point
+import core.mask.maskOutline
+import core.mask.rectMask
 import core.view.ViewBounds
 import core.view.ViewTransform
 
@@ -23,6 +27,20 @@ class HealStroke(val diameter: Double) {
     val points = mutableStateListOf<Point>()
 }
 
+/**
+ * Selected pixels of the bitmap: one byte per pixel of `mask`, 1 where selected. `outline` holds
+ * the border as segments, see [maskOutline].
+ */
+class Selection(val mask: ByteArray, val outline: IntArray)
+
+/** Selects a rectangle given in image coordinates; null when it covers no pixel. */
+fun EditorImage.select(r: LRect): Selection? {
+    val k = bitmap.width.toDouble() / width
+    val mask = rectMask(bitmap.width, bitmap.height, LRect(r.x * k, r.y * k, r.w * k, r.h * k))
+    val outline = maskOutline(mask, bitmap.width, bitmap.height)
+    return if (outline.isEmpty()) null else Selection(mask, outline)
+}
+
 /** Pointer position in canvas pixels; `touch` is true while a finger covers it. */
 data class BrushCursor(val x: Float, val y: Float, val touch: Boolean)
 
@@ -33,7 +51,20 @@ class CanvasState {
         private set
     var view by mutableStateOf(ViewTransform(1.0, 0.0, 0.0))
         private set
+
+    /** Goes up whenever the pixels or the image change. */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    /** The stroke being painted. */
     var stroke by mutableStateOf<HealStroke?>(null)
+
+    /** Finished strokes that wait for a fill or are being filled. */
+    val mask = mutableStateListOf<HealStroke>()
+    var selection by mutableStateOf<Selection?>(null)
+
+    /** The selection rectangle being dragged, in image coordinates. */
+    var dragged by mutableStateOf<LRect?>(null)
     var cursor by mutableStateOf<BrushCursor?>(null)
     var comparing by mutableStateOf(false)
 
@@ -51,7 +82,11 @@ class CanvasState {
     /** `saved` is a view stored by [saveView] for the same image. */
     fun show(image: EditorImage, saved: Bundle? = null) {
         this.image = image
+        revision++
         stroke = null
+        mask.clear()
+        selection = null
+        dragged = null
         fitted = true
         if (saved == null) {
             bounds(size)?.let { view = it.fit }
@@ -62,6 +97,10 @@ class CanvasState {
         view = ViewTransform(saved.getDouble("scale"), saved.getDouble("tx"), saved.getDouble("ty"))
         size = IntSize(saved.getInt("w"), saved.getInt("h"))
         if (current != IntSize.Zero) resize(current)
+    }
+
+    fun pixelsChanged() {
+        revision++
     }
 
     fun saveView() = Bundle().apply {

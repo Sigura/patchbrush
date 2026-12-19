@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,7 +25,10 @@ import androidx.compose.ui.test.performMultiModalInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import core.Point
 import core.mask.maskBounds
+import core.mask.strokeMask
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -43,20 +47,24 @@ class HealPaintingTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val inpainter = CountingInpainter()
-    private val model = testModel(inpainter)
-    private val canvas = model.canvas
+    private var inpainter = CountingInpainter()
+    private var model = testModel(inpainter)
+    private val canvas get() = model.canvas
     private var window by mutableStateOf(DpSize(400.dp, 800.dp))
     private var layout by mutableStateOf(EditorLayout.COMPACT)
 
-    private fun show(tool: Tool = Tool.HEAL) {
-        canvas.show(testImage())
+    private fun show(tool: Tool = Tool.HEAL, image: EditorImage = testImage()) {
+        canvas.show(image)
         model.selectTool(tool)
         rule.setContent {
             val ui by model.ui.collectAsState()
             EditorTheme {
                 Box(Modifier.requiredSize(window).testTag("window")) {
-                    EditorShell(ui, canvas, model, layout, EditorActions(cancelFill = model::cancelFill))
+                    EditorShell(ui, canvas, model, layout, EditorActions(
+                        changeSettings = model::changeSettings, undo = model::undo, cancelFill = model::cancelFill,
+                        applyMask = model::applyMask, clearMask = model::clearMask,
+                        fillSelection = model::fillSelection, deselect = model::deselect, messageShown = model::messageShown,
+                    ))
                 }
             }
         }
@@ -85,7 +93,7 @@ class HealPaintingTest {
     }
 
     /** Screen position of an image point. */
-    private fun at(x: Double, y: Double) = canvas.view.toScreen(core.Point(x, y)).let { Offset(it.x.toFloat(), it.y.toFloat()) }
+    private fun at(x: Double, y: Double) = canvas.view.toScreen(Point(x, y)).let { Offset(it.x.toFloat(), it.y.toFloat()) }
 
     @Test
     fun dragPaintsTheOverlayFillsOnceAndCancelReturnsToIdle() {
@@ -114,6 +122,132 @@ class HealPaintingTest {
         rule.onNodeWithTag("fill-progress").assertDoesNotExist()
         assertNull(canvas.stroke)
         assertEquals("a touch during the fill starts nothing", 1, inpainter.calls)
+    }
+
+    private fun useRealFill() {
+        inpainter = CountingInpainter(PatchMatchInpainter())
+        model = testModel(inpainter)
+    }
+
+    /** The checkerboard of [testImage] with a red square at 180..219 x 140..179. */
+    private fun markedImage() = testImage().also {
+        it.bitmap.setPixels(IntArray(40 * 40) { RED }, 0, 40, 180, 140, 40, 40)
+    }
+
+    private fun isRed(argb: Int) = (argb shr 16 and 255) > (argb shr 8 and 255) + 40
+
+    private fun setBrush(imagePixels: Float, autoApply: Boolean = true) =
+        model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = imagePixels, autoApply = autoApply))
+
+    @Test
+    fun healReplacesTheMarkedSquareAndUndoBringsItBack() {
+        useRealFill()
+        val image = markedImage()
+        val before = image.pixels()
+        show(image = image)
+        setBrush(70f)
+        node().performTouchInput { down(at(190.0, 160.0)); moveTo(at(210.0, 160.0)); up() }
+        waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
+
+        val after = image.pixels()
+        val painted = strokeMask(listOf(Point(190.0, 160.0), Point(210.0, 160.0)), 72.0, 400, 300)
+        assertEquals("red pixels left", 0, after.count(::isRed))
+        assertEquals("pixels changed outside the mask", 0, after.indices.count { painted[it].toInt() == 0 && after[it] != before[it] })
+        assertTrue(canvas.mask.isEmpty())
+        assertTrue(model.ui.value.dirty)
+
+        rule.onNodeWithText("Area filled").assertExists()
+        capture("heal-filled")
+        rule.onNodeWithText("Undo").performClick()
+        waitUntil { !model.ui.value.dirty && !model.ui.value.busy }
+        assertArrayEquals(before, image.pixels())
+        assertTrue(!model.ui.value.canUndo)
+    }
+
+    @Test
+    fun withoutAutoApplyTwoStrokesAreFilledByOneApply() {
+        useRealFill()
+        val image = markedImage()
+        image.bitmap.setPixels(IntArray(20 * 20) { RED }, 0, 20, 40, 40, 20, 20)
+        val before = image.pixels()
+        show(image = image)
+        setBrush(70f, autoApply = false)
+        rule.onNodeWithText("Apply").assertIsNotEnabled()
+        node().performTouchInput { down(at(190.0, 160.0)); moveTo(at(210.0, 160.0)); up() }
+        node().performTouchInput { down(at(50.0, 50.0)); up() }
+        rule.waitForIdle()
+        assertEquals(2, canvas.mask.size)
+        assertEquals(0, inpainter.calls)
+        val spot = at(50.0, 50.0)
+        assertTrue(isMagenta(capture("heal-manual").getPixel(spot.x.toInt(), spot.y.toInt())))
+
+        rule.onNodeWithText("Apply").performClick()
+        waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
+        assertEquals("red pixels left", 0, image.pixels().count(::isRed))
+        assertTrue(canvas.mask.isEmpty())
+
+        rule.onNodeWithText("Undo").performClick()
+        waitUntil { !model.ui.value.dirty && !model.ui.value.busy }
+        assertArrayEquals("one undo takes both spots back", before, image.pixels())
+
+        node().performTouchInput { down(at(50.0, 50.0)); up() }
+        rule.onNodeWithText("Clear").performClick()
+        assertTrue(canvas.mask.isEmpty())
+    }
+
+    @Test
+    fun hiddenMaskIsNotDrawn() {
+        show()
+        model.changeSettings(ToolSettings(showMask = false))
+        node().performTouchInput { down(at(120.0, 150.0)); moveTo(at(280.0, 150.0)) }
+        val middle = at(200.0, 150.0)
+        assertTrue(!isMagenta(capture("heal-mask-hidden").getPixel(middle.x.toInt(), middle.y.toInt())))
+        assertNotNull(canvas.stroke)
+        node().performTouchInput { cancel() }
+    }
+
+    @Test
+    fun cancelLeavesTheImageUnchangedAndTheOptionsReachTheFill() {
+        val image = markedImage()
+        val before = image.pixels()
+        show(image = image)
+        model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, patchRadius = 5, searchArea = SearchArea.WIDE))
+        node().performTouchInput { down(at(200.0, 150.0)); up() }
+        waitUntil { inpainter.calls == 1 }
+        val scale = canvas.view.scale
+        node().performMultiModalInput { key { keyDown(Key.CtrlLeft) }; mouse { moveTo(center); scroll(-3f) }; key { keyUp(Key.CtrlLeft) } }
+        assertTrue("zoom works during a fill", canvas.view.scale > scale)
+        rule.onNodeWithText("Cancel").performClick()
+        waitUntil { !model.ui.value.busy }
+        assertArrayEquals(before, image.pixels())
+        assertTrue(!model.ui.value.canUndo)
+        assertEquals(5, inpainter.opts.patchRadius)
+        assertEquals("40 px hole and 60 px on each side", 160, inpainter.width)
+    }
+
+    @Test
+    fun fillRebuildsTheSelectedRectangle() {
+        useRealFill()
+        val image = markedImage()
+        val before = image.pixels()
+        show(Tool.RECTANGLE, image)
+        rule.onNodeWithText("Fill").assertIsNotEnabled()
+        rule.onNodeWithText("Select an area first").assertExists()
+
+        node().performTouchInput { down(at(225.0, 185.0)); moveTo(at(200.0, 150.0)); moveTo(at(175.0, 135.0)); up() }
+        waitUntil { model.ui.value.selectionPresent }
+        rule.onNodeWithText("Select an area first").assertDoesNotExist()
+        capture("selection")
+        rule.onNodeWithText("Fill").performClick()
+        waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
+        val after = image.pixels()
+        assertEquals("red pixels left", 0, after.count(::isRed))
+        val outside = after.indices.filter { it % 400 !in 174..225 || it / 400 !in 134..185 }
+        assertEquals("pixels changed outside the selection", 0, outside.count { after[it] != before[it] })
+
+        rule.onNodeWithText("Deselect").performClick()
+        assertNull(canvas.selection)
+        rule.onNodeWithText("Fill").assertIsNotEnabled()
     }
 
     @Test
@@ -212,5 +346,9 @@ class HealPaintingTest {
         node().performMultiModalInput { mouse { moveTo(Offset(200f, 300f)) } }
         assertEquals(BrushCursor(200f, 300f, touch = false), canvas.cursor)
         capture("heal-hover")
+    }
+
+    private companion object {
+        const val RED = 0xFFFF0000.toInt()
     }
 }

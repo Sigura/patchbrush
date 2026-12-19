@@ -9,8 +9,14 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.patchbrush.MainActivity
 import com.patchbrush.R
+import core.inpaint.InpaintOptions
+import core.inpaint.Inpainter
+import core.inpaint.NotEnoughSurroundingsException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,6 +92,7 @@ class EditorStateTest {
             sizeScreen = 12f, sizeImage = 34f, sizeMode = SizeMode.IMAGE, hardness = 0.1f, opacity = 0.2f, flow = 0.3f,
             spacing = 0.4f, pressureSize = false, pressureFlow = true, wetness = 0.6f, mix = 0.7f, cloneMerged = true,
             color = 0xFF123456.toInt(), sampleSize = 5, tolerance = 99, cropRatio = CropRatio.R16_9, cropSnap = 64,
+            searchArea = SearchArea.WIDE, patchRadius = 7, autoApply = false, showMask = false,
         )
         val model = testModel(store = store)
         waitFor("settings load") { runBlocking { store.load() } == ToolSettings() }
@@ -109,8 +116,101 @@ class EditorStateTest {
     fun anUnreadableImageShowsAMessage() {
         val model = testModel(load = { throw IOException("broken") })
         model.open(Uri.parse("content://test/broken"))
-        waitFor("message") { model.ui.value.message == R.string.open_failed }
+        waitFor("message") { model.ui.value.message?.text == R.string.open_failed }
         assertNull(model.canvas.image)
+    }
+
+    private fun EditorViewModel.healAt(x: Float, y: Float) {
+        selectTool(Tool.HEAL)
+        down(x, y)
+        up(x, y)
+    }
+
+    @Test
+    fun aFillOfAnImageThatChangedMeanwhileIsDropped() {
+        val release = CompletableDeferred<Unit>()
+        val inpainter = CountingInpainter(object : Inpainter {
+            override suspend fun fill(
+                rgba: ByteArray, w: Int, h: Int, hole: ByteArray, opts: InpaintOptions, progress: (Float) -> Unit,
+            ): ByteArray {
+                release.await()
+                return ByteArray(rgba.size)
+            }
+        })
+        val model = testModel(inpainter)
+        val first = testImage()
+        val second = testImage()
+        val pixels = first.pixels()
+        model.canvas.resize(IntSize(400, 300))
+        model.canvas.show(first)
+        model.healAt(200f, 150f)
+        waitFor("fill start") { inpainter.calls == 1 }
+
+        model.canvas.show(second)
+        release.complete(Unit)
+        waitFor("fill end") { !model.ui.value.busy }
+        assertEquals(R.string.fill_outdated, model.ui.value.message?.text)
+        assertArrayEquals(pixels, first.pixels())
+        assertArrayEquals(pixels, second.pixels())
+        assertFalse(model.ui.value.canUndo)
+        assertFalse(model.ui.value.dirty)
+    }
+
+    @Test
+    fun aFailedFillShowsWhyAndLeavesTheImageAlone() {
+        for ((error, text) in listOf(
+            NotEnoughSurroundingsException() to R.string.fill_no_surroundings,
+            OutOfMemoryError() to R.string.fill_out_of_memory,
+        )) {
+            val model = testModel(object : Inpainter {
+                override suspend fun fill(
+                    rgba: ByteArray, w: Int, h: Int, hole: ByteArray, opts: InpaintOptions, progress: (Float) -> Unit,
+                ): ByteArray = throw error
+            })
+            val image = testImage()
+            val pixels = image.pixels()
+            model.canvas.resize(IntSize(400, 300))
+            model.canvas.show(image)
+            model.healAt(200f, 150f)
+            waitFor("message") { model.ui.value.message?.text == text }
+            waitFor("idle") { !model.ui.value.busy }
+            assertArrayEquals(pixels, image.pixels())
+            assertTrue(model.canvas.mask.isEmpty())
+        }
+    }
+
+    @Test
+    fun cancellingAnAutomaticFillKeepsStrokesCollectedBefore() {
+        val inpainter = CountingInpainter()
+        val model = testModel(inpainter)
+        model.canvas.resize(IntSize(400, 300))
+        model.canvas.show(testImage())
+        model.changeSettings(ToolSettings(autoApply = false))
+        model.healAt(60f, 60f)
+        val collected = model.canvas.mask.toList()
+        model.changeSettings(ToolSettings(autoApply = true))
+        model.healAt(300f, 200f)
+        waitFor("fill start") { inpainter.calls == 1 }
+        model.cancelFill()
+        waitFor("fill end") { !model.ui.value.busy }
+        assertEquals(collected, model.canvas.mask.toList())
+    }
+
+    @Test
+    fun aNewRectangleReplacesTheOldSelectionAtOnce() {
+        val model = testModel()
+        model.canvas.resize(IntSize(400, 300))
+        model.canvas.show(testImage())
+        model.selectTool(Tool.RECTANGLE)
+        model.down(10f, 10f)
+        model.up(50f, 50f)
+        waitFor("selection") { model.ui.value.selectionPresent }
+        model.down(100f, 100f)
+        model.up(200f, 200f)
+        assertFalse(model.ui.value.selectionPresent)
+        waitFor("new selection") { model.ui.value.selectionPresent }
+        assertEquals(0, model.canvas.selection!!.mask[20 * 400 + 20].toInt())
+        assertEquals(1, model.canvas.selection!!.mask[150 * 400 + 150].toInt())
     }
 
     @Test
@@ -121,6 +221,7 @@ class EditorStateTest {
         file.outputStream().use { large.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         val image = loadImage(context.contentResolver, Uri.fromFile(file))
         assertEquals(7000 to 5000, image.width to image.height)
+        assertTrue("fills write into the bitmap", image.bitmap.isMutable)
         assertTrue("${image.bitmap.width}x${image.bitmap.height}", image.bitmap.width.toLong() * image.bitmap.height <= 25_000_000)
     }
 

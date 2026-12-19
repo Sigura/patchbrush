@@ -14,7 +14,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
-import com.patchbrush.editor.FakeInpainter
+import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.toolSettingsData
@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                EditorViewModel(createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData), FakeInpainter()) {
+                EditorViewModel(createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData), PatchMatchInpainter()) {
                     loadImage(app.contentResolver, it)
                 }
             }

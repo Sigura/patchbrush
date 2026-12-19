@@ -61,6 +61,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -104,6 +108,11 @@ class EditorActions(
     val save: () -> Unit = {},
     val saveCopy: () -> Unit = {},
     val cancelFill: () -> Unit = {},
+    val applyMask: () -> Unit = {},
+    val clearMask: () -> Unit = {},
+    val fillSelection: () -> Unit = {},
+    val deselect: () -> Unit = {},
+    val messageShown: (Message) -> Unit = {},
     val exit: () -> Unit = {},
 )
 
@@ -155,9 +164,9 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
                 if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
                 Column(Modifier.weight(1f)) {
                     CanvasArea(ui, canvas, input, actions, Modifier.weight(1f))
-                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, actions.changeSettings) { layersOpen = true }
+                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = true }
                 }
-                if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions.changeSettings)
+                if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions)
             }
             if (layout == EditorLayout.COMPACT) BottomRail(ui.tool, actions.selectTool)
         }
@@ -180,7 +189,7 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
         title = {},
         navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, labels) { confirmThen(actions.exit) } },
         actions = {
-            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo, onClick = actions.undo)
+            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, onClick = actions.undo)
             BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo, onClick = actions.redo)
             BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, press) {}
             Box {
@@ -274,7 +283,7 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
         val image = canvas.image
         if (image == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(ui.message ?: R.string.no_image), Modifier.padding(16.dp))
+                Text(stringResource(ui.message?.text ?: R.string.no_image), Modifier.padding(16.dp))
                 Button(actions.openImage) { Text(stringResource(R.string.open_image)) }
             }
             return@Box
@@ -286,10 +295,8 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
         Chip(Modifier.align(Alignment.BottomEnd)) {
             Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
         }
-        Column(Modifier.align(Alignment.TopCenter)) {
-            if (ui.busy) FillProgress(ui.progress, actions.cancelFill)
-            ui.message?.let { Chip { Text(stringResource(it)) } }
-        }
+        if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter))
+        MessageBar(ui.message, actions, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -301,7 +308,25 @@ private fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 }
 
 @Composable
-private fun FillProgress(progress: Float, onCancel: () -> Unit) = Chip(Modifier.testTag("fill-progress")) {
+private fun MessageBar(message: Message?, actions: EditorActions, modifier: Modifier) {
+    val host = remember { SnackbarHostState() }
+    val text = message?.let { stringResource(it.text) }
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(message) {
+        if (message == null || text == null) return@LaunchedEffect
+        val result = if (message.offersUndo) {
+            host.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+        } else {
+            host.showSnackbar(text)
+        }
+        if (result == SnackbarResult.ActionPerformed) actions.undo()
+        actions.messageShown(message)
+    }
+    SnackbarHost(host, modifier)
+}
+
+@Composable
+private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifier) = Chip(modifier.testTag("fill-progress")) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator({ progress }, Modifier.size(20.dp))
         Text(stringResource(R.string.filling, (progress * 100).roundToInt()), Modifier.padding(start = 12.dp, end = 4.dp))
@@ -335,7 +360,7 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
 }
 
 @Composable
-private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, onLayers: () -> Unit) {
+private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, onLayers: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth(), tonalElevation = 2.dp) {
         Column {
@@ -350,9 +375,10 @@ private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, on
                     }
                 }
             }
+            ToolButtons(ui, canvas.mask.isNotEmpty(), actions, Modifier.padding(horizontal = 16.dp))
             if (open) {
                 ToolOptions(
-                    ui.tool, ui.settings, ui.selectionPresent, onChange,
+                    ui.tool, ui.settings, actions.changeSettings,
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
@@ -361,14 +387,15 @@ private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, on
 }
 
 @Composable
-private fun SidePane(ui: EditorUiState, canvas: CanvasState, onChange: (ToolSettings) -> Unit) {
+private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions) {
     Surface(Modifier.width(320.dp).fillMaxHeight(), tonalElevation = 1.dp) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
             Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
-            ToolOptions(ui.tool, ui.settings, ui.selectionPresent, onChange, Modifier.padding(vertical = 8.dp))
+            ToolOptions(ui.tool, ui.settings, actions.changeSettings, Modifier.padding(vertical = 8.dp))
+            ToolButtons(ui, canvas.mask.isNotEmpty(), actions)
             HorizontalDivider()
             LayerList(canvas, Modifier.padding(top = 16.dp))
         }

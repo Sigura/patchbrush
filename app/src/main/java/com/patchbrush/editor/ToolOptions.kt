@@ -39,7 +39,7 @@ private val COLORS = listOf(
 /** The options of `tool`, as a column that the caller makes scrollable. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolOptions(tool: Tool, s: ToolSettings, selectionPresent: Boolean, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
+fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             ValueSlider(R.string.option_size, s.size, BRUSH_SIZES, stringResource(R.string.value_px, s.size.roundToInt())) { onChange(s.withSize(it)) }
@@ -72,6 +72,19 @@ fun ToolOptions(tool: Tool, s: ToolSettings, selectionPresent: Boolean, onChange
             Tool.WAND -> ValueSlider(R.string.option_tolerance, s.tolerance.toFloat(), 0f..255f, s.tolerance.toString()) {
                 onChange(s.copy(tolerance = it.roundToInt()))
             }
+            Tool.HEAL -> {
+                Labelled(R.string.option_search_area) {
+                    Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                }
+                ValueSlider(
+                    R.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
+                    stringResource(R.string.value_px, s.patchRadius), steps = 5,
+                ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Toggle(R.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
+                    Toggle(R.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
+                }
+            }
             Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
             else -> Unit
         }
@@ -79,14 +92,43 @@ fun ToolOptions(tool: Tool, s: ToolSettings, selectionPresent: Boolean, onChange
             FlowRow { COLORS.forEach { Swatch(it, it == s.color) { onChange(s.copy(color = it)) } } }
             Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
         }
-        if (tool == Tool.RECTANGLE || tool == Tool.LASSO || tool == Tool.WAND) {
-            FlowRow {
-                listOf(
-                    R.string.selection_fill, R.string.selection_clear, R.string.selection_invert,
-                    R.string.selection_all, R.string.selection_none,
-                ).forEach { TextButton(onClick = {}, enabled = selectionPresent) { Text(stringResource(it)) } }
+    }
+}
+
+/** Buttons that act on what is painted or selected. They stay visible while the options are closed. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ToolButtons(ui: EditorUiState, maskPresent: Boolean, actions: EditorActions, modifier: Modifier = Modifier) {
+    when (ui.tool) {
+        Tool.HEAL -> if (!ui.settings.autoApply || maskPresent && !ui.busy) {
+            FlowRow(modifier) {
+                ActionButton(R.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
+                ActionButton(R.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
             }
         }
+        Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
+            val ready = ui.selectionPresent && !ui.busy
+            FlowRow {
+                ActionButton(R.string.selection_fill, ready, actions.fillSelection)
+                listOf(R.string.selection_clear, R.string.selection_invert, R.string.selection_all)
+                    .forEach { ActionButton(it, enabled = false) {} }
+                ActionButton(R.string.selection_none, ready, actions.deselect)
+            }
+            if (!ui.selectionPresent) Text(stringResource(R.string.selection_needed), style = MaterialTheme.typography.bodySmall)
+        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun ActionButton(label: Int, enabled: Boolean, onClick: () -> Unit) =
+    TextButton(onClick, enabled = enabled) { Text(stringResource(label)) }
+
+@Composable
+private fun Labelled(label: Int, content: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
+        content()
     }
 }
 
@@ -99,14 +141,21 @@ private fun CropRatio.text(): String = when (this) {
 
 @Composable
 private fun Percent(label: Int, value: Float, min: Float, onChange: (Float) -> Unit) =
-    ValueSlider(label, value, min..1f, stringResource(R.string.value_percent, (value * 100).roundToInt()), onChange)
+    ValueSlider(label, value, min..1f, stringResource(R.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
 
 @Composable
-private fun ValueSlider(label: Int, value: Float, range: ClosedFloatingPointRange<Float>, text: String, onChange: (Float) -> Unit) {
+private fun ValueSlider(
+    label: Int,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    text: String,
+    steps: Int = 0,
+    onChange: (Float) -> Unit,
+) {
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
-        Slider(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = range)
+        Slider(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = range, steps = steps)
         Text(text, Modifier.padding(start = 8.dp).width(56.dp), style = MaterialTheme.typography.labelMedium)
     }
 }

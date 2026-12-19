@@ -20,6 +20,13 @@ enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
 
 enum class SizeMode(@StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
 
+/** How far around the hole Smart Patch looks for material, as a share of the hole's longer side. */
+enum class SearchArea(@StringRes val label: Int, val marginFactor: Double) {
+    NEAR(R.string.search_near, 0.5),
+    NORMAL(R.string.search_normal, 0.75),
+    WIDE(R.string.search_wide, 1.5),
+}
+
 /** `ratio` is width / height; null for free and for the image's own ratio. */
 enum class CropRatio(val label: String?, val ratio: Double?) {
     FREE(null, null),
@@ -55,6 +62,12 @@ data class ToolSettings(
     val tolerance: Int = 32,
     val cropRatio: CropRatio = CropRatio.FREE,
     val cropSnap: Int = 1,
+    val searchArea: SearchArea = SearchArea.NORMAL,
+    /** Smart Patch compares squares of 2 × this + 1 pixels. */
+    val patchRadius: Int = 3,
+    /** Fill on release; otherwise strokes collect until the user applies them. */
+    val autoApply: Boolean = true,
+    val showMask: Boolean = true,
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
 
@@ -66,15 +79,20 @@ data class ToolSettings(
 
 val BRUSH_SIZES = 1f..500f
 
+val PATCH_RADII = 2f..8f
+
+/** Not a data class: the same text shown again is a new message. */
+class Message(@StringRes val text: Int, val offersUndo: Boolean = false)
+
 data class EditorUiState(
     val tool: Tool = Tool.PAN,
     val settings: ToolSettings = ToolSettings(),
     val selectionPresent: Boolean = false,
     val busy: Boolean = false,
-    /** Finished share of the running fill. */
-    val progress: Float = 0f,
+    /** Finished share of the running fill; null when none runs. */
+    val progress: Float? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val dirty: Boolean = false,
-    @StringRes val message: Int? = null,
+    val message: Message? = null,
 )

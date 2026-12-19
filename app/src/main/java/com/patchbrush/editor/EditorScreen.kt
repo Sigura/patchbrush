@@ -35,9 +35,15 @@ fun EditorScreen(model: EditorViewModel, onExit: () -> Unit) {
                 model.showMessage(R.string.no_picker)
             }
         },
+        undo = model::undo,
         save = { model.showMessage(R.string.save_unavailable) },
         saveCopy = { model.showMessage(R.string.save_unavailable) },
         cancelFill = model::cancelFill,
+        applyMask = model::applyMask,
+        clearMask = model::clearMask,
+        fillSelection = model::fillSelection,
+        deselect = model::deselect,
+        messageShown = model::messageShown,
         exit = onExit,
     )
     EditorTheme { EditorShell(ui, model.canvas, model, layout, actions) }
