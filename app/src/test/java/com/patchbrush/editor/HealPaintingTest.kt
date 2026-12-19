@@ -18,6 +18,7 @@ import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -162,6 +163,26 @@ class HealPaintingTest {
         waitUntil { !model.ui.value.dirty && !model.ui.value.busy }
         assertArrayEquals(before, image.pixels())
         assertTrue(!model.ui.value.canUndo)
+    }
+
+    @Test
+    fun holdingCompareShowsTheImageAsOpened() {
+        useRealFill()
+        show(image = markedImage())
+        setBrush(70f)
+        val spot = at(200.0, 160.0)
+        fun shown(name: String) = capture(name).getPixel(spot.x.toInt(), spot.y.toInt())
+        node().performTouchInput { down(at(190.0, 160.0)); moveTo(at(210.0, 160.0)); up() }
+        waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
+        assertTrue(!isRed(shown("compare-edited")))
+
+        val compare = rule.onNodeWithContentDescription("Hold to compare")
+        compare.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        assertTrue("the original while held", isRed(shown("compare-held")))
+        compare.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(500)
+        assertTrue(!isRed(shown("compare-released")))
     }
 
     @Test

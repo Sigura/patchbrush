@@ -48,7 +48,7 @@ suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: EditorIm
     val file = File.createTempFile("save", null, cacheDir)
     val backup = File.createTempFile("backup", null, cacheDir)
     try {
-        val written = file.outputStream().use { image.bitmap.compress(image.format.encoder, QUALITY, it) }
+        val written = file.outputStream().use { image.document.flatten().bitmap.compress(image.format.encoder, QUALITY, it) }
         if (!written) throw IOException("The image could not be encoded")
         if (image.format == ImageFormat.JPEG && image.source != null) writeExif(image.source.exif, file)
         // A half-written photo is worse than a late cancel.

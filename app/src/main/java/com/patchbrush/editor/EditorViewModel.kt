@@ -10,7 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.patchbrush.R
 import core.LRect
 import core.Point
-import core.document.History
+import core.document.EditDocument
 import core.document.PixelChange
 import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
@@ -202,7 +202,7 @@ class EditorViewModel(
     private fun startFill(findRegions: (EditorImage, Double) -> List<FillRegion>, onEnd: (applied: Boolean) -> Unit = {}) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
-        val revision = canvas.revision
+        val mark = image.document.historyMark()
         val settings = ui.value.settings
         state.update { it.copy(busy = true, progress = 0f, message = null) }
         fillJob = viewModelScope.launch {
@@ -210,7 +210,7 @@ class EditorViewModel(
             try {
                 val regions = withContext(Dispatchers.Default) { findRegions(image, settings.searchArea.marginFactor) }
                 val filled = fill(image, regions, InpaintOptions(settings.patchRadius))
-                if (canvas.revision != revision) {
+                if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(R.string.fill_outdated)
                 } else {
                     // Once writing starts it has to finish, or a late Cancel would leave half a fill.
@@ -234,7 +234,7 @@ class EditorViewModel(
         var finished = 0L
         val filled = regions.map { region ->
             val area = region.area
-            val rgba = withContext(Dispatchers.Default) { image.surface.read(area) }
+            val rgba = withContext(Dispatchers.Default) { image.document.active.surface.read(area) }
             val before = finished
             val result = inpainter.fill(rgba, area.w, area.h, region.hole, options) { done ->
                 state.update { it.copy(progress = (before + done * region.hole.size) / total) }
@@ -248,7 +248,7 @@ class EditorViewModel(
     }
 
     private suspend fun apply(image: EditorImage, filled: List<PixelChange>) {
-        withContext(Dispatchers.Default) { image.history.apply(filled) }
+        withContext(Dispatchers.Default) { image.document.edit(filled) }
         if (canvas.image !== image) return
         canvas.pixelsChanged()
         showHistory(image)
@@ -257,21 +257,21 @@ class EditorViewModel(
 
     private fun showHistory(image: EditorImage) {
         if (canvas.image !== image) return
-        val history = image.history
-        state.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo, dirty = history.mark != image.savedMark) }
+        val document = image.document
+        state.update { it.copy(canUndo = document.canUndo, canRedo = document.canRedo, dirty = document.historyMark() != image.savedMark) }
     }
 
-    fun undo() = step(History::undo)
+    fun undo() = step { it.undo() }
 
-    fun redo() = step(History::redo)
+    fun redo() = step { it.redo() }
 
-    private fun step(move: (History) -> Unit) {
+    private fun step(move: (EditDocument<BitmapSurface>) -> Unit) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
         state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.Default) { move(image.history) }
+                withContext(Dispatchers.Default) { move(image.document) }
                 canvas.pixelsChanged()
                 showHistory(image)
             } catch (_: OutOfMemoryError) {
@@ -291,7 +291,7 @@ class EditorViewModel(
         viewModelScope.launch {
             try {
                 write(image, uri)
-                image.savedMark = image.history.mark
+                image.savedMark = image.document.historyMark()
                 showHistory(image)
                 showMessage(R.string.saved)
                 afterSave?.let(::open)

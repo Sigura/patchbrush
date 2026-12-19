@@ -1,6 +1,7 @@
 package com.patchbrush.editor
 
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.os.Bundle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -8,25 +9,29 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
 import core.LRect
 import core.Point
-import core.document.History
+import core.document.EditDocument
 import core.mask.maskOutline
 import core.mask.rectMask
 import core.view.ViewBounds
 import core.view.ViewTransform
 
-/** `width` and `height` are the real size of the image; `bitmap` can be smaller. */
-class EditorImage(val bitmap: Bitmap, val width: Int, val height: Int, val source: ImageSource? = null) {
-    val drawable = bitmap.asImageBitmap()
-    val surface = BitmapSurface(bitmap)
-    val history = History(surface, Runtime.getRuntime().maxMemory() / 4)
+/** `width` and `height` are the real size of the image; `document` can be smaller. */
+class EditorImage(background: Bitmap, val width: Int, val height: Int, val source: ImageSource? = null) {
+    /** The background layer has no name: the UI shows a translated one. */
+    val document = EditDocument(
+        BitmapSurface(background), "",
+        BitmapSurfaces(background.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)), Runtime.getRuntime().maxMemory() / 4,
+    )
+
+    /** The pixels of the active layer. */
+    val bitmap: Bitmap get() = document.active.surface.bitmap
 
     /** The history state that is in a file. */
     @Volatile
-    var savedMark = history.mark
+    var savedMark = document.historyMark()
 }
 
 /** A painted path in image coordinates. */

@@ -4,6 +4,8 @@ import core.IntRect
 
 /** An image that edits change in place. Buffers hold 4 bytes per pixel, row-major. */
 interface PixelSurface {
+    val width: Int
+    val height: Int
     fun read(area: IntRect): ByteArray
     fun write(area: IntRect, pixels: ByteArray)
 }
@@ -11,14 +13,17 @@ interface PixelSurface {
 class PixelChange(val area: IntRect, val pixels: ByteArray)
 
 /**
- * Applies edits to a surface and takes them back. An entry stores the pixels that are not on the
- * surface at the moment, so undo and redo swap them. Above `limitBytes` the oldest entries are
- * dropped; the newest always stays.
+ * One step of the history. It holds what is not in the document at the moment, so applying it,
+ * undoing it and redoing it are all the same exchange. A failed swap must change nothing.
  */
-class History(private val surface: PixelSurface, private val limitBytes: Long) {
-    private class Entry(val id: Int, var changes: List<PixelChange>) {
-        val bytes = changes.sumOf { it.pixels.size.toLong() }
-    }
+interface Edit {
+    val bytes: Long
+    fun swap()
+}
+
+/** Above `limitBytes` the oldest steps are dropped; the newest always stays. */
+class History(private val limitBytes: Long) {
+    private class Entry(val id: Int, val edit: Edit)
 
     private val undoable = ArrayDeque<Entry>()
     private val redoable = ArrayDeque<Entry>()
@@ -33,16 +38,14 @@ class History(private val surface: PixelSurface, private val limitBytes: Long) {
     /** Equal marks mean equal pixels. */
     val mark: Int get() = undoable.lastOrNull()?.id ?: baseMark
 
-    /** Writes `changes` as one step. Their areas must not overlap. */
-    fun apply(changes: List<PixelChange>) {
-        val entry = Entry(++lastId, changes)
-        swap(entry)
+    fun apply(edit: Edit) {
+        edit.swap()
         redoable.clear()
-        undoable.addLast(entry)
-        var bytes = undoable.sumOf { it.bytes }
+        undoable.addLast(Entry(++lastId, edit))
+        var bytes = undoable.sumOf { it.edit.bytes }
         while (bytes > limitBytes && undoable.size > 1) {
             val dropped = undoable.removeFirst()
-            bytes -= dropped.bytes
+            bytes -= dropped.edit.bytes
             baseMark = dropped.id
         }
     }
@@ -53,16 +56,21 @@ class History(private val surface: PixelSurface, private val limitBytes: Long) {
 
     private fun move(from: ArrayDeque<Entry>, to: ArrayDeque<Entry>) {
         val entry = from.lastOrNull() ?: return
-        swap(entry)
+        entry.edit.swap()
         to.addLast(from.removeLast())
     }
+}
+
+/** New pixels for areas of one surface. The areas must not overlap. */
+class PixelEdit(private val surface: PixelSurface, private var changes: List<PixelChange>) : Edit {
+    override val bytes = changes.sumOf { it.pixels.size.toLong() }
 
     /** All areas or none: a write that runs out of memory takes back the ones before it. */
-    private fun swap(entry: Entry) {
-        val current = entry.changes.map { PixelChange(it.area, surface.read(it.area)) }
+    override fun swap() {
+        val current = changes.map { PixelChange(it.area, surface.read(it.area)) }
         var written = 0
         try {
-            for (change in entry.changes) {
+            for (change in changes) {
                 surface.write(change.area, change.pixels)
                 written++
             }
@@ -70,6 +78,6 @@ class History(private val surface: PixelSurface, private val limitBytes: Long) {
             for (old in current.take(written)) surface.write(old.area, old.pixels)
             throw e
         }
-        entry.changes = current
+        changes = current
     }
 }

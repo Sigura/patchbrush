@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.LRect
 import core.Point
 import core.view.ViewTransform
 import kotlin.math.max
@@ -102,7 +104,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         canvas.revision
         val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke)
         val color = if (busy) FILLING else PAINTING
-        drawScene(image, canvas.view, strokes, color)
+        drawScene(image, canvas.comparing, canvas.view, strokes, color)
         if (!canvas.comparing) drawSelection(canvas, image)
 
         val cursor = canvas.cursor
@@ -110,22 +112,31 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         val position = Offset(cursor.x, cursor.y)
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
-        if (cursor.touch) drawLoupe(position, radius, background) { drawScene(image, canvas.view, strokes, color) }
+        if (cursor.touch) drawLoupe(position, radius, background) { drawScene(image, canvas.comparing, canvas.view, strokes, color) }
     }
 }
 
-private fun DrawScope.drawScene(image: EditorImage, view: ViewTransform, strokes: List<HealStroke>, color: Color) {
-    val bitmap = image.drawable
-    val bitmapScale = (view.scale * image.width / bitmap.width).toFloat()
-    withTransform({
-        translate(view.tx.toFloat(), view.ty.toFloat())
-        scale(bitmapScale, bitmapScale, Offset.Zero)
+private fun DrawScope.drawScene(image: EditorImage, comparing: Boolean, view: ViewTransform, strokes: List<HealStroke>, color: Color) {
+    val document = image.document
+    val scale = view.scale * image.width / document.width
+    fun draw(surface: BitmapSurface, place: LRect) = withTransform({
+        translate((view.tx + place.x * scale).toFloat(), (view.ty + place.y * scale).toFloat())
+        scale((scale * place.w / surface.width).toFloat(), (scale * place.h / surface.height).toFloat(), Offset.Zero)
     }) {
         drawImage(
-            bitmap,
-            dstSize = IntSize(bitmap.width, bitmap.height),
+            surface.drawable,
+            dstSize = IntSize(surface.width, surface.height),
             filterQuality = if (view.scale > 4) FilterQuality.None else FilterQuality.Medium,
         )
+    }
+    if (comparing) {
+        draw(document.original, LRect(0.0, 0.0, document.width.toDouble(), document.height.toDouble()))
+    } else {
+        val left = view.tx.toFloat()
+        val top = view.ty.toFloat()
+        clipRect(left, top, left + (document.width * scale).toFloat(), top + (document.height * scale).toFloat()) {
+            for (layer in document.layers) if (layer.visible) draw(layer.surface, layer.place)
+        }
     }
     withTransform({
         translate(view.tx.toFloat(), view.ty.toFloat())
