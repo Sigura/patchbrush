@@ -1,0 +1,89 @@
+# Project brief: Android image editor
+
+## Product
+
+A raster image editor for Android with layers, brush tools, selections, crop and a Smart Patch Tool (content-aware fill: paint over a spot, scratch or watermark and it is rebuilt from its surroundings).
+
+One APK runs on phones, tablets, foldables, Chromebooks and Android laptops, Samsung DeX and Android TV. Touch, pen, mouse, keyboard and TV remote are all supported inputs.
+
+## Feature source: the web editor
+
+The features come from the image editor in `Sigura/vsgallery` (local checkout `/home/sigura/vscode_img_gallery`, read on branch `claude/smart-patch-tool`). The tool list below is from `README.md` and `src/webview/detail/editor/editorBar.ts`; the code is in `src/webview/detail/editor/` and `src/shared/`.
+
+| Tool | Key | Behaviour and options |
+| --- | --- | --- |
+| Pan | H | Space + drag or the middle button pans with any tool |
+| Brush | B | Size, hardness, opacity, flow, spacing; pen pressure can control size and flow; Shift + click draws a line, Shift + drag resizes, Ctrl or Alt + click picks a colour |
+| Eraser | E | Same stroke options as the brush |
+| Wet paint | R | Smudges existing colours and mixes in the brush colour; adds wetness and mix (0 = smudge only) |
+| Clone stamp | S | Alt + click sets the source; can sample the visible image instead of the active layer |
+| Smart Patch | J | Fills the painted area on release; search area ("accuracy", 0 to 100 in steps of 25) and patch radius (2 to 8 px) |
+| Eyedropper | I | Sample size 1 px, 3×3 or 5×5; recent colours |
+| Crop | C | Free, original ratio, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16; size can snap to multiples of 8 or 64 |
+| Move layer | V | Drag to move, corner handles scale, Shift keeps the ratio, arrow keys nudge |
+| Rectangle selection | M | Shift adds, Alt subtracts |
+| Lasso | L | Freehand selection; Shift adds, Alt subtracts |
+| Magic wand | W | Contiguous selection with a tolerance of 0 to 255 per channel; Shift adds, Alt subtracts |
+
+Brush size can be set in screen pixels (constant at any zoom) or image pixels.
+
+- Selection actions: content-aware fill, clear to transparent, invert, select all, deselect.
+- Layer actions: show or hide, reorder, merge down, delete, add from the clipboard or a dropped image file. The web editor has no layer opacity or blend modes.
+- Document actions: rotate left or right, flip horizontally or vertically, undo, redo, hold to see the original, save over the original, save a copy.
+
+## Platform source: android-explorer
+
+Platform handling comes from `Sigura/android-explorer` (local checkout `/home/sigura/media_viewer`), described in its `docs/ARCHITECTURE.md`, section 3.9 "Samsung DeX and desktop windows".
+
+Reuse:
+
+- **Display switches.** `configChanges` covers orientation, size, density, keyboard, navigation and UI mode, so entering or leaving DeX does not recreate the activity. Samsung's `keepalive.density` and `multidisplay.keep_process_alive` meta-data stop older DeX versions from killing the app.
+- **Window size.** `dex.launchwidth` and `dex.launchheight` of 0 open the app full screen in DeX. Elsewhere, a `<layout>` with 100% default width and height does the same, with a 400 × 320 dp minimum. `resizeableActivity` is true.
+- **Title bar.** Desktop windows report it as a caption-bar inset, so the top bar is padded with `statusBars ∪ captionBar`, or the screen uses `safeDrawing`.
+- **Right-click.** DeX can turn an unhandled right-click into Back. `MainActivity` drops a mouse Back that arrives within 500 ms of a right-button press. The source marks this as a heuristic that still needs checking on a DeX device.
+- **Focus.** On Android 9 and older, a visible window is paused when it loses focus. Save state on `ON_PAUSE`, but do not cancel running work until `ON_STOP`.
+- **Desktop detection.** Samsung's `semDesktopModeEnabled`, read by reflection, for DeX and `FEATURE_PC` for Chromebooks, read again on every configuration change.
+- **Drag, drop and clipboard.** Drag out with `startDragAndDrop` and `FileProvider` URIs; take drops with `dragAndDropTarget` and `requestDragAndDropPermissions`; Ctrl + C and Ctrl + V use content URIs. Here a dropped or pasted image becomes a layer.
+- **Android TV.** From the manifest: a `LEANBACK_LAUNCHER` entry, with leanback and touchscreen declared as not required.
+
+Leave behind the slideshow taskbar delay, the slideshow window checks and the file move and copy rules for drops, which only serve a file browser.
+
+## Smart Patch source
+
+The Smart Patch Tool uses the fill from `src/shared/inpaint.ts` at vsgallery commit `b590e25`: multi-scale PatchMatch with patch voting, after Wexler et al. 2007. It is ported to `core.inpaint` and checked against golden files from the web editor. No Krita code is used.
+
+The current web editor has a newer fill with an "accuracy" setting. That setting is not part of this port: the area searched is the hole plus a margin of 75% of its longer side, at least 24 px (`contextRect`).
+
+## Modules
+
+- `core`: pure Kotlin with no Android imports. Holds inpainting, selection masks, brush dabs, layer maths and the document model (layers, edits, undo history). It works on plain pixel arrays and is tested on the JVM.
+- `app`: the Compose UI and Android I/O (opening, decoding, encoding and saving images, clipboard, drag and drop, input events, settings). Depends on `core`.
+
+The web sources for `core` are `inpaint.ts`, `mask.ts`, `dabs.ts` and `layerMath.ts` in `src/shared/`, and `document.ts` in the editor folder. `document.ts` draws on a browser canvas, so its model has to be separated from its rendering.
+
+## Milestones
+
+Each milestone also has to pass every earlier gate.
+
+| | Scope | Gate |
+| --- | --- | --- |
+| M0 | Gradle project with `core` and `app`, an empty editor screen, `scripts/check.sh` and the GPL-3.0 `LICENSE` file | `scripts/check.sh` passes; the debug APK builds; an Android import in `core` fails the build |
+| M1 | `core` algorithms: inpaint, masks, dabs, layer maths | Kotlin versions of the cases in the web editor's `inpaint.test.ts` and `mask.test.ts` pass; the inpaint output matches the golden files within 1 level per channel |
+| M2 | Document model with undo; open, zoom, pan, save and save a copy | Undo and redo restore identical pixels in JVM tests; on a phone, a PNG opened and saved unedited keeps the same pixels |
+| M3 | Brush, eraser, eyedropper, wet paint and clone stamp, with pen pressure | Stroke tests pass in `core`; on a tablet with a pen, strokes follow the pen and pressure changes size and flow |
+| M4 | Layers: panel, move, scale, reorder, merge, paste as layer; rotate and flip | Layer operations and their undo pass in JVM tests; every action works by touch on a phone |
+| M5 | Rectangle, lasso and wand selections; crop with ratios and snap | Edits never change pixels outside the selection in JVM tests; crop sizes match the chosen ratio and snap |
+| M6 | Smart Patch Tool and content-aware fill of a selection | Fill runs off the main thread, is one undo step and can be cancelled; time and memory for a 12 MP image are measured on a phone and accepted by the owner |
+| M7 | Large screens and other inputs: foldables, Chromebooks, DeX, TV | Device checklist passes: resize, fold and DeX switch keep the document; all tools work with mouse and keyboard; on TV every control is reachable with the remote |
+| M8 | Release: recovery after process death, accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the M7 checklist; the app shows its licence and where to get the source |
+
+## Out of scope
+
+- Captions
+- Kohya buckets, including the SDXL and SD 1.5 bucket presets in the web crop tool
+- Tagging
+- Gallery management
+
+## Licence
+
+GPL-3.0-or-later, decided by the owner on 2026-12-19. The code ported from the web editor is the owner's own work. There it is under the PolyForm Noncommercial License 1.0.0; here the owner releases it under GPL-3.0-or-later.

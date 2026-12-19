@@ -1,0 +1,8 @@
+{"name":"test-flat","width":40,"height":30,"patchRadius":3,"seed":1}
+{"name":"test-stripes","width":64,"height":48,"patchRadius":3,"seed":7}
+{"name":"test-no-hole","width":8,"height":8,"patchRadius":3,"seed":1}
+{"name":"gradient","width":64,"height":64,"patchRadius":3,"seed":1}
+{"name":"checkerboard","width":96,"height":96,"patchRadius":3,"seed":1}
+{"name":"edge","width":128,"height":96,"patchRadius":3,"seed":1}
+{"name":"border","width":80,"height":64,"patchRadius":3,"seed":1}
+{"name":"empty-hole","width":48,"height":32,"patchRadius":3,"seed":1}

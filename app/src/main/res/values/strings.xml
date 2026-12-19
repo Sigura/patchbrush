@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Patchbrush</string>
+    <string name="no_image">No image open</string>
+    <string name="open_image">Open image</string>
+    <string name="open_failed">This image could not be opened</string>
+    <string name="no_picker">This device has no app for choosing images</string>
+    <string name="save_unavailable">Saving is not available yet</string>
+
+    <string name="canvas">Image canvas</string>
+    <string name="image_status">%1$d x %2$d, %3$d%%</string>
+    <string name="back">Back</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="compare">Hold to compare</string>
+    <string name="save_menu">Save menu</string>
+    <string name="save">Save</string>
+    <string name="save_copy">Save a copy</string>
+    <string name="layers">Layers</string>
+    <string name="background_layer">Background</string>
+    <string name="show_options">Show tool options</string>
+    <string name="hide_options">Hide tool options</string>
+    <string name="filling">Filling, %1$d%%</string>
+    <string name="cancel">Cancel</string>
+    <string name="discard">Discard</string>
+    <string name="unsaved_title">Save your changes?</string>
+    <string name="unsaved_text">This image has changes that are not saved.</string>
+
+    <string name="tool_pan">Pan</string>
+    <string name="tool_brush">Brush</string>
+    <string name="tool_eraser">Eraser</string>
+    <string name="tool_wet">Wet</string>
+    <string name="tool_clone">Clone</string>
+    <string name="tool_heal">Heal</string>
+    <string name="tool_eyedropper">Eyedropper</string>
+    <string name="tool_crop">Crop</string>
+    <string name="tool_move">Move</string>
+    <string name="tool_rectangle">Rectangle select</string>
+    <string name="tool_lasso">Lasso</string>
+    <string name="tool_wand">Wand</string>
+
+    <string name="no_options">This tool has no options</string>
+    <string name="brush_size">Brush size</string>
+    <string name="option_size">Size</string>
+    <string name="size_screen">Screen px</string>
+    <string name="size_image">Image px</string>
+    <string name="option_hardness">Hardness</string>
+    <string name="option_opacity">Opacity</string>
+    <string name="option_flow">Flow</string>
+    <string name="option_spacing">Spacing</string>
+    <string name="option_pressure_size">Pressure size</string>
+    <string name="option_pressure_flow">Pressure flow</string>
+    <string name="option_wetness">Wetness</string>
+    <string name="option_mix">Mix</string>
+    <string name="option_sample_merged">Sample merged</string>
+    <string name="option_color">Color %1$s</string>
+    <string name="option_sample_size">%1$d×%1$d px sample</string>
+    <string name="option_tolerance">Tolerance</string>
+    <string name="crop_free">Free</string>
+    <string name="crop_original">Original ratio</string>
+    <string name="snap_none">No snap</string>
+    <string name="snap_multiple">Snap ÷%1$d</string>
+    <string name="selection_fill">Fill</string>
+    <string name="selection_clear">Clear</string>
+    <string name="selection_invert">Invert</string>
+    <string name="selection_all">All</string>
+    <string name="selection_none">Deselect</string>
+    <string name="value_px">%1$d px</string>
+    <string name="value_percent">%1$d%%</string>
+</resources>

@@ -1,0 +1,80 @@
+package com.patchbrush.editor
+
+import androidx.annotation.StringRes
+import com.patchbrush.R
+
+enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
+    PAN(R.string.tool_pan),
+    BRUSH(R.string.tool_brush, hasBrushSize = true),
+    ERASER(R.string.tool_eraser, hasBrushSize = true),
+    WET(R.string.tool_wet, hasBrushSize = true),
+    CLONE(R.string.tool_clone, hasBrushSize = true),
+    HEAL(R.string.tool_heal, hasBrushSize = true),
+    EYEDROPPER(R.string.tool_eyedropper),
+    CROP(R.string.tool_crop),
+    MOVE(R.string.tool_move),
+    RECTANGLE(R.string.tool_rectangle),
+    LASSO(R.string.tool_lasso),
+    WAND(R.string.tool_wand),
+}
+
+enum class SizeMode(@StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
+
+/** `ratio` is width / height; null for free and for the image's own ratio. */
+enum class CropRatio(val label: String?, val ratio: Double?) {
+    FREE(null, null),
+    ORIGINAL(null, null),
+    R1_1("1:1", 1.0),
+    R4_3("4:3", 4 / 3.0),
+    R3_4("3:4", 3 / 4.0),
+    R3_2("3:2", 3 / 2.0),
+    R2_3("2:3", 2 / 3.0),
+    R16_9("16:9", 16 / 9.0),
+    R9_16("9:16", 9 / 16.0),
+}
+
+/** Options of all tools; shares run from 0 to 1. */
+data class ToolSettings(
+    /** Diameter in screen pixels, used in [SizeMode.SCREEN]. */
+    val sizeScreen: Float = 60f,
+    /** Diameter in image pixels, used in [SizeMode.IMAGE]. */
+    val sizeImage: Float = 60f,
+    val sizeMode: SizeMode = SizeMode.SCREEN,
+    val hardness: Float = 0.8f,
+    val opacity: Float = 1f,
+    val flow: Float = 1f,
+    /** Distance between dabs as a share of the diameter. */
+    val spacing: Float = 0.15f,
+    val pressureSize: Boolean = true,
+    val pressureFlow: Boolean = false,
+    val wetness: Float = 0.5f,
+    val mix: Float = 0.5f,
+    val cloneMerged: Boolean = false,
+    val color: Int = 0xFF000000.toInt(),
+    val sampleSize: Int = 1,
+    val tolerance: Int = 32,
+    val cropRatio: CropRatio = CropRatio.FREE,
+    val cropSnap: Int = 1,
+) {
+    val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
+
+    fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
+
+    /** Brush diameter in image pixels at a zoom of `scale`. */
+    fun diameterInImage(scale: Double): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen / scale else sizeImage.toDouble()
+}
+
+val BRUSH_SIZES = 1f..500f
+
+data class EditorUiState(
+    val tool: Tool = Tool.PAN,
+    val settings: ToolSettings = ToolSettings(),
+    val selectionPresent: Boolean = false,
+    val busy: Boolean = false,
+    /** Finished share of the running fill. */
+    val progress: Float = 0f,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val dirty: Boolean = false,
+    @StringRes val message: Int? = null,
+)

@@ -1,0 +1,100 @@
+package core.mask
+
+import core.IntRect
+import core.LRect
+import core.Point
+import core.image
+import core.rows
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class MaskTest {
+    @Test
+    fun floodFillSelectsTheContiguousRegionWithinToleranceOnly() {
+        // Left half grey 100 (with one 105 pixel), a black wall in column 2, right half grey 100 again.
+        val img = image(5, 3) { x, y ->
+            val v = if (x == 2) 0 else if (x == 1 && y == 1) 105 else 100
+            intArrayOf(v, v, v, 255)
+        }
+        assertEquals(listOf("11000", "11000", "11000"), rows(floodFill(img, 5, 3, 0, 0, 8), 5))
+        assertEquals(listOf("11000", "10000", "11000"), rows(floodFill(img, 5, 3, 0, 0, 4), 5))
+        assertEquals(listOf("00011", "00011", "00011"), rows(floodFill(img, 5, 3, 4, 2, 8), 5))
+        assertArrayEquals(ByteArray(15), floodFill(img, 5, 3, 9, 9, 8))
+    }
+
+    @Test
+    fun floodFillComparesAlphaTooAndHandlesAUShape() {
+        val img = image(4, 3) { x, y -> intArrayOf(0, 0, 0, if (y < 2 && (x == 1 || x == 2)) 0 else 255) }
+        assertEquals(listOf("1001", "1001", "1111"), rows(floodFill(img, 4, 3, 0, 0, 8), 4))
+    }
+
+    @Test
+    fun rectMaskClampsAndRounds() {
+        assertEquals(listOf("0000", "1100", "1100"), rows(rectMask(4, 3, LRect(-1.0, 1.0, 3.0, 9.0)), 4))
+    }
+
+    @Test
+    fun polygonMaskFillsPixelsWhoseCentreIsInside() {
+        val triangle = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(0.0, 4.0))
+        assertEquals(listOf("1110", "1100", "1000", "0000"), rows(polygonMask(4, 4, triangle), 4))
+        assertEquals(listOf("000", "000"), rows(polygonMask(3, 2, listOf(Point(0.0, 0.0), Point(3.0, 0.0))), 3))
+    }
+
+    @Test
+    fun combineInvertAndBounds() {
+        val a = rectMask(4, 1, LRect(0.0, 0.0, 2.0, 1.0))
+        val b = rectMask(4, 1, LRect(1.0, 0.0, 2.0, 1.0))
+        assertArrayEquals(byteArrayOf(1, 1, 1, 0), combineMasks(a, b, MaskOp.ADD))
+        assertArrayEquals(byteArrayOf(1, 0, 0, 0), combineMasks(a, b, MaskOp.SUBTRACT))
+        assertSame(b, combineMasks(a, b, MaskOp.REPLACE))
+        assertArrayEquals(ByteArray(4), combineMasks(null, b, MaskOp.SUBTRACT))
+        assertArrayEquals(byteArrayOf(0, 0, 1, 1), invertMask(a))
+        assertEquals(IntRect(1, 2, 3, 1), maskBounds(rectMask(5, 4, LRect(1.0, 2.0, 3.0, 1.0)), 5, 4))
+        assertNull(maskBounds(ByteArray(4), 2, 2))
+    }
+
+    @Test
+    fun maskOutlineTracesARectangleWithFourMergedSegments() {
+        val segments = maskOutline(rectMask(4, 4, LRect(1.0, 1.0, 2.0, 2.0)), 4, 4)
+        assertEquals(16, segments.size)
+        assertEquals(
+            setOf(listOf(1, 1, 3, 1), listOf(1, 3, 3, 3), listOf(1, 1, 1, 3), listOf(3, 1, 3, 3)),
+            segments.toList().chunked(4).toSet(),
+        )
+    }
+
+    @Test
+    fun strokeMaskOfASinglePointIsADisc() {
+        assertEquals(
+            listOf("000000", "001100", "011110", "011110", "001100", "000000"),
+            rows(strokeMask(listOf(Point(3.0, 3.0)), 4.0, 6, 6), 6),
+        )
+    }
+
+    @Test
+    fun strokeMaskOfAStraightSegmentHasRoundCaps() {
+        assertEquals(
+            listOf("0000000000", "0011111100", "0111111110", "0111111110", "0011111100", "0000000000"),
+            rows(strokeMask(listOf(Point(3.0, 3.0), Point(7.0, 3.0)), 4.0, 10, 6), 10),
+        )
+    }
+
+    @Test
+    fun strokeMaskOfAPathThatLeavesTheImageIsCutOff() {
+        val path = listOf(Point(1.0, 2.0), Point(9.0, 2.0), Point(9.0, -20.0))
+        assertEquals(listOf("00000", "11111", "11111", "00000"), rows(strokeMask(path, 2.0, 5, 4), 5))
+        assertArrayEquals(ByteArray(20), strokeMask(listOf(Point(-9.0, -9.0)), 4.0, 5, 4))
+    }
+
+    @Test
+    fun strokeBoundsCoverTheStrokeAndAreClipped() {
+        val path = listOf(Point(3.0, 3.0), Point(7.0, 3.0))
+        assertEquals(maskBounds(strokeMask(path, 4.0, 10, 6), 10, 6), strokeBounds(path, 4.0, 10, 6))
+        assertEquals(IntRect(0, 0, 3, 2), strokeBounds(listOf(Point(1.0, 0.0)), 4.0, 10, 6))
+        assertNull(strokeBounds(listOf(Point(-9.0, 3.0)), 4.0, 10, 6))
+        assertNull(strokeBounds(emptyList(), 4.0, 10, 6))
+    }
+}

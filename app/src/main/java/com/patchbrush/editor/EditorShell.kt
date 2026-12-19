@@ -1,0 +1,403 @@
+package com.patchbrush.editor
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Approval
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoFixNormal
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Colorize
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.HighlightAlt
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import com.patchbrush.R
+import kotlinx.coroutines.CancellationException
+import kotlin.math.roundToInt
+
+enum class EditorLayout { COMPACT, MEDIUM, EXPANDED }
+
+/** Everything the user can do outside the canvas. */
+class EditorActions(
+    val selectTool: (Tool) -> Unit = {},
+    val changeSettings: (ToolSettings) -> Unit = {},
+    val openImage: () -> Unit = {},
+    val undo: () -> Unit = {},
+    val redo: () -> Unit = {},
+    val save: () -> Unit = {},
+    val saveCopy: () -> Unit = {},
+    val cancelFill: () -> Unit = {},
+    val exit: () -> Unit = {},
+)
+
+private val Tool.icon: ImageVector
+    get() = when (this) {
+        Tool.PAN -> Icons.Outlined.PanTool
+        Tool.BRUSH -> Icons.Outlined.Brush
+        Tool.ERASER -> Icons.Outlined.AutoFixNormal
+        Tool.WET -> Icons.Outlined.WaterDrop
+        Tool.CLONE -> Icons.Outlined.Approval
+        Tool.HEAL -> Icons.Outlined.Healing
+        Tool.EYEDROPPER -> Icons.Outlined.Colorize
+        Tool.CROP -> Icons.Outlined.Crop
+        Tool.MOVE -> Icons.Outlined.OpenWith
+        Tool.RECTANGLE -> Icons.Outlined.HighlightAlt
+        Tool.LASSO -> Icons.Outlined.Gesture
+        Tool.WAND -> Icons.Outlined.AutoFixHigh
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout: EditorLayout, actions: EditorActions) {
+    var leave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var layersOpen by rememberSaveable { mutableStateOf(false) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    val confirmThen = { action: () -> Unit -> if (ui.dirty) leave = action else action() }
+
+    PredictiveBackHandler(enabled = ui.dirty) { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            leave = actions.exit
+        } catch (_: CancellationException) {
+            // The user swiped back again: stay in the editor.
+        } finally {
+            backProgress = 0f
+        }
+    }
+
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.graphicsLayer {
+                scaleX = 1f - 0.08f * backProgress
+                scaleY = scaleX
+            },
+        ) {
+            EditorTopBar(ui, canvas, labels = layout == EditorLayout.EXPANDED, actions, confirmThen)
+            // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
+            Row(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
+                Column(Modifier.weight(1f)) {
+                    CanvasArea(ui, canvas, input, actions, Modifier.weight(1f))
+                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, actions.changeSettings) { layersOpen = true }
+                }
+                if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions.changeSettings)
+            }
+            if (layout == EditorLayout.COMPACT) BottomRail(ui.tool, actions.selectTool)
+        }
+    }
+
+    if (layersOpen && layout != EditorLayout.EXPANDED) {
+        ModalBottomSheet(onDismissRequest = { layersOpen = false }) { LayerList(canvas, Modifier.padding(16.dp)) }
+    }
+    leave?.let { UnsavedDialog(onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean, actions: EditorActions, confirmThen: (() -> Unit) -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val comparing by press.collectIsPressedAsState()
+    LaunchedEffect(comparing) { canvas.comparing = comparing }
+    var menuOpen by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = {},
+        navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, labels) { confirmThen(actions.exit) } },
+        actions = {
+            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo, onClick = actions.undo)
+            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo, onClick = actions.redo)
+            BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, press) {}
+            Box {
+                BarButton(Icons.Outlined.Save, R.string.save_menu, labels) { menuOpen = true }
+                DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                    MenuItem(R.string.save, ui.dirty) { menuOpen = false; actions.save() }
+                    MenuItem(R.string.save_copy, ui.dirty) { menuOpen = false; actions.saveCopy() }
+                    HorizontalDivider()
+                    MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
+                }
+            }
+        },
+        // A desktop window reports its title bar as a caption bar, not as a status bar.
+        windowInsets = WindowInsets.statusBars.union(WindowInsets.captionBar)
+            .union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    )
+}
+
+@Composable
+private fun MenuItem(label: Int, enabled: Boolean, onClick: () -> Unit) =
+    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick, enabled = enabled)
+
+@Composable
+private fun BarButton(
+    icon: ImageVector,
+    label: Int,
+    showLabel: Boolean,
+    enabled: Boolean = true,
+    interaction: MutableInteractionSource? = null,
+    onClick: () -> Unit,
+) {
+    val text = stringResource(label)
+    if (showLabel) {
+        TextButton(onClick, enabled = enabled, interactionSource = interaction) {
+            Icon(icon, contentDescription = null, Modifier.padding(end = 8.dp))
+            Text(text)
+        }
+    } else {
+        IconButton(onClick, enabled = enabled, interactionSource = interaction) { Icon(icon, contentDescription = text) }
+    }
+}
+
+@Composable
+private fun SideRail(selected: Tool, onSelect: (Tool) -> Unit) {
+    Surface(Modifier.fillMaxHeight().width(80.dp), tonalElevation = 1.dp) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { Tool.entries.forEach { ToolButton(it, it == selected, onSelect) } }
+    }
+}
+
+@Composable
+private fun BottomRail(selected: Tool, onSelect: (Tool) -> Unit) {
+    Surface(Modifier.fillMaxWidth(), tonalElevation = 1.dp) {
+        Row(
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .horizontalScroll(rememberScrollState()),
+        ) { Tool.entries.forEach { ToolButton(it, it == selected, onSelect) } }
+    }
+}
+
+@Composable
+private fun ToolButton(tool: Tool, selected: Boolean, onSelect: (Tool) -> Unit) {
+    val name = stringResource(tool.label)
+    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier
+            .testTag("tool-${tool.name}")
+            .size(80.dp, 60.dp)
+            .selectable(selected, role = Role.RadioButton) { onSelect(tool) }
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(tool.icon, contentDescription = name, tint = color)
+        Text(
+            name,
+            Modifier.clearAndSetSemantics {},
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier) {
+    Box(modifier) {
+        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input)
+        val image = canvas.image
+        if (image == null) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(ui.message ?: R.string.no_image), Modifier.padding(16.dp))
+                Button(actions.openImage) { Text(stringResource(R.string.open_image)) }
+            }
+            return@Box
+        }
+        if (ui.tool.hasBrushSize) {
+            BrushSizeSlider(ui.settings, actions.changeSettings, Modifier.align(Alignment.CenterStart))
+        }
+        val percent = (canvas.view.scale * 100).roundToInt()
+        Chip(Modifier.align(Alignment.BottomEnd)) {
+            Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
+        }
+        Column(Modifier.align(Alignment.TopCenter)) {
+            if (ui.busy) FillProgress(ui.progress, actions.cancelFill)
+            ui.message?.let { Chip { Text(stringResource(it)) } }
+        }
+    }
+}
+
+@Composable
+private fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(modifier.padding(8.dp), shape = MaterialTheme.shapes.small, tonalElevation = 3.dp, shadowElevation = 1.dp) {
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { content() }
+    }
+}
+
+@Composable
+private fun FillProgress(progress: Float, onCancel: () -> Unit) = Chip(Modifier.testTag("fill-progress")) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator({ progress }, Modifier.size(20.dp))
+        Text(stringResource(R.string.filling, (progress * 100).roundToInt()), Modifier.padding(start = 12.dp, end = 4.dp))
+        TextButton(onCancel) { Text(stringResource(R.string.cancel)) }
+    }
+}
+
+/** A Material slider turned upright: its left end is at the bottom. */
+@Composable
+private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier) {
+    val name = stringResource(R.string.brush_size)
+    Box(modifier.systemGestureExclusion()) {
+        Slider(
+            settings.size,
+            { onChange(settings.withSize(it)) },
+            Modifier
+                .semantics { contentDescription = name }
+                .graphicsLayer {
+                    rotationZ = 270f
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
+                .layout { measurable, c ->
+                    val placeable = measurable.measure(Constraints(c.minHeight, c.maxHeight, c.minWidth, c.maxWidth))
+                    layout(placeable.height, placeable.width) { placeable.place(-placeable.width, 0) }
+                }
+                .width(200.dp)
+                .height(48.dp),
+            valueRange = BRUSH_SIZES,
+        )
+    }
+}
+
+@Composable
+private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, onLayers: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth(), tonalElevation = 2.dp) {
+        Column {
+            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(ui.tool.label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                IconButton(onLayers) { Icon(Icons.Outlined.Layers, stringResource(R.string.layers)) }
+                IconButton({ open = !open }) {
+                    if (open) {
+                        Icon(Icons.Outlined.ExpandMore, stringResource(R.string.hide_options))
+                    } else {
+                        Icon(Icons.Outlined.ExpandLess, stringResource(R.string.show_options))
+                    }
+                }
+            }
+            if (open) {
+                ToolOptions(
+                    ui.tool, ui.settings, ui.selectionPresent, onChange,
+                    Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidePane(ui: EditorUiState, canvas: CanvasState, onChange: (ToolSettings) -> Unit) {
+    Surface(Modifier.width(320.dp).fillMaxHeight(), tonalElevation = 1.dp) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+        ) {
+            Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
+            ToolOptions(ui.tool, ui.settings, ui.selectionPresent, onChange, Modifier.padding(vertical = 8.dp))
+            HorizontalDivider()
+            LayerList(canvas, Modifier.padding(top = 16.dp))
+        }
+    }
+}
+
+@Composable
+private fun LayerList(canvas: CanvasState, modifier: Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.layers), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(if (canvas.image == null) R.string.no_image else R.string.background_layer),
+            Modifier.padding(vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun UnsavedDialog(onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.unsaved_title)) },
+        text = { Text(stringResource(R.string.unsaved_text)) },
+        confirmButton = { TextButton({ onClose(); onSave() }) { Text(stringResource(R.string.save)) } },
+        dismissButton = {
+            Row {
+                TextButton({ onClose(); onDiscard() }) { Text(stringResource(R.string.discard)) }
+                TextButton(onClose) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}

@@ -1,0 +1,82 @@
+package com.patchbrush.editor
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
+
+val Context.toolSettingsData: DataStore<Preferences> by preferencesDataStore("tool_settings")
+
+class ToolSettingsStore(private val data: DataStore<Preferences>) {
+    suspend fun load(): ToolSettings {
+        val p = data.data.first()
+        val d = ToolSettings()
+        return ToolSettings(
+            sizeScreen = p[SIZE_SCREEN] ?: d.sizeScreen,
+            sizeImage = p[SIZE_IMAGE] ?: d.sizeImage,
+            sizeMode = SizeMode.entries.find { it.name == p[SIZE_MODE] } ?: d.sizeMode,
+            hardness = p[HARDNESS] ?: d.hardness,
+            opacity = p[OPACITY] ?: d.opacity,
+            flow = p[FLOW] ?: d.flow,
+            spacing = p[SPACING] ?: d.spacing,
+            pressureSize = p[PRESSURE_SIZE] ?: d.pressureSize,
+            pressureFlow = p[PRESSURE_FLOW] ?: d.pressureFlow,
+            wetness = p[WETNESS] ?: d.wetness,
+            mix = p[MIX] ?: d.mix,
+            cloneMerged = p[CLONE_MERGED] ?: d.cloneMerged,
+            color = p[COLOR] ?: d.color,
+            sampleSize = p[SAMPLE_SIZE] ?: d.sampleSize,
+            tolerance = p[TOLERANCE] ?: d.tolerance,
+            cropRatio = CropRatio.entries.find { it.name == p[CROP_RATIO] } ?: d.cropRatio,
+            cropSnap = p[CROP_SNAP] ?: d.cropSnap,
+        )
+    }
+
+    suspend fun save(s: ToolSettings) {
+        data.edit {
+            it[SIZE_SCREEN] = s.sizeScreen
+            it[SIZE_IMAGE] = s.sizeImage
+            it[SIZE_MODE] = s.sizeMode.name
+            it[HARDNESS] = s.hardness
+            it[OPACITY] = s.opacity
+            it[FLOW] = s.flow
+            it[SPACING] = s.spacing
+            it[PRESSURE_SIZE] = s.pressureSize
+            it[PRESSURE_FLOW] = s.pressureFlow
+            it[WETNESS] = s.wetness
+            it[MIX] = s.mix
+            it[CLONE_MERGED] = s.cloneMerged
+            it[COLOR] = s.color
+            it[SAMPLE_SIZE] = s.sampleSize
+            it[TOLERANCE] = s.tolerance
+            it[CROP_RATIO] = s.cropRatio.name
+            it[CROP_SNAP] = s.cropSnap
+        }
+    }
+
+    private companion object {
+        val SIZE_SCREEN = floatPreferencesKey("size_screen")
+        val SIZE_IMAGE = floatPreferencesKey("size_image")
+        val SIZE_MODE = stringPreferencesKey("size_mode")
+        val HARDNESS = floatPreferencesKey("hardness")
+        val OPACITY = floatPreferencesKey("opacity")
+        val FLOW = floatPreferencesKey("flow")
+        val SPACING = floatPreferencesKey("spacing")
+        val PRESSURE_SIZE = booleanPreferencesKey("pressure_size")
+        val PRESSURE_FLOW = booleanPreferencesKey("pressure_flow")
+        val WETNESS = floatPreferencesKey("wetness")
+        val MIX = floatPreferencesKey("mix")
+        val CLONE_MERGED = booleanPreferencesKey("clone_merged")
+        val COLOR = intPreferencesKey("color")
+        val SAMPLE_SIZE = intPreferencesKey("sample_size")
+        val TOLERANCE = intPreferencesKey("tolerance")
+        val CROP_RATIO = stringPreferencesKey("crop_ratio")
+        val CROP_SNAP = intPreferencesKey("crop_snap")
+    }
+}

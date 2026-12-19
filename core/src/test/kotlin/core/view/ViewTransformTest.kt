@@ -1,0 +1,65 @@
+package core.view
+
+import core.Point
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ViewTransformTest {
+    private val bounds = ViewBounds(4000.0, 3000.0, 1000.0, 2000.0)
+    private val keep = 50.0
+
+    private fun assertPoint(x: Double, y: Double, p: Point) {
+        assertEquals(x, p.x, 1e-6)
+        assertEquals(y, p.y, 1e-6)
+    }
+
+    @Test
+    fun mapsImageToScreenAndBack() {
+        val t = ViewTransform(2.5, -30.0, 12.0)
+        assertPoint(-5.0, 62.0, t.toScreen(Point(10.0, 20.0)))
+        assertPoint(10.0, 20.0, t.toImage(Point(-5.0, 62.0)))
+        assertPoint(123.4, -56.7, t.toImage(t.toScreen(Point(123.4, -56.7))))
+    }
+
+    @Test
+    fun fitCentresTheWholeImage() {
+        assertEquals(ViewTransform(0.25, 0.0, 625.0), bounds.fit)
+        assertEquals("small images stop at the largest scale", MAX_SCALE, ViewBounds(4.0, 4.0, 1000.0, 1000.0).fitScale, 0.0)
+    }
+
+    @Test
+    fun zoomKeepsTheImagePointUnderTheFocus() {
+        val focus = Point(300.0, 900.0)
+        val before = bounds.fit.toImage(focus)
+        val zoomed = bounds.zoom(bounds.fit, 3.0, focus, 0.0, 0.0, keep)
+        assertEquals(0.75, zoomed.scale, 1e-9)
+        assertPoint(before.x, before.y, zoomed.toImage(focus))
+        val panned = bounds.zoom(bounds.fit, 3.0, focus, 20.0, -10.0, keep)
+        assertPoint(before.x, before.y, panned.toImage(Point(320.0, 890.0)))
+    }
+
+    @Test
+    fun scaleStaysBetweenHalfFitAnd32() {
+        val centre = Point(500.0, 1000.0)
+        assertEquals(0.125, bounds.zoom(bounds.fit, 0.001, centre, 0.0, 0.0, keep).scale, 0.0)
+        assertEquals(32.0, bounds.zoom(bounds.fit, 1e6, centre, 0.0, 0.0, keep).scale, 0.0)
+    }
+
+    @Test
+    fun imageCannotLeaveTheView() {
+        val right = bounds.clamp(ViewTransform(0.25, 1e6, 1e6), keep)
+        assertEquals(ViewTransform(0.25, 950.0, 1950.0), right)
+        val left = bounds.clamp(ViewTransform(0.25, -1e6, -1e6), keep)
+        assertEquals(ViewTransform(0.25, 50.0 - 1000.0, 50.0 - 750.0), left)
+    }
+
+    @Test
+    fun resizeKeepsTheScaleAndTheImagePointAtTheCentre() {
+        val t = bounds.zoom(bounds.fit, 4.0, Point(200.0, 800.0), 0.0, 0.0, keep)
+        val centre = t.toImage(Point(500.0, 1000.0))
+        val rotated = bounds.copy(viewW = 2000.0, viewH = 1000.0)
+        val after = rotated.resizedFrom(bounds, t, keep)
+        assertEquals(t.scale, after.scale, 0.0)
+        assertPoint(centre.x, centre.y, after.toImage(Point(1000.0, 500.0)))
+    }
+}
