@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.FileNotFoundException
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -80,6 +81,7 @@ class EditorViewModel(
     private val write: suspend (Rendering, Uri) -> Unit,
     private val share: suspend (Rendering) -> Uri,
     private val toClipboard: suspend (Rendering) -> Unit,
+    private val recoveries: RecoveryStore,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
@@ -92,6 +94,9 @@ class EditorViewModel(
     val opened: StateFlow<Uri?> = saved.getStateFlow(KEY_URI, null)
 
     private var openJob: Job? = null
+
+    /** Of the image that is open. */
+    private var recovery: Recovery? = null
     private var fillJob: Job? = null
     private var selectJob: Job? = null
     private var areaJob: Job? = null
@@ -173,11 +178,23 @@ class EditorViewModel(
         openJob = viewModelScope.launch {
             try {
                 val image = load(uri)
+                val new = recoveries.open(uri)
+                val restored = try {
+                    new.attach(image)
+                } catch (e: Throwable) {
+                    new.close()
+                    throw e
+                }
+                recovery?.discard()
+                recovery = new
                 canvas.show(image, savedView)
                 cloneOffset = null
                 resetCrop()
-                state.update { it.copy(message = null, selectionPresent = false) }
+                state.update { it.copy(message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null, selectionPresent = false) }
                 showHistory(image)
+            } catch (_: FileNotFoundException) {
+                recoveries.forget(uri)
+                showMessage(R.string.open_failed)
             } catch (_: IOException) {
                 showMessage(R.string.open_failed)
             } catch (_: SecurityException) {
@@ -188,8 +205,23 @@ class EditorViewModel(
         }
     }
 
+    /** Opens the file again as it is, without the unsaved changes that were brought back. */
+    fun discardRestored() = opened.value?.let(::open) ?: Unit
+
+    /** The user leaves without the unsaved changes. */
+    fun discardChanges() {
+        recovery?.discard()
+        recovery = null
+    }
+
+    /** Android or the user has closed the window, perhaps without a chance to save. */
+    override fun onCleared() {
+        if (ui.value.dirty) recovery?.close() else recovery?.discard()
+    }
+
     /** Drops the image and its unsaved changes. */
     fun close() {
+        discardChanges()
         saved[KEY_URI] = null as Uri?
         afterSave = null
         cancelFill()
@@ -641,6 +673,7 @@ class EditorViewModel(
     ) {
         val document = image.document
         var stroke: PaintStroke<*>? = null
+        var recorded = false
         try {
             val surface = withContext(Dispatchers.Default) { document.startStroke().also { it.reduce() } }
             stroke = create(surface)
@@ -664,12 +697,20 @@ class EditorViewModel(
             val last = withContext(Dispatchers.Default) { stroke.finish() }
             if ((last != null || layer != null) && canvas.image === image) canvas.pixelsChanged()
             val replaced = stroke.replaced()
-            if (replaced.isNotEmpty()) document.recordStroke(surface, replaced) else document.cancelStroke()
+            withContext(NonCancellable + Dispatchers.Default) {
+                if (replaced.isNotEmpty()) document.recordStroke(surface, replaced) else document.cancelStroke()
+                recorded = true
+            }
             showHistory(image)
         } catch (e: CancellationException) {
-            withContext(NonCancellable + Dispatchers.Default) {
-                stroke?.revert()
-                document.cancelStroke()
+            // A cancel that comes after the last step of the stroke is too late.
+            if (recorded) {
+                showHistory(image)
+            } else {
+                withContext(NonCancellable + Dispatchers.Default) {
+                    stroke?.revert()
+                    document.cancelStroke()
+                }
             }
             canvas.pixelsChanged()
             throw e
@@ -885,7 +926,7 @@ class EditorViewModel(
         }
         documentChanged(image)
         if (canvas.image !== image) return
-        state.update { it.copy(message = Message(R.string.fill_done, offersUndo = true)) }
+        state.update { it.copy(message = Message(R.string.fill_done, MessageAction.UNDO)) }
     }
 
     private fun showHistory(image: EditorImage) {
@@ -969,6 +1010,7 @@ class EditorViewModel(
         export(image, R.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
             write(rendering, uri)
             image.savedMark = mark
+            if (canvas.image === image) recovery?.saved(mark)
             showHistory(image)
             state.update { it.copy(savedTo = uri, message = Message(R.string.saved)) }
             // Edits made during the save are not in the file, so this can ask again.

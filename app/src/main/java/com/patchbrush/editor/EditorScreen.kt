@@ -163,7 +163,8 @@ fun EditorScreen(
             }
         },
         messageShown = model::messageShown,
-        exit = onExit,
+        discardRestored = model::discardRestored,
+        exit = { model.discardChanges(); onExit() },
     )
     when {
         rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)

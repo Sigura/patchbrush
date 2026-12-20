@@ -31,6 +31,7 @@ class History(private val limitBytes: Long) {
     private val undoable = ArrayDeque<Entry>()
     private val redoable = ArrayDeque<Entry>()
     private var lastId = 0
+    val lastMark: Int get() = lastId
 
     /** The state below the oldest entry. Moves up when entries are dropped. */
     private var baseMark = 0
@@ -40,6 +41,14 @@ class History(private val limitBytes: Long) {
 
     /** Equal marks mean equal pixels. */
     val mark: Int get() = undoable.lastOrNull()?.id ?: baseMark
+
+    /** Forgets all steps. The state now has the mark `mark`, and new marks come after `last`. */
+    fun reset(mark: Int, last: Int) {
+        undoable.clear()
+        redoable.clear()
+        baseMark = mark
+        lastId = last
+    }
 
     fun apply(edit: Edit) {
         edit.swap()

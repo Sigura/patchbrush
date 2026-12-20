@@ -60,6 +60,7 @@
     <string name="fill_out_of_memory">Not enough memory for this fill. Choose a smaller area or a nearer search area</string>
     <string name="cancel">Cancel</string>
     <string name="discard">Discard</string>
+    <string name="restored">Unsaved changes are back</string>
     <string name="unsaved_title">Save your changes?</string>
     <string name="unsaved_text">This image has changes that are not saved.</string>
 
