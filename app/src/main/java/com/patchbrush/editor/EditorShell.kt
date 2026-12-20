@@ -1,6 +1,7 @@
 package com.patchbrush.editor
 
 import android.net.Uri
+import android.view.DragEvent
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -117,6 +118,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.patchbrush.R
 import core.document.Turn
+import core.Point
 import core.mask.MaskOp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -158,6 +160,13 @@ class EditorActions(
     val mergeLayerDown: (Int) -> Unit = {},
     val removeLayer: (Int) -> Unit = {},
     val pasteLayer: () -> Unit = {},
+    /** Of the selection, or of the active layer when nothing is selected. */
+    val copy: () -> Unit = {},
+    val cut: () -> Unit = {},
+    /** The file of a layer, for other apps. */
+    val exportLayer: suspend (Int) -> Uri? = { null },
+    /** False when the event has nothing to open. The point is in image coordinates. */
+    val dropImage: (DragEvent, Point) -> Boolean = { _, _ -> false },
     val nudgeLayer: (Int, Int) -> Unit = { _, _ -> },
     val endNudge: () -> Unit = {},
     val messageShown: (Message) -> Unit = {},
@@ -445,7 +454,7 @@ private fun CanvasArea(
     ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier, canvasModifier: Modifier,
 ) {
     var menuAt by remember { mutableStateOf<Offset?>(null) }
-    Box(modifier) {
+    Box(modifier.imageDropTarget { event, at -> actions.dropImage(event, canvas.toImage(at.x, at.y)) }) {
         EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier)
         val image = canvas.image
         if (image == null) {
@@ -480,7 +489,9 @@ private fun CanvasMenu(ui: EditorUiState, actions: EditorActions, onClose: () ->
     DropdownMenu(expanded = true, onDismissRequest = onClose, Modifier.testTag("canvas-menu")) {
         Item(R.string.undo, ui.canUndo, actions.undo, Shortcut.UNDO)
         Item(R.string.redo, ui.canRedo, actions.redo, Shortcut.REDO)
-        Item(R.string.paste_as_layer, true, actions.pasteLayer)
+        Item(R.string.cut, true, actions.cut, Shortcut.CUT)
+        Item(R.string.copy, true, actions.copy, Shortcut.COPY)
+        Item(R.string.paste_as_layer, true, actions.pasteLayer, Shortcut.PASTE)
         if (ui.selectionPresent) {
             HorizontalDivider()
             Item(R.string.selection_fill, true, actions.fillSelection, Shortcut.FILL_SELECTION)

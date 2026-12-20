@@ -36,6 +36,16 @@ fun clearedPixels(layer: Layer<*>, mask: ByteArray, w: Int): List<PixelChange> {
     return listOf(PixelChange(area, pixels))
 }
 
+/** Makes `pixels` of `area` transparent where the mask of a document of width `w` is 0. The area is inside the document. */
+internal fun keepSelected(pixels: ByteArray, area: IntRect, mask: ByteArray, w: Int) {
+    for (y in 0 until area.h) {
+        val row = (area.y + y) * w + area.x
+        for (x in 0 until area.w) {
+            if (mask[row + x].toInt() == 0) ((y * area.w + x) * 4).let { pixels.fill(0, it, it + 4) }
+        }
+    }
+}
+
 /**
  * The visible layers in pixels of the active one, which is not scaled. `untouched` stands in for
  * its surface while a stroke changes that.

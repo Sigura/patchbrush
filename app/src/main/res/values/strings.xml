@@ -42,6 +42,13 @@
     <string name="layer_hide">Hide %1$s</string>
     <string name="layer_show">Show %1$s</string>
     <string name="paste_failed">The clipboard has no image that can be opened</string>
+    <string name="drop_failed">The dropped file is no image that can be opened</string>
+    <string name="copy">Copy</string>
+    <string name="cut">Cut</string>
+    <string name="copied">Copied</string>
+    <string name="copy_failed">The image could not be copied</string>
+    <string name="copy_empty">The selection is outside this layer</string>
+    <string name="copy_too_large">This is too large to copy. Select a smaller area</string>
     <string name="background_layer">Background</string>
     <string name="show_options">Show tool options</string>
     <string name="hide_options">Hide tool options</string>

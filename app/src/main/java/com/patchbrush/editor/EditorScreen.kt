@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
@@ -46,6 +47,7 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (U
         if (it.resultCode == Activity.RESULT_OK) model.accessGranted() else model.requestSave(asNewFile = true)
     }
     val context = LocalContext.current
+    val activity = LocalActivity.current
     LaunchedEffect(ui.saveStep) {
         val source = image?.source
         when (ui.saveStep) {
@@ -123,9 +125,22 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (U
         nudgeLayer = model::nudgeLayer,
         endNudge = model::endNudge,
         pasteLayer = {
-            val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
-            val uri = clip?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
+            val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.pasteLayer(uri) else model.showMessage(R.string.paste_failed)
+        },
+        copy = model::copy,
+        cut = model::cut,
+        exportLayer = model::exportLayer,
+        dropImage = { event, at ->
+            val uri = event.clipData?.contentUri
+            if (uri == null || ui.busy) {
+                false
+            } else {
+                val access = activity?.requestDragAndDropPermissions(event)
+                val release = { access?.release() ?: Unit }
+                if (model.canvas.image == null) model.openDropped(uri, release) else model.pasteLayer(uri, at, release)
+                true
+            }
         },
         messageShown = model::messageShown,
         exit = onExit,

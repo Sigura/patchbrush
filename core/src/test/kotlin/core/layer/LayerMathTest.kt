@@ -1,6 +1,7 @@
 package core.layer
 
 import core.LRect
+import core.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,6 +35,14 @@ class LayerMathTest {
         assertEquals(rect(5, 0, 5, 5), intersectRect(rect(0, 0, 10, 10), rect(5, -5, 10, 10)))
         assertNull(intersectRect(rect(0, 0, 1, 1), rect(1, 0, 1, 1)))
         assertEquals(rect(0, -2, 4, 3), unionRect(rect(0, 0, 1, 1), rect(3, -2, 1, 1)))
+    }
+
+    @Test
+    fun aPastedLayerGoesAroundThePointWithItsCentreInTheDocument() {
+        assertEquals(rect(150, 125, 100, 50), pastedPlace(100, 50, 400, 300))
+        assertEquals(rect(0, 30, 400, 240), pastedPlace(1000, 600, 400, 300))
+        assertEquals(rect(30, 35, 100, 50), pastedPlace(100, 50, 400, 300, Point(80.0, 60.0)))
+        assertEquals(rect(-50, 275, 100, 50), pastedPlace(100, 50, 400, 300, Point(-900.0, 900.0)))
     }
 
     @Test

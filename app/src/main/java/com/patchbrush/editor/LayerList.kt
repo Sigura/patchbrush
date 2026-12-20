@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,8 @@ fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, mo
             ActionButton(R.string.layer_down, ready && active > 0) { actions.moveLayer(active, active - 1) }
             ActionButton(R.string.layer_merge, ready && active > 0) { actions.mergeLayerDown(active) }
             ActionButton(R.string.layer_delete, ready && layers.size > 1) { actions.removeLayer(active) }
+            ActionButton(R.string.cut, ready, actions.cut)
+            ActionButton(R.string.copy, ready, actions.copy)
             ActionButton(R.string.layer_paste, ready, actions.pasteLayer)
         }
     }
@@ -69,6 +72,7 @@ private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, en
                     .testTag("layer-$index")
                     .hand()
                     .selectable(active, enabled, Role.RadioButton) { actions.setActiveLayer(index) }
+                    .dragOut(layer.surface) { actions.exportLayer(index) }
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -86,11 +90,14 @@ private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, en
 /** `revision` draws it again when the pixels change. */
 @Composable
 private fun Thumbnail(surface: ImageSurface, @Suppress("UNUSED_PARAMETER") revision: Int) {
-    Canvas(Modifier.size(40.dp)) {
-        val fit = min(size.width / surface.width, size.height / surface.height)
-        withTransform({
-            translate((size.width - surface.width * fit) / 2, (size.height - surface.height * fit) / 2)
-            scale(fit, fit, Offset.Zero)
-        }) { drawSurface(surface, fit) }
-    }
+    Canvas(Modifier.size(40.dp)) { drawFitted(surface) }
+}
+
+/** The whole surface, as large as it fits. */
+internal fun DrawScope.drawFitted(surface: ImageSurface) {
+    val fit = min(size.width / surface.width, size.height / surface.height)
+    withTransform({
+        translate((size.width - surface.width * fit) / 2, (size.height - surface.height * fit) / 2)
+        scale(fit, fit, Offset.Zero)
+    }) { drawSurface(surface, fit) }
 }

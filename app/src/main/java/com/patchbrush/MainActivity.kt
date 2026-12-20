@@ -1,5 +1,7 @@
 package com.patchbrush
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -21,6 +23,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.patchbrush.editor.CLIPBOARD_FOLDER
 import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
@@ -49,6 +52,10 @@ class MainActivity : ComponentActivity() {
                     },
                     write = { image, uri -> saveImage(app.contentResolver, app.cacheDir, image, uri) },
                     share = { shareImage(app, it) },
+                    toClipboard = {
+                        val clip = ClipData.newUri(app.contentResolver, app.getString(R.string.app_name), shareImage(app, it, CLIPBOARD_FOLDER))
+                        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    },
                 )
             }
         }
