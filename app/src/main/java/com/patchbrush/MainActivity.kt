@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.view.InputDevice
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -27,6 +29,7 @@ import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.saveImage
 import com.patchbrush.editor.shareImage
+import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
 
 class MainActivity : ComponentActivity() {
@@ -75,6 +78,11 @@ class MainActivity : ComponentActivity() {
             rightClickGuard.rightPressed()
         }
         return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data += shortcutGroups(resources)
     }
 
     /** The grant of a picked image ends with this window, so the new one gets its own. */

@@ -120,6 +120,8 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (U
         moveLayer = model::moveLayer,
         mergeLayerDown = model::mergeLayerDown,
         removeLayer = model::removeLayer,
+        nudgeLayer = model::nudgeLayer,
+        endNudge = model::endNudge,
         pasteLayer = {
             val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
             val uri = clip?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }

@@ -228,17 +228,17 @@ class MouseAndTrackpadTest {
     }
 
     @Test
-    fun aTooltipNamesTheButtonUnderTheMouse() {
+    fun aTooltipNamesTheButtonUnderTheMouseAndItsKey() {
         show(Tool.PAN)
         val button = rule.onNodeWithContentDescription("Hold to compare")
         button.performMouseInput { moveTo(center) }
         rule.mainClock.advanceTimeBy(400)
-        rule.onNodeWithText("Hold to compare").assertDoesNotExist()
+        rule.onNodeWithText("Hold to compare (\\)").assertDoesNotExist()
         rule.mainClock.advanceTimeBy(400)
-        rule.onNodeWithText("Hold to compare").assertExists()
+        rule.onNodeWithText("Hold to compare (\\)").assertExists()
         // Compose misses the first move out of a button while its tooltip is open.
         node().performMouseInput { moveTo(center); moveBy(Offset(5f, 5f)) }
-        waitUntil { rule.onAllNodesWithText("Hold to compare").fetchSemanticsNodes().isEmpty() }
+        waitUntil { rule.onAllNodesWithText("Hold to compare (\\)").fetchSemanticsNodes().isEmpty() }
     }
 
     /** A trackpad event as Android 14 sends it: a mouse whose pointers are fingers. Positions are on the canvas. */

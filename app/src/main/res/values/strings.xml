@@ -127,4 +127,26 @@
     <string name="value_dp">%1$d dp</string>
     <string name="value_degrees">%1$d°</string>
     <string name="value_percent">%1$d%%</string>
+
+    <string name="close">Close</string>
+    <string name="shortcuts">Keyboard shortcuts</string>
+    <string name="shortcuts_tools">Tools</string>
+    <string name="shortcuts_edit">Edit</string>
+    <string name="shortcuts_view">View</string>
+    <string name="shortcut_smaller_brush">Smaller brush</string>
+    <string name="shortcut_larger_brush">Larger brush</string>
+    <string name="shortcut_select_all">Select all</string>
+    <string name="shortcut_invert_selection">Invert selection</string>
+    <string name="shortcut_clear_selection">Clear selection</string>
+    <string name="shortcut_fill_selection">Fill selection</string>
+    <string name="shortcut_apply_crop">Apply crop</string>
+    <string name="shortcut_cancel_crop">Cancel crop</string>
+    <string name="shortcut_cancel_stroke">Cancel the current stroke</string>
+    <string name="shortcut_cancel_fill">Cancel the running fill</string>
+    <string name="shortcut_nudge">Move the layer by 1 px</string>
+    <string name="shortcut_nudge_far">Move the layer by 10 px</string>
+    <string name="shortcut_fit">Fit the image</string>
+    <string name="shortcut_actual_size">Zoom to 100%</string>
+    <string name="shortcut_zoom_in">Zoom in</string>
+    <string name="shortcut_zoom_out">Zoom out</string>
 </resources>

@@ -119,6 +119,9 @@ data class WandShape(val at: Point, val tolerance: Int) : SelectionShape {
     }
 }
 
+/** How much one wheel step or key press zooms. */
+const val ZOOM_STEP = 1.15f
+
 /** Pointer position in canvas pixels; `touch` is true while a finger covers it. */
 data class BrushCursor(val x: Float, val y: Float, val touch: Boolean)
 
@@ -232,7 +235,8 @@ class CanvasState {
         view = if (fitted || old == null) now.fit else now.resizedFrom(old, view, KEEP_VISIBLE)
     }
 
-    fun zoomBy(factor: Float, focusX: Float, focusY: Float, panX: Float = 0f, panY: Float = 0f) {
+    /** Zooms around the middle of the canvas unless another point is given. */
+    fun zoomBy(factor: Float, focusX: Float = size.width / 2f, focusY: Float = size.height / 2f, panX: Float = 0f, panY: Float = 0f) {
         val b = bounds(size) ?: return
         fitted = false
         view = b.zoom(view, factor.toDouble(), Point(focusX.toDouble(), focusY.toDouble()), panX.toDouble(), panY.toDouble(), KEEP_VISIBLE)
@@ -242,13 +246,12 @@ class CanvasState {
 
     /** Switches between the whole image and 100% around the given point. */
     fun toggleFit(focusX: Float, focusY: Float) {
-        val b = bounds(size) ?: return
-        if (fitted) {
-            zoomBy((1 / view.scale).toFloat(), focusX, focusY)
-        } else {
-            fitted = true
-            view = b.fit
-        }
+        if (fitted) zoomBy((1 / view.scale).toFloat(), focusX, focusY) else fit()
+    }
+
+    fun fit() {
+        view = bounds(size)?.fit ?: return
+        fitted = true
     }
 
     fun toImage(x: Float, y: Float): Point = view.toImage(Point(x.toDouble(), y.toDouble()))
