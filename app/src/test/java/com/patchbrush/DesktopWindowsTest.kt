@@ -184,6 +184,32 @@ class DesktopWindowsTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w344dp-h882dp-nowidecg-lowdr-xhdpi")
+    fun foldingAndUnfoldingKeepTheDocumentTheUndoHistoryAndTheSelection() {
+        val controller = window()
+        val activity = controller.get()
+        val model = controller.model
+        model.turn(Turn.RIGHT)
+        waitFor("the turn") { model.ui.value.run { canUndo && !busy } }
+        model.selectAll()
+        waitFor("the selection") { model.ui.value.selectionPresent }
+        val document = model.canvas.image?.document
+        val selection = model.canvas.selection
+
+        for (screen in listOf("w884dp-h1104dp-widecg-highdr-hdpi", "w344dp-h882dp-nowidecg-lowdr-xhdpi", "w884dp-h1104dp-widecg-highdr-hdpi")) {
+            RuntimeEnvironment.setQualifiers(screen)
+            controller.configurationChange(RuntimeEnvironment.getApplication().resources.configuration)
+            rule.waitForIdle()
+            assertSame("$screen: the activity", activity, controller.get())
+            assertSame("$screen: the document", document, model.canvas.image?.document)
+            assertSame("$screen: the selection", selection, model.canvas.selection)
+            assertEquals("$screen: options pane", screen.startsWith("w884"), shown("options-pane"))
+        }
+        model.undo()
+        waitFor("undo") { model.ui.value.run { canRedo && !canUndo && !busy } }
+    }
+
     private fun shown(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     @Test

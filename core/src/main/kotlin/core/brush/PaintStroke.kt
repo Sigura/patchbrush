@@ -10,17 +10,39 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** A round brush. Shares run from 0 to 1, `spacing` is a share of the diameter. */
-class Tip(val diameter: Double, hardness: Double, val spacing: Double, val flow: Double, val opacity: Double) {
-    private val radius = max(0.5, diameter / 2)
+/**
+ * A round brush. Shares run from 0 to 1, `spacing` is a share of the diameter. `diameter` and `flow`
+ * are those at full pressure.
+ */
+class Tip(
+    private val diameter: Double,
+    private val hardness: Double,
+    private val spacing: Double,
+    val flow: Double,
+    val opacity: Double,
+    private val pressureSize: Boolean = false,
+    private val pressureFlow: Boolean = false,
+) {
+    /** Whether a dab would come out stronger or larger if the pen were pressed harder. */
+    fun canGrow(pressure: Double) = pressure < 1 && (pressureSize || pressureFlow)
 
+    private fun size(pressure: Double) = if (pressureSize) diameter * pressure else diameter
+
+    /** Distance from a dab to the next one. */
+    fun step(pressure: Double) = max(0.5, spacing * size(pressure))
+
+    fun at(pressure: Double) = Print(max(0.5, size(pressure) / 2), hardness, if (pressureFlow) pressure else 1.0)
+}
+
+/** What the tip leaves at one pressure; `most` is its strength in the middle. */
+class Print(radius: Double, hardness: Double, private val most: Double) {
     /** Half a pixel more than the radius, so hard edges are smooth and the smallest brush hits a pixel. */
     val reach = radius + 0.5
     private val fade = max(1.0, (1 - hardness) * radius + 0.5)
 
     /** How strongly a dab covers a point at this squared distance from its centre. */
     fun strength(distance2: Double): Double =
-        if (distance2 >= reach * reach) 0.0 else min(1.0, (reach - sqrt(distance2)) / fade)
+        if (distance2 >= reach * reach) 0.0 else most * min(1.0, (reach - sqrt(distance2)) / fade)
 }
 
 /** Limits a stroke to a selection: `mask` has rows of `width`, its corner lies at (`left`, `top`) of the surface. */
@@ -48,7 +70,11 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
 
     private val tiles = HashMap<Int, Tile<T>>()
     private val columns = (surface.width + TILE - 1) / TILE
-    private val spacer = DabSpacer { max(0.5, tip.spacing * tip.diameter) }
+    private val spacer = DabSpacer(tip::step)
+
+    /** The first dab of a pen, until the pen moves on or is lifted: it lands lightly, and a dot gets the pressure that follows. */
+    private var landing: DabPoint? = null
+    private var peak = 0.0
 
     /** The surface as it was before the stroke. */
     protected val untouched = object : PixelSurface {
@@ -71,7 +97,31 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
 
     /** Draws on through these points and returns the area that changed. */
     fun draw(points: List<DabPoint>): IntRect? {
-        for (p in points) for (dab in spacer.to(p)) place(dab)
+        for (p in points) {
+            val isFirst = spacer.lastPoint == null
+            val dabs = spacer.to(p)
+            if (isFirst && tip.canGrow(p.pressure)) {
+                landing = p
+                peak = p.pressure
+                continue
+            }
+            peak = max(peak, p.pressure)
+            if (dabs.isEmpty()) continue
+            landing?.let(::place)
+            landing = null
+            dabs.forEach(::place)
+        }
+        return flush()
+    }
+
+    /** Draws what still waits when the pointer is lifted, and returns the area that changed. */
+    fun finish(): IntRect? {
+        landing?.let { place(it.copy(pressure = peak)) }
+        landing = null
+        return flush()
+    }
+
+    private fun flush(): IntRect? {
         var all: IntRect? = null
         for (tile in tiles.values) {
             val part = tile.pending ?: continue
@@ -91,10 +141,11 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
     fun revert() = replaced().forEach { surface.write(it.area, it.pixels) }
 
     private fun place(dab: DabPoint) {
+        val print = tip.at(dab.pressure)
         val area = intersect(
             IntRect(
-                floor(dab.x - tip.reach).toInt(), floor(dab.y - tip.reach).toInt(),
-                ceil(2 * tip.reach).toInt() + 1, ceil(2 * tip.reach).toInt() + 1,
+                floor(dab.x - print.reach).toInt(), floor(dab.y - print.reach).toInt(),
+                ceil(2 * print.reach).toInt() + 1, ceil(2 * print.reach).toInt() + 1,
             ),
             IntRect(0, 0, surface.width, surface.height),
         ) ?: return
@@ -105,7 +156,7 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
                 val dy = y + 0.5 - dab.y
                 for (x in part.x until part.x + part.w) {
                     val dx = x + 0.5 - dab.x
-                    val strength = tip.strength(dx * dx + dy * dy)
+                    val strength = print.strength(dx * dx + dy * dy)
                     if (strength > 0 && clip?.contains(x, y) != false) {
                         paint(state, (y - tile.area.y) * tile.area.w + x - tile.area.x, x, y, strength)
                     }

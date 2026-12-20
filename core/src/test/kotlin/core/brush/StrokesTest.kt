@@ -56,6 +56,54 @@ class StrokesTest {
     }
 
     @Test
+    fun pressureScalesSizeAndFlowOnlyWhenSwitchedOn() {
+        fun tip(diameter: Double, flow: Double, opacity: Double, size: Boolean = false, byFlow: Boolean = false) =
+            Tip(diameter, 0.5, 0.2, flow, opacity, pressureSize = size, pressureFlow = byFlow)
+        for (kind in 0..3) {
+            fun draw(tip: Tip, pressure: Double): ByteArray {
+                val surface = bands()
+                val stroke = when (kind) {
+                    0 -> BrushStroke(surface, tip, null, red)
+                    1 -> BrushStroke(surface, tip, null, null)
+                    2 -> CloneStroke(surface, tip, null, 30, 0)
+                    else -> WetStroke(surface, tip, null, red, 0.5, 0.5)
+                }
+                stroke.draw(listOf(DabPoint(10.0, 20.0, pressure), DabPoint(70.0, 20.0, pressure)))
+                return surface.data
+            }
+            val full = draw(tip(20.0, 0.8, 0.8), 1.0)
+            assertArrayEquals("kind $kind: off", full, draw(tip(20.0, 0.8, 0.8), 0.5))
+            assertArrayEquals("kind $kind: full pressure", full, draw(tip(20.0, 0.8, 0.8, size = true, byFlow = true), 1.0))
+            assertArrayEquals("kind $kind: size", draw(tip(10.0, 0.8, 0.8), 1.0), draw(tip(20.0, 0.8, 0.8, size = true), 0.5))
+            // Wet paint also drags less, which is what its opacity does.
+            val weaker = if (kind == 3) tip(20.0, 0.8, 0.4) else tip(20.0, 0.4, 0.8)
+            assertArrayEquals("kind $kind: flow", draw(weaker, 1.0), draw(tip(20.0, 0.8, 0.8, byFlow = true), 0.5))
+        }
+    }
+
+    @Test
+    fun aDotGetsTheHighestPressureAndALineStartsWithTheFirst() {
+        fun tip() = Tip(20.0, 1.0, 0.1, 1.0, 1.0, pressureSize = true)
+        val expected = solid(60, 60, 0, 0, 0, 255)
+        BrushStroke(expected, tip(20.0), null, red).draw(points(30.0 to 30.0))
+
+        val dot = solid(60, 60, 0, 0, 0, 255)
+        BrushStroke(dot, tip(), null, red).run {
+            draw(listOf(DabPoint(30.0, 30.0, 0.1), DabPoint(30.0, 30.0, 1.0), DabPoint(30.0, 30.0, 0.2)))
+            finish()
+        }
+        assertArrayEquals(expected.data, dot.data)
+
+        val line = solid(60, 60, 0, 0, 0, 255)
+        BrushStroke(line, tip(), null, red).run {
+            draw(listOf(DabPoint(10.0, 30.0, 0.2), DabPoint(50.0, 30.0, 1.0)))
+            finish()
+        }
+        assertEquals("a thin start", listOf(0, 0, 0, 255), line.pixel(10, 34))
+        assertEquals("the landing itself is painted", 255, line.pixel(10, 30)[0])
+    }
+
+    @Test
     fun aSoftTipFadesTowardsItsEdge() {
         val surface = solid(60, 60, 0, 0, 0, 255)
         BrushStroke(surface, tip(40.0, hardness = 0.0), null, red).draw(points(30.0 to 30.0))
