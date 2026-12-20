@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettings
 import com.patchbrush.editor.loadImage
-import com.patchbrush.migan.FillModel
+import com.patchbrush.migan.ImageModel
 import core.Point
 import core.inpaint.NEURAL_SIDE
 import core.inpaint.Stroke
@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** Fills with one color, from -1 to 1. */
-private class FlatModel(private val value: Float, private val fails: Boolean = false) : FillModel {
+private class FlatModel(private val value: Float, private val fails: Boolean = false) : ImageModel {
     var closed = false
     override fun isFullyOnGpu() = true
     override fun run(input: FloatArray): FloatArray {

@@ -143,10 +143,10 @@ private fun holeDepth(hole: ByteArray, w: Int, h: Int): ByteArray {
     return depth
 }
 
-private class Weights(val start: Int, val values: FloatArray)
+internal class Weights(val start: Int, val values: FloatArray)
 
 /** For each of `to` pixels, the pixels of a row of `from` it is made of. Averages when scaling down, interpolates when scaling up. */
-private fun scaleWeights(from: Int, to: Int): List<Weights> {
+internal fun scaleWeights(from: Int, to: Int): List<Weights> {
     val scale = from.toDouble() / to
     val radius = max(1.0, scale)
     return List(to) { t ->

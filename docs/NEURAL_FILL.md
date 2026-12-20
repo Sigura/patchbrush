@@ -136,7 +136,7 @@ Stop M8 if the model wins fewer than half of the failed cases, if a fill takes 2
 
 ## Stage 8.3: tap to select an object
 
-The research was done on 2026-12-20. The prototype starts once the owner has chosen a model and accepted the gate. Its branch starts from master.
+The research was done on 2026-12-20. On the same day the owner chose MagicTouch v1 and accepted the gate. The prototype is a debug screen, "Tap to select test", in the pull request of stage 8.2.
 
 ### Models
 
@@ -162,7 +162,7 @@ Recommendation: MagicTouch v1. It is the smallest, its licence fits, and it is t
 
 A 512 × 512 mask of a whole 12 MP photo is about 8 px coarse. The prototype should run the model on the whole photo, then again on a crop around the object it found. This has not been tried.
 
-### Proposed gate
+### Gate
 
 On 20 photos without people, on the 2023 mid-range phone:
 
@@ -175,7 +175,7 @@ JVM tests in `core` cover the tap channel, the crop, scaling the mask back and g
 
 ### Prototype
 
-Prototype with the approved model. The owner approves each new dependency before it is added.
+The test screen does the first two points below, and fills the selection with Smart Patch. The other two follow in the editor if the gate is met. The owner approves each new dependency before it is added.
 
 - A tap shows the proposed mask in magenta, and another tap adds to it.
 - The mask grows by a few pixels to cover the edges of the object.
@@ -188,7 +188,7 @@ Starts after stage 8.2, and only if its results do not stop M8. It uses the crop
 
 The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting.
 
-The APK has the LiteRT libraries for arm64, armv7 and x86_64, decided by the owner on 2026-12-20. With arm64 alone it would not install on 32-bit devices, which include many Android TV boxes. Measured in stage 8.2, the release APK grows from 2.4 MB to 50.6 MB: 16.3 MB for the model and 31.8 MB for LiteRT.
+The release has one APK for each processor type (arm64, armv7 and x86_64), and one that installs on all three for people who do not know their type. Decided by the owner on 2026-12-20. Measured in stage 8.2, the APK for all three grows from 2.4 MB to 50.6 MB: 16.3 MB for the model and 31.8 MB for LiteRT. The APK for arm64 is about 29 MB (estimate).
 
 Scope:
 
@@ -202,5 +202,5 @@ Scope:
 Gate:
 
 - A Robolectric test with a stand-in model covers the Engine option when the model has passed the check and when it has failed. It also shows that pixels outside the hole are unchanged.
-- The pull request gives the size of the release APK before and after.
+- The pull request gives the size of each release APK before and after.
 - `scripts/check.sh` passes.

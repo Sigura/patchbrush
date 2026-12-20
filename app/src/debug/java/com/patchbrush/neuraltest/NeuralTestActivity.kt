@@ -61,8 +61,8 @@ import com.patchbrush.editor.drawFitted
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.toolSettingsData
-import com.patchbrush.migan.FillModel
-import com.patchbrush.migan.MiGan
+import com.patchbrush.migan.ImageModel
+import com.patchbrush.migan.LiteRtModel
 import com.patchbrush.migan.ModelException
 import core.Point
 import core.inpaint.NotEnoughSurroundingsException
@@ -105,7 +105,7 @@ class NeuralTestModel(private val app: Application) : AndroidViewModel(app) {
 
     // The GPU context of LiteRT stays on the thread that made it.
     private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-    private var model: FillModel? = null
+    private var model: ImageModel? = null
 
     private fun work(doing: String, block: suspend () -> String) {
         if (running) return
@@ -133,7 +133,7 @@ class NeuralTestModel(private val app: Application) : AndroidViewModel(app) {
     fun measure() = work("Measuring the model") {
         model?.close()
         model = null
-        report = measureModel({ MiGan(app) })
+        report = measureModel({ LiteRtModel.miGan(app) })
         "Measured. Now choose a photo."
     }
 
@@ -148,7 +148,7 @@ class NeuralTestModel(private val app: Application) : AndroidViewModel(app) {
     fun fill() = work("Filling with both engines") {
         val document = checkNotNull(photo).document
         val settings = ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density).load()
-        val loaded = model ?: MiGan(app).also { model = it }
+        val loaded = model ?: LiteRtModel.miGan(app).also { model = it }
         comparison = compareEngines(document, strokes.toList(), settings, PatchMatchInpainter(), loaded, Random.nextBoolean())
         if (comparison == null) "The strokes are outside the photo." else "Which fill looks better?"
     }

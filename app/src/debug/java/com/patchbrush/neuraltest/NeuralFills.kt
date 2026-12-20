@@ -5,7 +5,7 @@ import android.os.Debug
 import com.patchbrush.editor.ImageSurface
 import com.patchbrush.editor.ToolSettings
 import com.patchbrush.editor.colorSpace
-import com.patchbrush.migan.FillModel
+import com.patchbrush.migan.ImageModel
 import core.IntRect
 import core.document.EditDocument
 import core.document.layerPixels
@@ -41,7 +41,7 @@ class EngineFill(val engine: Engine, val picture: Bitmap, val seconds: Double)
 /** The same hole filled by both engines, in the order in which they are shown. */
 class Comparison(val hole: IntRect, val fills: List<EngineFill>)
 
-fun modelFill(model: FillModel, rgba: ByteArray, w: Int, h: Int, hole: ByteArray): ByteArray =
+fun modelFill(model: ImageModel, rgba: ByteArray, w: Int, h: Int, hole: ByteArray): ByteArray =
     neuralResult(rgba, w, h, hole, model.run(neuralInput(rgba, w, h, hole)))
 
 /** `strokes` are in document pixels. Returns null when they miss the image. */
@@ -50,7 +50,7 @@ suspend fun compareEngines(
     strokes: List<Stroke>,
     settings: ToolSettings,
     texture: Inpainter,
-    model: FillModel,
+    model: ImageModel,
     modelFirst: Boolean,
 ): Comparison? {
     val w = document.width
@@ -107,7 +107,7 @@ class ModelReport(
 }
 
 /** Loads the model with `load` and times fills of a synthetic image. */
-suspend fun measureModel(load: () -> FillModel, usedMemoryKb: () -> Int = ::usedMemoryKb): ModelReport = coroutineScope {
+suspend fun measureModel(load: () -> ImageModel, usedMemoryKb: () -> Int = ::usedMemoryKb): ModelReport {
     val side = NEURAL_SIDE
     val photo = ByteArray(side * side * 4) { i ->
         when (i % 4) {
@@ -121,6 +121,35 @@ suspend fun measureModel(load: () -> FillModel, usedMemoryKb: () -> Int = ::used
     val blanked = photo.copyOf()
     for (i in hole.indices) if (hole[i].toInt() != 0) blanked.fill(0, i * 4, i * 4 + 3)
 
+    val times = mutableListOf<Double>()
+    var filled = photo
+    fun timed(block: () -> Unit) {
+        val start = System.nanoTime()
+        block()
+        times += (System.nanoTime() - start) / 1e9
+    }
+    var fullyOnGpu = false
+    val extraMegabytes = extraMegabytes(usedMemoryKb) { sample ->
+        val start = System.nanoTime()
+        load().use { model ->
+            filled = modelFill(model, blanked, side, side, hole)
+            times += (System.nanoTime() - start) / 1e9
+            repeat(REPEATS) { timed { filled = modelFill(model, blanked, side, side, hole) } }
+            sample()
+            fullyOnGpu = model.isFullyOnGpu
+        }
+    }
+    var off = 0L
+    for (i in hole.indices) if (hole[i].toInt() != 0) for (c in 0..2) {
+        off += abs((filled[i * 4 + c].toInt() and 255) - (photo[i * 4 + c].toInt() and 255))
+    }
+    return ModelReport(fullyOnGpu, times[0], median(times.drop(1)), extraMegabytes, off / (3.0 * hole.count { it.toInt() != 0 }))
+}
+
+fun median(values: List<Double>): Double = values.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+
+/** How far the memory of the app rises while `block` runs. `block` calls its argument when the use is at its highest. */
+suspend fun extraMegabytes(usedMemoryKb: () -> Int = ::usedMemoryKb, block: (sample: () -> Unit) -> Unit): Int = coroutineScope {
     Runtime.getRuntime().gc()
     val before = usedMemoryKb()
     var peak = before
@@ -130,33 +159,12 @@ suspend fun measureModel(load: () -> FillModel, usedMemoryKb: () -> Int = ::used
             delay(SAMPLE_MS)
         }
     }
-    val times = mutableListOf<Double>()
-    var filled = photo
-    fun timed(block: () -> Unit) {
-        val start = System.nanoTime()
-        block()
-        times += (System.nanoTime() - start) / 1e9
-    }
     try {
-        val start = System.nanoTime()
-        load().use { model ->
-            filled = modelFill(model, blanked, side, side, hole)
-            times += (System.nanoTime() - start) / 1e9
-            repeat(REPEATS) { timed { filled = modelFill(model, blanked, side, side, hole) } }
-            peak = max(peak, usedMemoryKb())
-            var off = 0L
-            for (i in hole.indices) if (hole[i].toInt() != 0) for (c in 0..2) {
-                off += abs((filled[i * 4 + c].toInt() and 255) - (photo[i * 4 + c].toInt() and 255))
-            }
-            val more = times.drop(1).sorted()
-            ModelReport(
-                model.isFullyOnGpu, times[0], (more[REPEATS / 2 - 1] + more[REPEATS / 2]) / 2,
-                (peak - before) / 1024, off / (3.0 * hole.count { it.toInt() != 0 }),
-            )
-        }
+        block { peak = max(peak, usedMemoryKb()) }
     } finally {
         sampler.cancelAndJoin()
     }
+    (peak - before) / 1024
 }
 
 /** Memory of the app including graphics memory, where the GPU keeps the model. */

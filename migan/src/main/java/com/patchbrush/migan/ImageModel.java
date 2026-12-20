@@ -1,7 +1,7 @@
 package com.patchbrush.migan;
 
-/** Turns the input planes of MI-GAN into its output planes. */
-public interface FillModel extends AutoCloseable {
+/** A model that turns an image into another image or a mask. */
+public interface ImageModel extends AutoCloseable {
     /** Whether the GPU runs every part of the model. */
     boolean isFullyOnGpu() throws ModelException;
 

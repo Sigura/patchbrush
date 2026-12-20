@@ -52,3 +52,14 @@ Debug builds install another launcher icon, "Neural fill test". It is for stage 
 Smart Patch uses the search area and detail size that are set in the editor. Pictures larger than 1600 px are shown scaled down, which hides some blur.
 
 The list is gone when the app is closed. Copy it before that.
+
+# Tap to select
+
+Debug builds install another launcher icon, "Tap to select test". It is for stage 8.3 in [NEURAL_FILL.md](NEURAL_FILL.md) and runs MagicTouch. The first build downloads the model (6.2 MB) and checks its SHA-256.
+
+1. Close other apps and tap "Measure model". It shows the time of a tap and the extra memory on the processor and on the graphics chip, and how much of their selections is the same.
+2. Tap "Choose photo" and tap the object that has to go. The selection turns magenta. Tap a missing part to add it. "Clear" starts again.
+3. Tap "Fill" to see what Smart Patch makes of the selection.
+4. Choose "Usable" when the selection covers the object and can be filled as it is, or "Not usable". Do this for 20 photos without people.
+
+The list at the bottom keeps the results with the number of taps and their times. Long-press it to copy it before you close the app.

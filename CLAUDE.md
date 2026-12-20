@@ -20,7 +20,7 @@ One test class: `./gradlew :core:test --tests '*InpaintTest'`.
 
 - `core`: pure Kotlin, no `android.*` or `androidx.*` imports. Inpaint, masks, dabs, layer maths, document model and undo.
 - `app`: Compose UI and Android I/O. Depends on `core`; `core` never depends on `app`.
-- `migan`: the MI-GAN model and LiteRT behind a Java interface. Java only, because the project's Kotlin cannot read LiteRT. Only debug builds of `app` use it.
+- `migan`: the MI-GAN and MagicTouch models and LiteRT behind a Java interface. Java only, because the project's Kotlin cannot read LiteRT. Only debug builds of `app` use it.
 - Algorithms live only in `core`. If code in `app` computes pixels, masks or geometry, move it to `core`.
 - `core` takes and returns plain arrays and its own types. `app` converts to and from `Bitmap`.
 

@@ -9,17 +9,25 @@ import com.google.ai.edge.litert.TensorBuffer;
 
 import java.util.List;
 
-/** MI-GAN on the GPU. Use it from one thread. */
-public final class MiGan implements FillModel {
+/** A model from the assets. Use it from one thread. */
+public final class LiteRtModel implements ImageModel {
     private final CompiledModel model;
     private final List<TensorBuffer> inputs;
     private final List<TensorBuffer> outputs;
 
-    public MiGan(Context context) throws ModelException {
+    public static ImageModel miGan(Context context) throws ModelException {
+        return new LiteRtModel(context, "migan.tflite", Accelerator.GPU);
+    }
+
+    public static ImageModel magicTouch(Context context, boolean onGpu) throws ModelException {
+        return new LiteRtModel(context, "magic_touch.tflite", onGpu ? Accelerator.GPU : Accelerator.CPU);
+    }
+
+    private LiteRtModel(Context context, String asset, Accelerator accelerator) throws ModelException {
         CompiledModel created = null;
         List<TensorBuffer> in = List.of();
         try {
-            created = CompiledModel.Companion.create(context.getAssets(), "migan.tflite", new CompiledModel.Options(Accelerator.GPU));
+            created = CompiledModel.Companion.create(context.getAssets(), asset, new CompiledModel.Options(accelerator));
             in = created.createInputBuffers();
             outputs = created.createOutputBuffers();
         } catch (LiteRtException e) {
