@@ -100,7 +100,9 @@ class EditorViewModel(
     private var nudged: LRect? = null
 
     /** Remembers where the clone stamp was, for a stroke that is taken back. */
-    private class Painting(val points: Channel<Point>, val job: Job, val cloneSource: Point?, val cloneOffset: Point?)
+    private class Painting(val tool: Tool, val points: Channel<DabPoint>, val job: Job, val cloneSource: Point?, val cloneOffset: Point?) {
+        var pressure = 1f
+    }
 
     /** The stroke under the finger. */
     private var painting: Painting? = null
@@ -110,6 +112,9 @@ class EditorViewModel(
 
     /** From where the clone stamp paints to where it copies from, in image pixels. */
     private var cloneOffset: Point? = null
+
+    /** Takes back the clone source that the pointer has set, until it is released. */
+    private var restoreSource: (() -> Unit)? = null
 
     /** The selection shape under the finger, and what it will do to the selection. */
     private var drawn: SelectionShape? = null
@@ -342,11 +347,11 @@ class EditorViewModel(
         showHistory(image)
     }
 
-    override fun down(x: Float, y: Float, keys: HeldKeys) {
+    override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) {
         if (ui.value.busy || canvas.image == null) return
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
-        if (ui.value.tool.paints) return startStroke(p, keys)
+        if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
             Tool.HEAL -> canvas.stroke = HealStroke(ui.value.settings.diameterInImage(canvas.view.scale, canvas.density)).apply { points.add(p) }
             Tool.RECTANGLE -> {
@@ -362,9 +367,9 @@ class EditorViewModel(
         if (drawn != null) canvas.dragged = drawn
     }
 
-    override fun move(x: Float, y: Float) {
+    override fun move(x: Float, y: Float, pressure: Float) {
         val p = canvas.toImage(x, y)
-        paint(p)
+        paint(p, pressure)
         dragged?.invoke(p)
         when (val shape = drawn) {
             is RectangleShape -> {
@@ -382,9 +387,11 @@ class EditorViewModel(
 
     override fun up(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
-        paint(p)
+        // A pen that is being lifted reports hardly any pressure.
+        painting?.let { paint(p, it.pressure) }
         painting?.points?.close()
         painting = null
+        restoreSource = null
         dragged?.invoke(p)
         dragged = null
         canvas.movedTo?.let { place -> step(after = { canvas.movedTo = null }) { it.setPlace(it.activeIndex, place) } }
@@ -411,6 +418,8 @@ class EditorViewModel(
             cloneOffset = it.cloneOffset
         }
         painting = null
+        restoreSource?.invoke()
+        restoreSource = null
         if (dragged != null) canvas.crop = cropBefore
         dragged = null
         canvas.movedTo = null
@@ -517,13 +526,18 @@ class EditorViewModel(
         }
     }
 
-    private fun startStroke(p: Point, keys: HeldKeys) {
-        val tool = ui.value.tool
+    private fun startStroke(p: Point, keys: HeldKeys, pressure: Float, tool: Tool) {
         val image = canvas.image ?: return
         val sourceBefore = canvas.cloneSource
         val offsetBefore = cloneOffset
         if (tool == Tool.CLONE) {
             if (keys.alt || ui.value.settingCloneSource) {
+                val wasSetting = ui.value.settingCloneSource
+                restoreSource = {
+                    canvas.cloneSource = sourceBefore
+                    cloneOffset = offsetBefore
+                    setCloneSource(wasSetting)
+                }
                 canvas.cloneSource = p
                 cloneOffset = null
                 return setCloneSource(false)
@@ -539,25 +553,26 @@ class EditorViewModel(
         val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density) * k
         val selection = canvas.selection
         val settings = ui.value.settings
-        val points = Channel<Point>(Channel.UNLIMITED)
+        val points = Channel<DabPoint>(Channel.UNLIMITED)
         val before = strokeJob
         val job = viewModelScope.launch {
             before?.join()
             runStroke(image, points, k) { surface -> newStroke(image.document, surface, tool, settings, diameter, offset, selection) }
         }
         strokeJob = job
-        painting = Painting(points, job, sourceBefore, offsetBefore)
-        paint(p)
+        painting = Painting(tool, points, job, sourceBefore, offsetBefore)
+        paint(p, pressure)
     }
 
-    private fun paint(p: Point) {
+    private fun paint(p: Point, pressure: Float) {
         val running = painting ?: return
-        running.points.trySend(p)
-        cloneOffset?.let { if (ui.value.tool == Tool.CLONE) canvas.cloneSource = Point(p.x + it.x, p.y + it.y) }
+        running.pressure = pressure
+        running.points.trySend(DabPoint(p.x, p.y, pressure.toDouble()))
+        cloneOffset?.let { if (running.tool == Tool.CLONE) canvas.cloneSource = Point(p.x + it.x, p.y + it.y) }
     }
 
     /** Draws points as they arrive, all waiting ones at once. `k` is the number of document pixels per image pixel. */
-    private suspend fun runStroke(image: EditorImage, points: Channel<Point>, k: Double, create: (ImageSurface) -> PaintStroke<*>) {
+    private suspend fun runStroke(image: EditorImage, points: Channel<DabPoint>, k: Double, create: (ImageSurface) -> PaintStroke<*>) {
         val document = image.document
         var stroke: PaintStroke<*>? = null
         try {
@@ -566,10 +581,12 @@ class EditorViewModel(
             val box = document.active.box
             for (first in points) {
                 val waiting = generateSequence(first) { points.tryReceive().getOrNull() }.toList()
-                    .map { DabPoint(it.x * k - box.x, it.y * k - box.y, pressure = 1.0) }
+                    .map { DabPoint(it.x * k - box.x, it.y * k - box.y, it.pressure) }
                 val changed = withContext(Dispatchers.Default) { stroke.draw(waiting) }
                 if (changed != null && canvas.image === image) canvas.pixelsChanged()
             }
+            val last = withContext(Dispatchers.Default) { stroke.finish() }
+            if (last != null && canvas.image === image) canvas.pixelsChanged()
             val replaced = stroke.replaced()
             if (replaced.isNotEmpty()) document.recordStroke(surface, replaced) else document.cancelStroke()
             showHistory(image)
@@ -599,7 +616,9 @@ class EditorViewModel(
         offset: Point,
         selection: Selection?,
     ): PaintStroke<*> {
-        val tip = Tip(diameter, s.hardness.toDouble(), s.spacing.toDouble(), s.flow.toDouble(), s.opacity.toDouble())
+        val tip = Tip(
+            diameter, s.hardness.toDouble(), s.spacing.toDouble(), s.flow.toDouble(), s.opacity.toDouble(), s.pressureSize, s.pressureFlow,
+        )
         val layer = document.active
         val layers = document.layers
         val clip = selection?.let { Clip(it.mask, document.width, -layer.box.x, -layer.box.y) }

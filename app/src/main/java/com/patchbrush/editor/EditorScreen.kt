@@ -165,8 +165,8 @@ fun EditorTheme(content: @Composable () -> Unit) =
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
 
 private object NoInput : ToolInput {
-    override fun down(x: Float, y: Float, keys: HeldKeys) = Unit
-    override fun move(x: Float, y: Float) = Unit
+    override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) = Unit
+    override fun move(x: Float, y: Float, pressure: Float) = Unit
     override fun up(x: Float, y: Float) = Unit
     override fun cancel() = Unit
 }
