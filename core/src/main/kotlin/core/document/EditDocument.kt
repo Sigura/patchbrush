@@ -151,6 +151,8 @@ class EditDocument<S : PixelSurface>(
     }
 
     private fun journalStep(active: Int, step: () -> Step<S>) {
+        // A save during the change can have removed the base.
+        if (journal?.hasBase == false) return startJournal()
         journalUndo++
         journalRedo = 0
         journal?.add(active, step)
@@ -164,6 +166,12 @@ class EditDocument<S : PixelSurface>(
             it.copy(surface = copy)
         }
         DocumentBase(width, height, copies, activeIndex, geometry, lastGeometry, nextId, history.mark, history.lastMark)
+    }
+
+    /** What is visible, as a document with one layer. Later edits do not change it. */
+    fun flattened(): DocumentBase<S> {
+        val flat = Layer(layers[0].id, layers[0].name, snapshot(), LRect(0.0, 0.0, width.toDouble(), height.toDouble()))
+        return DocumentBase(width, height, listOf(flat), 0, geometry, lastGeometry, nextId, history.mark, history.lastMark)
     }
 
     /** Replaces the document and forgets its history. [original] stays. */

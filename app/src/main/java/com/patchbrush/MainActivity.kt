@@ -32,6 +32,7 @@ import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.PatchMatchInpainter
+import com.patchbrush.editor.RecoveryStore
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
 import com.patchbrush.editor.editorLayout
@@ -44,6 +45,10 @@ import com.patchbrush.editor.severalWindows
 import com.patchbrush.editor.shareImage
 import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
+import java.io.File
+
+/** Shared by every window, so that two with the same image keep their changes apart. Only used on the main thread. */
+private var recoveries: RecoveryStore? = null
 
 /** Of every window. Only used on the main thread. */
 private val openCanvases = mutableSetOf<CanvasState>()
@@ -74,6 +79,8 @@ open class MainActivity : ComponentActivity() {
                         val clip = ClipData.newUri(app.contentResolver, app.getString(R.string.app_name), shareImage(app, it, CLIPBOARD_FOLDER))
                         app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                     },
+                    // Not in the backup: it would not fit, and the image is not on the next device.
+                    recoveries ?: RecoveryStore(File(app.noBackupFilesDir, "recovery")).also { recoveries = it },
                 ).also {
                     val canvas = it.canvas
                     own = canvas

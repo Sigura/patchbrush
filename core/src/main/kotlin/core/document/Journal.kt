@@ -6,7 +6,6 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.FilterInputStream
-import java.io.IOException
 import java.io.InputStream
 import kotlin.math.min
 
@@ -193,7 +192,7 @@ private fun DataOutputStream.writeTag(tag: Tag, active: Int) {
 }
 
 private fun DataInputStream.readEnd() {
-    if (readInt() != END) throw IOException("The journal is damaged")
+    if (readInt() != END) throw EOFException("The rest is damaged")
 }
 
 private fun DataOutputStream.writeArea(area: IntRect) {

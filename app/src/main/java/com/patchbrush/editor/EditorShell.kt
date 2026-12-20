@@ -193,6 +193,7 @@ class EditorActions(
     val nudgeLayer: (Int, Int) -> Unit = { _, _ -> },
     val endNudge: () -> Unit = {},
     val messageShown: (Message) -> Unit = {},
+    val discardRestored: () -> Unit = {},
     val openOffered: (Uri) -> Unit = {},
     val saveThenOpen: (Uri) -> Unit = {},
     val declineOffer: () -> Unit = {},
@@ -644,15 +645,21 @@ internal fun MessageBar(
 ) {
     val host = remember { SnackbarHostState() }
     val text = message?.let { stringResource(it.text) }
-    val undo = stringResource(R.string.undo)
+    val label = when (message?.action) {
+        MessageAction.UNDO -> stringResource(R.string.undo)
+        MessageAction.DISCARD -> stringResource(R.string.discard)
+        null -> null
+    }
     LaunchedEffect(message) {
         if (message == null || text == null) return@LaunchedEffect
-        val result = if (message.offersUndo) {
-            host.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+        val result = if (label != null) {
+            host.showSnackbar(text, label, duration = SnackbarDuration.Long)
         } else {
             host.showSnackbar(text)
         }
-        if (result == SnackbarResult.ActionPerformed) actions.undo()
+        if (result == SnackbarResult.ActionPerformed) {
+            if (message.action == MessageAction.DISCARD) actions.discardRestored() else actions.undo()
+        }
         actions.messageShown(message)
     }
     SnackbarHost(host, modifier) { data ->

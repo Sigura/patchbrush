@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
+import com.patchbrush.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -158,5 +159,16 @@ class EditorShellTest {
         systemBack()
         rule.onNodeWithText("Discard").performClick()
         assertEquals(2, exits)
+    }
+
+    @Test
+    fun theMessageAboutRestoredChangesCanDiscardThem() {
+        var discarded = 0
+        rule.setContent {
+            EditorTheme { MessageBar(Message(R.string.restored, MessageAction.DISCARD), EditorActions(discardRestored = { discarded++ }), Modifier) }
+        }
+        rule.onNodeWithText("Discard").performClick()
+        rule.waitForIdle()
+        assertEquals(1, discarded)
     }
 }
