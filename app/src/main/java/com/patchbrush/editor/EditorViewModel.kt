@@ -41,6 +41,7 @@ import core.layer.moveFrame
 import core.layer.pastedPlace
 import core.layer.resizeByCorner
 import core.layer.resizeFrame
+import core.layer.slideFrame
 import core.mask.MaskOp
 import core.mask.combineMasks
 import core.mask.invertMask
@@ -84,6 +85,9 @@ class EditorViewModel(
         EditorUiState(tool = Tool.entries.find { it.name == saved.get<String>(KEY_TOOL) } ?: Tool.PAN),
     )
     val ui: StateFlow<EditorUiState> = state.asStateFlow()
+
+    /** The file that is open, being opened or could not be opened. */
+    val opened: StateFlow<Uri?> = saved.getStateFlow(KEY_URI, null)
 
     private var openJob: Job? = null
     private var fillJob: Job? = null
@@ -156,6 +160,7 @@ class EditorViewModel(
         cancelFill()
         cancel()
         openJob?.cancel()
+        state.update { it.copy(message = null) }
         openJob = viewModelScope.launch {
             try {
                 val image = load(uri)
@@ -172,6 +177,17 @@ class EditorViewModel(
                 showMessage(R.string.open_out_of_memory)
             }
         }
+    }
+
+    /** Drops the image and its unsaved changes. */
+    fun close() {
+        saved[KEY_URI] = null as Uri?
+        afterSave = null
+        cancelFill()
+        cancel()
+        openJob?.cancel()
+        canvas.close()
+        state.update { it.copy(message = null, selectionPresent = false, canUndo = false, canRedo = false, dirty = false) }
     }
 
     /** `release` gives up the access to the file. */
@@ -215,6 +231,12 @@ class EditorViewModel(
     }
 
     private fun cropRatio(document: EditDocument<*>) = ui.value.settings.cropRatio.of(document.width, document.height)
+
+    /** Moves the crop frame by a share of the image, along the axis where it has room. */
+    fun slideCrop(share: Double) {
+        val document = canvas.image?.document ?: return
+        canvas.crop = slideFrame(canvas.crop ?: return, share, document.width.toDouble(), document.height.toDouble())
+    }
 
     fun applyCrop() {
         val document = canvas.image?.document ?: return

@@ -251,7 +251,7 @@ class ShortcutKeys(
     }
 }
 
-private fun CanvasState.cropChanges(snap: Int): Boolean {
+internal fun CanvasState.cropChanges(snap: Int): Boolean {
     val document = image?.document ?: return false
     val result = crop?.let { cropResult(it, snap, document.width, document.height) } ?: return false
     return result.w != document.width || result.h != document.height

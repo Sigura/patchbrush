@@ -160,4 +160,23 @@
     <string name="remote_move">Arrows: move. OK: use the tool. Hold OK: menu. Back: done</string>
     <string name="remote_drag">Arrows: draw or drag. OK: finish. Back: cancel</string>
     <string name="remote_pan">Arrows: move the image. OK: fit or 100%. Hold OK: menu. Back: done</string>
+
+    <string name="tv_recent">Recent images</string>
+    <string name="tv_folders">Folders</string>
+    <string name="tv_folder">%1$s (%2$d)</string>
+    <string name="tv_unnamed_folder">Other images</string>
+    <string name="tv_empty">No images found on this TV</string>
+    <string name="tv_access_text">Patchbrush needs access to the images on this TV to show them here.</string>
+    <string name="tv_access">Allow access</string>
+    <string name="tv_access_settings">Open settings</string>
+    <string name="tv_opening">Opening…</string>
+    <string name="tv_position">%1$d / %2$d</string>
+    <string name="tv_viewer_hint">Left and right: other images. OK: actions. Back: close</string>
+    <string name="tv_crop_hint">Left and right: ratio. Up and down: move the frame. OK: crop. Back: cancel</string>
+    <string name="tv_flip">Flip</string>
+    <string name="tv_compare">Compare</string>
+    <string name="tv_delete">Delete</string>
+    <string name="tv_delete_title">Delete this image?</string>
+    <string name="tv_delete_text">%1$s will be deleted from this TV.</string>
+    <string name="tv_delete_failed">The image could not be deleted</string>
 </resources>

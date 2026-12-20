@@ -209,6 +209,15 @@ class CanvasState {
         if (current != IntSize.Zero) resize(current)
     }
 
+    fun close() {
+        image = null
+        crop = null
+        movedTo = null
+        selection = null
+        comparing = false
+        revision++
+    }
+
     /** Call after every change of the document. After a crop or a turn nothing drawn on it fits any more. */
     fun pixelsChanged() {
         revision++
