@@ -87,7 +87,8 @@ fun testModel(
     write: suspend (Rendering, Uri) -> Unit = { _, _ -> },
     share: suspend (Rendering) -> Uri = { Uri.parse("content://test/shared") },
     toClipboard: suspend (Rendering) -> Unit = {},
-) = EditorViewModel(saved, store, inpainter, load, write, share, toClipboard)
+    recoveries: RecoveryStore = RecoveryStore(File.createTempFile("recovery", null).apply { delete(); deleteOnExit() }),
+) = EditorViewModel(saved, store, inpainter, load, write, share, toClipboard, recoveries)
 
 /** The button, not the one in the top bar. */
 val undoInMessage = hasText("Undo") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
@@ -99,7 +100,7 @@ fun fillMiddle(model: EditorViewModel, waitUntil: (() -> Boolean) -> Unit) {
     waitUntil {
         // The fake fill waits on this clock, which only moves when told to.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-        model.ui.value.run { message?.offersUndo == true && !busy }
+        model.ui.value.run { message?.action == MessageAction.UNDO && !busy }
     }
 }
 

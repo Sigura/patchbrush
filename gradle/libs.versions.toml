@@ -1,6 +1,7 @@
 [versions]
 agp = "9.1.1"
 kotlin = "2.2.10"
+ksp = "2.3.16"
 compose-bom = "2025.04.01"
 activity = "1.10.1"
 lifecycle = "2.8.7"
@@ -9,6 +10,7 @@ window = "1.3.0"
 graphics-core = "1.0.4"
 motionprediction = "1.0.1"
 litert = "2.5.0"
+appfunctions = "1.0.0"
 junit = "4.13.2"
 robolectric = "4.15.1"
 
@@ -32,6 +34,8 @@ androidx-graphics-core = { module = "androidx.graphics:graphics-core", version.r
 androidx-input-motionprediction = { module = "androidx.input:input-motionprediction", version.ref = "motionprediction" }
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
+androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
+androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
 androidx-window-testing = { module = "androidx.window:window-testing", version.ref = "window" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 junit = { module = "junit:junit", version.ref = "junit" }
@@ -40,4 +44,5 @@ junit = { module = "junit:junit", version.ref = "junit" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

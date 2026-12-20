@@ -83,6 +83,13 @@ class EditDocument<S : PixelSurface>(
     private var nextId = 1
     private var lastGeometry = 0
 
+    /** Follows the changes, so that they can be repeated later. */
+    var journal: Journal<S>? = null
+
+    /** How many steps since the base of the journal can be undone and redone. */
+    private var journalUndo = 0
+    private var journalRedo = 0
+
     // Read by the UI while an edit runs on another thread.
     @Volatile
     private var state = State(background.width, background.height, listOf(layer(name, background, fullSize(background))), 0)
@@ -110,9 +117,71 @@ class EditDocument<S : PixelSurface>(
     /** Names the current state: equal marks of one document mean equal content. */
     fun historyMark(): Int = history.mark
 
-    fun undo() = history.undo()
+    fun undo() {
+        if (!canUndo) return
+        history.undo()
+        if (journalUndo == 0 || journal?.hasBase == false) return startJournal()
+        journalUndo--
+        journalRedo++
+        journal?.add(activeIndex) { Step.Undo }
+    }
 
-    fun redo() = history.redo()
+    fun redo() {
+        if (!canRedo) return
+        history.redo()
+        if (journalRedo == 0 || journal?.hasBase == false) return startJournal()
+        journalRedo--
+        journalUndo++
+        journal?.add(activeIndex) { Step.Redo }
+    }
+
+    private fun beforeChange() {
+        if (journal?.hasBase == false) startJournal()
+    }
+
+    /** For a state that cannot be reached by steps from the base, too. */
+    private fun startJournal() {
+        clearJournalSteps()
+        journal?.start(::base)
+    }
+
+    private fun clearJournalSteps() {
+        journalUndo = 0
+        journalRedo = 0
+    }
+
+    private fun journalStep(active: Int, step: () -> Step<S>) {
+        // A save during the change can have removed the base.
+        if (journal?.hasBase == false) return startJournal()
+        journalUndo++
+        journalRedo = 0
+        journal?.add(active, step)
+    }
+
+    private fun base() = state.run {
+        // Once copied, the original never changes, so it needs no further copy.
+        val copies = layers.map {
+            val copy = surfaces.copy(it.surface)
+            if (it.surface === original) original = copy
+            it.copy(surface = copy)
+        }
+        DocumentBase(width, height, copies, activeIndex, geometry, lastGeometry, nextId, history.mark, history.lastMark)
+    }
+
+    /** What is visible, as a document with one layer. Later edits do not change it. */
+    fun flattened(): DocumentBase<S> {
+        val flat = Layer(layers[0].id, layers[0].name, snapshot(), LRect(0.0, 0.0, width.toDouble(), height.toDouble()))
+        return DocumentBase(width, height, listOf(flat), 0, geometry, lastGeometry, nextId, history.mark, history.lastMark)
+    }
+
+    /** Replaces the document and forgets its history. [original] stays. */
+    internal fun restore(base: DocumentBase<S>) {
+        state = base.run { State(width, height, layers, activeIndex, geometry) }
+        lastGeometry = base.lastGeometry
+        nextId = base.nextId
+        history.reset(base.mark, base.lastMark)
+        clearJournalSteps()
+    }
 
     /** Writes to the surface of the active layer as one step, in pixels of its box. */
     fun edit(changes: List<PixelChange>) = edit { changes }
@@ -120,10 +189,12 @@ class EditDocument<S : PixelSurface>(
     fun edit(changes: (Layer<S>) -> List<PixelChange>) {
         val surface = startStroke()
         try {
-            val edit = PixelEdit(surface, changes(active))
+            val new = changes(active)
+            val edit = PixelEdit(surface, new)
             if (edit.bytes == 0L) return cancelStroke()
             edit.swap()
             record(edit)
+            journalStep(activeIndex) { Step.Pixels(new) }
         } catch (e: Throwable) {
             cancelStroke()
             throw e
@@ -135,6 +206,7 @@ class EditDocument<S : PixelSurface>(
      * into pixels first. End with [recordStroke] or [cancelStroke].
      */
     fun startStroke(): S {
+        beforeChange()
         val layer = active
         if (!layer.isBaked) {
             val place = layer.box.toPlace()
@@ -147,7 +219,10 @@ class EditDocument<S : PixelSurface>(
     }
 
     /** Makes what was drawn since [startStroke] one step. `replaced` holds what it has overwritten. */
-    fun recordStroke(surface: S, replaced: List<PixelChange>) = record(PixelEdit(surface, replaced))
+    fun recordStroke(surface: S, replaced: List<PixelChange>) {
+        record(PixelEdit(surface, replaced))
+        journalStep(activeIndex) { Step.Pixels(replaced.map { PixelChange(it.area, surface.read(it.area)) }) }
+    }
 
     /** For a stroke that changed nothing or was taken back. */
     fun cancelStroke() {
@@ -166,30 +241,30 @@ class EditDocument<S : PixelSurface>(
     }
 
     /** Adds a layer above the active one and makes it active. */
-    fun addLayer(name: String, surface: S, place: LRect = fullSize(surface)) = structural {
+    fun addLayer(name: String, surface: S, place: LRect = fullSize(surface)) = structural({ Step.AddLayer(name, surfaces.copy(surface), place) }) {
         copy(layers = layers.toMutableList().apply { add(activeIndex + 1, layer(name, surface, place)) }, activeIndex = activeIndex + 1)
     }
 
     /** The last layer stays. */
     fun removeLayer(index: Int) {
         if (layers.size < 2 || index !in layers.indices) return
-        structural { copy(layers = layers.filterIndexed { i, _ -> i != index }, activeIndex = max(0, index - 1)) }
+        structural({ Step.RemoveLayer(index) }) { copy(layers = layers.filterIndexed { i, _ -> i != index }, activeIndex = max(0, index - 1)) }
     }
 
     /** Makes the whole active layer transparent. */
-    fun clearActive() = structural {
+    fun clearActive() = structural({ Step.ClearActive }) {
         val cleared = active.copy(surface = surfaces.create(active.surface.width, active.surface.height))
         copy(layers = layers.replaced(activeIndex, cleared))
     }
 
     fun moveLayer(from: Int, to: Int) {
         if (from == to || from !in layers.indices || to !in layers.indices) return
-        structural { copy(layers = layers.toMutableList().apply { add(to, removeAt(from)) }, activeIndex = to) }
+        structural({ Step.MoveLayer(from, to) }) { copy(layers = layers.toMutableList().apply { add(to, removeAt(from)) }, activeIndex = to) }
     }
 
     fun setVisible(index: Int, visible: Boolean) {
         if (index !in layers.indices || layers[index].visible == visible) return
-        structural { copy(layers = layers.replaced(index, layers[index].copy(visible = visible))) }
+        structural({ Step.SetVisible(index, visible) }) { copy(layers = layers.replaced(index, layers[index].copy(visible = visible))) }
     }
 
     /** False when a layer of this size could not be drawn on or merged. */
@@ -197,7 +272,7 @@ class EditDocument<S : PixelSurface>(
 
     fun setPlace(index: Int, place: LRect) {
         if (index !in layers.indices || layers[index].place == place || !allows(place)) return
-        structural { copy(layers = layers.replaced(index, layers[index].copy(place = place))) }
+        structural({ Step.SetPlace(index, place) }) { copy(layers = layers.replaced(index, layers[index].copy(place = place))) }
     }
 
     /**
@@ -216,7 +291,9 @@ class EditDocument<S : PixelSurface>(
             place = LRect(area.x.toDouble(), area.y.toDouble(), area.w.toDouble(), area.h.toDouble()),
             visible = true,
         )
-        structural { copy(layers = layers.replaced(index - 1, merged).filterIndexed { i, _ -> i != index }, activeIndex = index - 1) }
+        structural({ Step.MergeDown(index) }) {
+            copy(layers = layers.replaced(index - 1, merged).filterIndexed { i, _ -> i != index }, activeIndex = index - 1)
+        }
     }
 
     /** Keeps the part of every layer inside `area`. A layer outside of it becomes one transparent pixel. */
@@ -232,7 +309,7 @@ class EditDocument<S : PixelSurface>(
             val at = part ?: IntRect(area.x, area.y, 1, 1)
             layer.copy(surface = surface, place = at.copy(x = at.x - area.x, y = at.y - area.y).toPlace())
         }
-        structural { copy(width = area.w, height = area.h, layers = cropped, geometry = ++lastGeometry) }
+        structural({ Step.Crop(area) }) { copy(width = area.w, height = area.h, layers = cropped, geometry = ++lastGeometry) }
     }
 
     /** Rotates or mirrors the whole document. */
@@ -247,7 +324,7 @@ class EditDocument<S : PixelSurface>(
             turnPixels(surface, target, turn)
             layer.copy(surface = target, place = turn.place(layer.place, width.toDouble(), height.toDouble()))
         }
-        structural {
+        structural({ Step.Rotate(turn) }) {
             val next = copy(layers = turned, geometry = ++lastGeometry)
             if (turn.swapsSides) next.copy(width = height, height = width) else next
         }
@@ -303,7 +380,12 @@ class EditDocument<S : PixelSurface>(
 
     private fun fullSize(s: S) = LRect(0.0, 0.0, s.width.toDouble(), s.height.toDouble())
 
-    private fun structural(change: State<S>.() -> State<S>) = history.apply(StateEdit(state.change()))
+    private fun structural(step: () -> Step<S>, change: State<S>.() -> State<S>) {
+        beforeChange()
+        val before = activeIndex
+        history.apply(StateEdit(state.change()))
+        journalStep(before, step)
+    }
 
     private companion object {
         /** Rows composited at once: a whole photo does not fit on the Java heap of every phone. */
