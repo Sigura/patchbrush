@@ -29,6 +29,7 @@ import com.patchbrush.R
 import core.LRect
 import core.Point
 import core.document.SizeLimit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -71,9 +72,11 @@ class ClipboardAndDragTest {
     private val clipboard = app.getSystemService(ClipboardManager::class.java)
     private val store = testStore().also { runBlocking { it.save(ToolSettings(tolerance = 50)) } }
     private var exports = 0
+    private var loadGate = CompletableDeferred(Unit)
     private val model = testModel(
         store = store,
         load = {
+            loadGate.await()
             when (it) {
                 DROPPED -> EditorImage(red(), 100, 50, ImageSource(it, "Dropped", "image/png", false))
                 MISSING -> throw IOException()
@@ -314,10 +317,12 @@ class ClipboardAndDragTest {
     fun theAccessToADroppedFileIsGivenUpOnceAlsoWhenItCannotBeRead() {
         show()
         var released = 0
+        loadGate = CompletableDeferred()
         model.pasteLayer(DROPPED, Point(0.0, 0.0)) { released++ }
         assertEquals("not before it is decoded", 0, released)
         model.pasteLayer(DROPPED, Point(0.0, 0.0)) { released += 10 }
         assertEquals("refused while busy", 10, released)
+        loadGate.complete(Unit)
         settle()
         waitUntil { released == 11 }
         model.pasteLayer(MISSING, Point(0.0, 0.0)) { released += 100 }

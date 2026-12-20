@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.patchbrush.editor.CropRatio
 import com.patchbrush.editor.EditorViewModel
+import com.patchbrush.editor.SizeMode
 import com.patchbrush.editor.Tool
 import com.patchbrush.editor.ToolSettings
 import com.patchbrush.editor.ToolSettingsStore
@@ -33,6 +34,7 @@ import com.patchbrush.editor.bitmap
 import com.patchbrush.editor.testImage
 import com.patchbrush.editor.testModel
 import com.patchbrush.editor.testStore
+import com.patchbrush.editor.toBitmap
 import core.LRect
 import core.document.Turn
 import kotlinx.coroutines.runBlocking
@@ -149,6 +151,48 @@ class DesktopWindowsTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(RIGHT_CLICK_BACK_MS))
         activity.onBackPressedDispatcher.onBackPressed()
         rule.onNodeWithText("Save your changes?").assertExists()
+    }
+
+    /** A palm rests on the screen and is the first pointer. */
+    private fun MainActivity.penInPlace(action: Int, pressure: Float, time: Long) {
+        val at = rule.onNodeWithTag("canvas").fetchSemanticsNode().boundsInWindow.center
+        fun pointer(id: Int, type: Int) = MotionEvent.PointerProperties().apply { this.id = id; toolType = type }
+        fun coords(dx: Float, pressure: Float) = MotionEvent.PointerCoords().apply { x = at.x + dx; y = at.y; this.pressure = pressure; size = 1f }
+        val pointers = arrayOf(pointer(0, MotionEvent.TOOL_TYPE_FINGER), pointer(1, MotionEvent.TOOL_TYPE_STYLUS))
+        val places = arrayOf(coords(100f, 0.5f), coords(0f, pressure))
+        val source = InputDevice.SOURCE_TOUCHSCREEN or InputDevice.SOURCE_STYLUS
+        val event = MotionEvent.obtain(0, time, action, if (action == MotionEvent.ACTION_DOWN) 1 else 2, pointers, places, 0, 0, 1f, 1f, 0, 0, source, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun pressingThePenHarderWithoutMovingItWidensTheHealMaskAndTheBrush() {
+        val controller = window()
+        val activity = controller.get()
+        val model = controller.model
+        val image = model.canvas.image!!
+        fun press(tool: Tool, whileDown: () -> Unit) {
+            model.selectTool(tool)
+            rule.waitForIdle()
+            val penIndex = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            activity.penInPlace(MotionEvent.ACTION_DOWN, 0f, 5)
+            activity.penInPlace(MotionEvent.ACTION_POINTER_DOWN or penIndex, 0.25f, 10)
+            activity.penInPlace(MotionEvent.ACTION_MOVE, 1f, 20)
+            whileDown()
+            activity.penInPlace(MotionEvent.ACTION_POINTER_UP or penIndex, 0f, 30)
+            activity.penInPlace(MotionEvent.ACTION_CANCEL, 0f, 40)
+        }
+        model.changeSettings(
+            ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, hardness = 1f, color = 0xFFFF0000.toInt(), pressureSize = true, pressureMask = true, autoApply = false),
+        )
+        press(Tool.HEAL) { assertEquals(listOf(1.0), model.canvas.stroke!!.shares!!.toList()) }
+        press(Tool.BRUSH) {}
+        waitFor("the stroke") { model.ui.value.run { canUndo && !busy } }
+        val bitmap = image.document.active.surface.toBitmap()
+        val red = (0 until bitmap.height).count { bitmap.getPixel(bitmap.width / 2, it) == 0xFFFF0000.toInt() }
+        assertEquals(40f, red.toFloat(), 2f)
     }
 
     @Test

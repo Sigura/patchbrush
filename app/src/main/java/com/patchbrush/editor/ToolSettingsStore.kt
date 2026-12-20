@@ -34,6 +34,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             spacing = p[SPACING] ?: d.spacing,
             pressureSize = p[PRESSURE_SIZE] ?: d.pressureSize,
             pressureFlow = p[PRESSURE_FLOW] ?: d.pressureFlow,
+            pressureMask = p[PRESSURE_MASK] ?: d.pressureMask,
+            penOnly = p[PEN_ONLY] ?: d.penOnly,
             wetness = p[WETNESS] ?: d.wetness,
             mix = p[MIX] ?: d.mix,
             cloneMerged = p[CLONE_MERGED] ?: d.cloneMerged,
@@ -63,6 +65,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[SPACING] = s.spacing
             it[PRESSURE_SIZE] = s.pressureSize
             it[PRESSURE_FLOW] = s.pressureFlow
+            it[PRESSURE_MASK] = s.pressureMask
+            it[PEN_ONLY] = s.penOnly
             it[WETNESS] = s.wetness
             it[MIX] = s.mix
             it[CLONE_MERGED] = s.cloneMerged
@@ -92,6 +96,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val SPACING = floatPreferencesKey("spacing")
         val PRESSURE_SIZE = booleanPreferencesKey("pressure_size")
         val PRESSURE_FLOW = booleanPreferencesKey("pressure_flow")
+        val PRESSURE_MASK = booleanPreferencesKey("pressure_mask")
+        val PEN_ONLY = booleanPreferencesKey("pen_only")
         val WETNESS = floatPreferencesKey("wetness")
         val MIX = floatPreferencesKey("mix")
         val CLONE_MERGED = booleanPreferencesKey("clone_merged")

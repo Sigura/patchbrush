@@ -105,14 +105,17 @@ fun polygonMask(w: Int, h: Int, pts: List<Point>): ByteArray {
 
 /**
  * Round-capped, round-joined polyline of width `diameter`, in image coordinates; a pixel is inside
- * when its centre is. A single point gives a disc. Parts outside w×h are cut off.
+ * when its centre is. A single point gives a disc. Parts outside w×h are cut off. `shares` has the
+ * width at each point as a share of `diameter`; it changes evenly in between.
  */
-fun strokeMask(points: List<Point>, diameter: Double, w: Int, h: Int): ByteArray {
+fun strokeMask(points: List<Point>, diameter: Double, w: Int, h: Int, shares: List<Double>? = null): ByteArray {
     val mask = ByteArray(w * h)
-    val r = diameter / 2
     for (i in points.indices) {
         val a = points[max(0, i - 1)]
         val b = points[i]
+        val ra = diameter / 2 * (shares?.get(max(0, i - 1)) ?: 1.0)
+        val rb = diameter / 2 * (shares?.get(i) ?: 1.0)
+        val r = max(ra, rb)
         val dx = b.x - a.x
         val dy = b.y - a.y
         val len2 = dx * dx + dy * dy
@@ -127,7 +130,11 @@ fun strokeMask(points: List<Point>, diameter: Double, w: Int, h: Int): ByteArray
                 val along = if (len2 == 0.0) 0.0 else ((px * dx + py * dy) / len2).coerceIn(0.0, 1.0)
                 val ex = px - along * dx
                 val ey = py - along * dy
-                if (ex * ex + ey * ey <= r * r) mask[y * w + x] = 1
+                val here = ra + (rb - ra) * along
+                // The larger end reaches back beyond the line that the width follows.
+                if (ex * ex + ey * ey <= here * here || px * px + py * py <= ra * ra || (px - dx) * (px - dx) + (py - dy) * (py - dy) <= rb * rb) {
+                    mask[y * w + x] = 1
+                }
             }
         }
     }
@@ -135,9 +142,9 @@ fun strokeMask(points: List<Point>, diameter: Double, w: Int, h: Int): ByteArray
 }
 
 /** Pixels that [strokeMask] can set for the same stroke, or null when it misses w×h. */
-fun strokeBounds(points: List<Point>, diameter: Double, w: Int, h: Int): IntRect? {
+fun strokeBounds(points: List<Point>, diameter: Double, w: Int, h: Int, shares: List<Double>? = null): IntRect? {
     if (points.isEmpty()) return null
-    val r = diameter / 2
+    val r = diameter / 2 * (shares?.max() ?: 1.0)
     val x0 = max(0.0, floor(points.minOf { it.x } - r)).toInt()
     val y0 = max(0.0, floor(points.minOf { it.y } - r)).toInt()
     val x1 = min(w.toDouble(), ceil(points.maxOf { it.x } + r)).toInt()

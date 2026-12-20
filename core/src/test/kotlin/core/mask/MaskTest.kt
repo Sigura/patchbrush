@@ -103,6 +103,22 @@ class MaskTest {
     }
 
     @Test
+    fun theWidthOfAStrokeFollowsItsShares() {
+        val path = listOf(Point(20.0, 30.0), Point(60.0, 30.0), Point(100.0, 30.0))
+        val shares = listOf(0.25, 1.0, 0.5)
+        val mask = strokeMask(path, 40.0, 130, 60, shares)
+        fun height(x: Int) = (0 until 60).count { mask[it * 130 + x].toInt() == 1 }
+        assertEquals("narrow start", 10.0, height(20).toDouble(), 2.0)
+        assertEquals("halfway", 25.0, height(40).toDouble(), 3.0)
+        assertEquals("full", 40.0, height(60).toDouble(), 1.0)
+        assertEquals("half", 20.0, height(100).toDouble(), 2.0)
+        assertArrayEquals(strokeMask(path, 40.0, 130, 60), strokeMask(path, 40.0, 130, 60, listOf(1.0, 1.0, 1.0)))
+        val last = strokeMask(path.take(2), 40.0, 130, 60, shares.take(2))
+        assertEquals("the round end is complete", 1, last[30 * 130 + 79].toInt())
+        assertEquals(IntRect(0, 10, 80, 40), strokeBounds(path.take(2), 40.0, 130, 60, shares.take(2)))
+    }
+
+    @Test
     fun strokeBoundsCoverTheStrokeAndAreClipped() {
         val path = listOf(Point(3.0, 3.0), Point(7.0, 3.0))
         assertEquals(maskBounds(strokeMask(path, 4.0, 10, 6), 10, 6), strokeBounds(path, 4.0, 10, 6))

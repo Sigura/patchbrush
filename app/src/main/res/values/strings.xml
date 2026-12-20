@@ -87,6 +87,8 @@
     <string name="option_spacing">Spacing</string>
     <string name="option_pressure_size">Pressure size</string>
     <string name="option_pressure_flow">Pressure flow</string>
+    <string name="option_pressure_mask">Pressure sets the mask width</string>
+    <string name="option_pen_only">Draw with the pen only</string>
     <string name="option_wetness">Wetness</string>
     <string name="option_mix">Mix</string>
     <string name="option_sample_merged">Sample merged</string>

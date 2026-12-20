@@ -198,6 +198,6 @@ fun EditorImage.colorAt(p: Point, size: Int): Int? {
 /** What to fill in the active layer, whose box is `box`, for strokes painted in image coordinates. */
 fun EditorImage.regionsOf(strokes: List<Stroke>, box: IntRect, marginFactor: Double): List<FillRegion> {
     val k = document.width.toDouble() / width
-    val scaled = strokes.map { s -> Stroke(s.points.map { Point(it.x * k - box.x, it.y * k - box.y) }, s.diameter * k) }
+    val scaled = strokes.map { s -> Stroke(s.points.map { Point(it.x * k - box.x, it.y * k - box.y) }, s.diameter * k, s.shares) }
     return strokeRegions(scaled, box.w, box.h, marginFactor)
 }
