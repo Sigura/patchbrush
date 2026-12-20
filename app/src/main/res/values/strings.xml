@@ -22,6 +22,7 @@
     <string name="save">Save</string>
     <string name="save_as">Save as</string>
     <string name="share">Share</string>
+    <string name="send_back">Send back to %1$s</string>
     <string name="quality">Quality</string>
     <string name="open_file">Open from Files</string>
     <string name="browse">Browse and review folders</string>

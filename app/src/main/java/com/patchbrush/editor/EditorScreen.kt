@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -90,17 +91,24 @@ fun EditorScreen(
     LaunchedEffect(ui.savedTo) { ui.savedTo?.let(onSaved) }
     LaunchedEffect(ui.shared) {
         val uri = ui.shared ?: return@LaunchedEffect
-        model.shareShown()
+        val to = ui.sharedTo
         val send = Intent(Intent.ACTION_SEND).setType(context.contentResolver.getType(uri))
             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uri)
-        context.startActivity(Intent.createChooser(send, null))
+        model.shareShown()
+        try {
+            context.startActivity(if (to == null) Intent.createChooser(send, null) else send.setPackage(to))
+        } catch (_: ActivityNotFoundException) {
+            model.showMessage(R.string.share_failed)
+        }
     }
     fun pickImage(launcher: ActivityResultLauncher<PickVisualMediaRequest>) = try {
         launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     } catch (_: ActivityNotFoundException) {
         model.showMessage(R.string.no_picker)
     }
+    val sender = model.sender
+    val senderName = remember(sender) { sender?.let(context.packageManager::imageReceiverName) }
     val actions = EditorActions(
         selectTool = model::selectTool,
         changeSettings = model::changeSettings,
@@ -118,7 +126,8 @@ fun EditorScreen(
         browse = { browsing = true },
         save = { model.requestSave() },
         saveAs = { model.requestSave(asNewFile = true) },
-        share = model::share,
+        share = { model.share() },
+        sendBack = if (sender != null && senderName != null) SendBack(senderName) { model.share(sender) } else null,
         confirmSaveStep = model::confirmSaveStep,
         cancelSave = model::cancelSave,
         openOffered = model::open,
@@ -172,6 +181,11 @@ fun EditorScreen(
         else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp) }
     }
 }
+
+/** The name of an app that other apps can send images to, or null when it takes none. */
+private fun PackageManager.imageReceiverName(app: String): String? =
+    resolveActivity(Intent(Intent.ACTION_SEND).setType("image/png").setPackage(app), PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo?.applicationInfo?.loadLabel(this)?.toString()
 
 /** Below this, a half has no room for the controls or the canvas, as in a small window across the hinge. */
 private val SMALLEST_HALF = 240.dp
