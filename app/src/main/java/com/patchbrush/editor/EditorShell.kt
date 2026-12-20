@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,6 +62,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +94,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.document.Turn
+import core.mask.MaskOp
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
@@ -99,11 +106,37 @@ class EditorActions(
     val selectTool: (Tool) -> Unit = {},
     val changeSettings: (ToolSettings) -> Unit = {},
     val openImage: () -> Unit = {},
+    val openFile: () -> Unit = {},
     val undo: () -> Unit = {},
     val redo: () -> Unit = {},
     val save: () -> Unit = {},
-    val saveCopy: () -> Unit = {},
+    val saveAs: () -> Unit = {},
+    val share: () -> Unit = {},
+    val confirmSaveStep: () -> Unit = {},
+    val cancelSave: () -> Unit = {},
     val cancelFill: () -> Unit = {},
+    val applyMask: () -> Unit = {},
+    val clearMask: () -> Unit = {},
+    val fillSelection: () -> Unit = {},
+    val deselect: () -> Unit = {},
+    val setCloneSource: (Boolean) -> Unit = {},
+    val setSelectionMode: (MaskOp) -> Unit = {},
+    val clearSelection: () -> Unit = {},
+    val invertSelection: () -> Unit = {},
+    val selectAll: () -> Unit = {},
+    val applyCrop: () -> Unit = {},
+    val cancelCrop: () -> Unit = {},
+    val turn: (Turn) -> Unit = {},
+    val setActiveLayer: (Int) -> Unit = {},
+    val setLayerVisible: (Int, Boolean) -> Unit = { _, _ -> },
+    val moveLayer: (Int, Int) -> Unit = { _, _ -> },
+    val mergeLayerDown: (Int) -> Unit = {},
+    val removeLayer: (Int) -> Unit = {},
+    val pasteLayer: () -> Unit = {},
+    val messageShown: (Message) -> Unit = {},
+    val openOffered: (Uri) -> Unit = {},
+    val saveThenOpen: (Uri) -> Unit = {},
+    val declineOffer: () -> Unit = {},
     val exit: () -> Unit = {},
 )
 
@@ -155,18 +188,30 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
                 if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
                 Column(Modifier.weight(1f)) {
                     CanvasArea(ui, canvas, input, actions, Modifier.weight(1f))
-                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, actions.changeSettings) { layersOpen = true }
+                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
                 }
-                if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions.changeSettings)
+                if (layout == EditorLayout.MEDIUM && layersOpen) {
+                    Surface(Modifier.width(280.dp).fillMaxHeight(), tonalElevation = 1.dp) {
+                        LayerList(ui, canvas, actions, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+                    }
+                }
+                if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions)
             }
             if (layout == EditorLayout.COMPACT) BottomRail(ui.tool, actions.selectTool)
         }
     }
 
-    if (layersOpen && layout != EditorLayout.EXPANDED) {
-        ModalBottomSheet(onDismissRequest = { layersOpen = false }) { LayerList(canvas, Modifier.padding(16.dp)) }
+    if (layersOpen && layout == EditorLayout.COMPACT) {
+        ModalBottomSheet(onDismissRequest = { layersOpen = false }) {
+            LayerList(ui, canvas, actions, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+        }
     }
-    leave?.let { UnsavedDialog(onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
+    SaveStepDialog(ui.saveStep, canvas.image, actions)
+    val canSave = !ui.busy && !ui.saving
+    leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
+    ui.offered?.let {
+        UnsavedDialog(canSave, { actions.saveThenOpen(it) }, { actions.openOffered(it) }, actions.declineOffer)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,16 +225,27 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
         title = {},
         navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, labels) { confirmThen(actions.exit) } },
         actions = {
-            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo, onClick = actions.undo)
-            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo, onClick = actions.redo)
+            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, onClick = actions.undo)
+            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo && !ui.busy, onClick = actions.redo)
             BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, press) {}
             Box {
                 BarButton(Icons.Outlined.Save, R.string.save_menu, labels) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                    MenuItem(R.string.save, ui.dirty) { menuOpen = false; actions.save() }
-                    MenuItem(R.string.save_copy, ui.dirty) { menuOpen = false; actions.saveCopy() }
+                    val ready = !ui.busy && !ui.saving
+                    MenuItem(R.string.save, ui.dirty && ready) { menuOpen = false; actions.save() }
+                    MenuItem(R.string.save_as, ui.dirty && ready) { menuOpen = false; actions.saveAs() }
+                    MenuItem(R.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
+                    if (canvas.image != null && canvas.image?.format != ImageFormat.PNG) {
+                        val quality = ui.settings.quality
+                        Box(Modifier.width(300.dp).padding(horizontal = 12.dp)) {
+                            ValueSlider(R.string.quality, quality.toFloat(), QUALITIES, quality.toString()) {
+                                actions.changeSettings(ui.settings.copy(quality = it.roundToInt()))
+                            }
+                        }
+                    }
                     HorizontalDivider()
                     MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
+                    MenuItem(R.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
                 }
             }
         },
@@ -274,7 +330,7 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
         val image = canvas.image
         if (image == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(ui.message ?: R.string.no_image), Modifier.padding(16.dp))
+                Text(stringResource(ui.message?.text ?: R.string.no_image), Modifier.padding(16.dp))
                 Button(actions.openImage) { Text(stringResource(R.string.open_image)) }
             }
             return@Box
@@ -282,14 +338,15 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
         if (ui.tool.hasBrushSize) {
             BrushSizeSlider(ui.settings, actions.changeSettings, Modifier.align(Alignment.CenterStart))
         }
+        // The size can change with any edit.
+        canvas.revision
         val percent = (canvas.view.scale * 100).roundToInt()
         Chip(Modifier.align(Alignment.BottomEnd)) {
             Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
         }
-        Column(Modifier.align(Alignment.TopCenter)) {
-            if (ui.busy) FillProgress(ui.progress, actions.cancelFill)
-            ui.message?.let { Chip { Text(stringResource(it)) } }
-        }
+        if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter))
+        if (ui.saving) Chip(Modifier.align(Alignment.TopCenter)) { Text(stringResource(R.string.saving)) }
+        MessageBar(ui.message, actions, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -301,7 +358,25 @@ private fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 }
 
 @Composable
-private fun FillProgress(progress: Float, onCancel: () -> Unit) = Chip(Modifier.testTag("fill-progress")) {
+private fun MessageBar(message: Message?, actions: EditorActions, modifier: Modifier) {
+    val host = remember { SnackbarHostState() }
+    val text = message?.let { stringResource(it.text) }
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(message) {
+        if (message == null || text == null) return@LaunchedEffect
+        val result = if (message.offersUndo) {
+            host.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+        } else {
+            host.showSnackbar(text)
+        }
+        if (result == SnackbarResult.ActionPerformed) actions.undo()
+        actions.messageShown(message)
+    }
+    SnackbarHost(host, modifier)
+}
+
+@Composable
+private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifier) = Chip(modifier.testTag("fill-progress")) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator({ progress }, Modifier.size(20.dp))
         Text(stringResource(R.string.filling, (progress * 100).roundToInt()), Modifier.padding(start = 12.dp, end = 4.dp))
@@ -335,7 +410,7 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
 }
 
 @Composable
-private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, onLayers: () -> Unit) {
+private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, onLayers: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth(), tonalElevation = 2.dp) {
         Column {
@@ -350,9 +425,10 @@ private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, on
                     }
                 }
             }
+            ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
             if (open) {
                 ToolOptions(
-                    ui.tool, ui.settings, ui.selectionPresent, onChange,
+                    ui.tool, ui.settings, actions.changeSettings,
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
@@ -361,38 +437,54 @@ private fun OptionsStrip(ui: EditorUiState, onChange: (ToolSettings) -> Unit, on
 }
 
 @Composable
-private fun SidePane(ui: EditorUiState, canvas: CanvasState, onChange: (ToolSettings) -> Unit) {
+private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions) {
     Surface(Modifier.width(320.dp).fillMaxHeight(), tonalElevation = 1.dp) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
             Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
-            ToolOptions(ui.tool, ui.settings, ui.selectionPresent, onChange, Modifier.padding(vertical = 8.dp))
+            ToolOptions(ui.tool, ui.settings, actions.changeSettings, Modifier.padding(vertical = 8.dp))
+            ToolButtons(ui, canvas, actions)
             HorizontalDivider()
-            LayerList(canvas, Modifier.padding(top = 16.dp))
+            LayerList(ui, canvas, actions, Modifier.padding(top = 16.dp))
         }
     }
 }
 
 @Composable
-private fun LayerList(canvas: CanvasState, modifier: Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.layers), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(if (canvas.image == null) R.string.no_image else R.string.background_layer),
-            Modifier.padding(vertical = 16.dp),
-        )
-    }
+private fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: EditorActions) {
+    if (image == null || step != SaveStep.HDR_NOTICE && step != SaveStep.REDUCED_SIZE) return
+    val reduced = step == SaveStep.REDUCED_SIZE
+    val document = image.document
+    AlertDialog(
+        onDismissRequest = actions.cancelSave,
+        title = { Text(stringResource(if (reduced) R.string.reduced_title else R.string.hdr_title)) },
+        text = {
+            Text(
+                if (reduced) {
+                    stringResource(R.string.reduced_text, document.width, document.height, image.width, image.height)
+                } else {
+                    stringResource(R.string.hdr_text)
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(actions.confirmSaveStep) {
+                Text(if (reduced) stringResource(R.string.save_as_size, document.width, document.height) else stringResource(R.string.save))
+            }
+        },
+        dismissButton = { TextButton(actions.cancelSave) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable
-private fun UnsavedDialog(onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
+private fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.unsaved_title)) },
         text = { Text(stringResource(R.string.unsaved_text)) },
-        confirmButton = { TextButton({ onClose(); onSave() }) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton({ onClose(); onSave() }, enabled = canSave) { Text(stringResource(R.string.save)) } },
         dismissButton = {
             Row {
                 TextButton({ onClose(); onDiscard() }) { Text(stringResource(R.string.discard)) }

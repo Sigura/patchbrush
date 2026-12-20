@@ -1,29 +1,78 @@
 package com.patchbrush.editor
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.patchbrush.R
 
 @Composable
-fun EditorScreen(model: EditorViewModel, onExit: () -> Unit) {
+fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
     val layout = when (currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass) {
         WindowWidthSizeClass.COMPACT -> EditorLayout.COMPACT
         WindowWidthSizeClass.MEDIUM -> EditorLayout.MEDIUM
         else -> EditorLayout.EXPANDED
+    }
+    val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.open(it) }
+    val image = model.canvas.image
+    val saveAs = rememberLauncherForActivityResult(CreateDocument((image?.format ?: ImageFormat.PNG).mimeType)) { if (it != null) model.save(it) else model.cancelSave() }
+    val askAccess = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) model.accessGranted() else model.requestSave(asNewFile = true)
+    }
+    val context = LocalContext.current
+    LaunchedEffect(ui.saveStep) {
+        val source = image?.source
+        when (ui.saveStep) {
+            SaveStep.CHOOSE_FILE -> {
+                model.saveStepShown()
+                try {
+                    if (image != null) saveAs.launch(image.copyName)
+                } catch (_: ActivityNotFoundException) {
+                    model.cancelSave()
+                    model.showMessage(R.string.no_save_dialog)
+                }
+            }
+            SaveStep.ASK_ACCESS -> if (source != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                model.saveStepShown()
+                val request = MediaStore.createWriteRequest(context.contentResolver, listOf(source.uri))
+                askAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            }
+            else -> Unit
+        }
+    }
+    LaunchedEffect(ui.savedTo) { ui.savedTo?.let(onSaved) }
+    LaunchedEffect(ui.shared) {
+        val uri = ui.shared ?: return@LaunchedEffect
+        model.shareShown()
+        val send = Intent(Intent.ACTION_SEND).setType(context.contentResolver.getType(uri))
+            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, uri)
+        context.startActivity(Intent.createChooser(send, null))
     }
     val actions = EditorActions(
         selectTool = model::selectTool,
@@ -35,9 +84,47 @@ fun EditorScreen(model: EditorViewModel, onExit: () -> Unit) {
                 model.showMessage(R.string.no_picker)
             }
         },
-        save = { model.showMessage(R.string.save_unavailable) },
-        saveCopy = { model.showMessage(R.string.save_unavailable) },
+        undo = model::undo,
+        redo = model::redo,
+        openFile = {
+            try {
+                files.launch(arrayOf("image/*"))
+            } catch (_: ActivityNotFoundException) {
+                model.showMessage(R.string.no_picker)
+            }
+        },
+        save = { model.requestSave() },
+        saveAs = { model.requestSave(asNewFile = true) },
+        share = model::share,
+        confirmSaveStep = model::confirmSaveStep,
+        cancelSave = model::cancelSave,
+        openOffered = model::open,
+        saveThenOpen = { model.openAfterSave(it); model.requestSave() },
+        declineOffer = model::declineOffer,
         cancelFill = model::cancelFill,
+        applyMask = model::applyMask,
+        clearMask = model::clearMask,
+        fillSelection = model::fillSelection,
+        deselect = model::deselect,
+        setCloneSource = model::setCloneSource,
+        setSelectionMode = model::setSelectionMode,
+        clearSelection = model::clearSelection,
+        invertSelection = model::invertSelection,
+        selectAll = model::selectAll,
+        applyCrop = model::applyCrop,
+        cancelCrop = model::resetCrop,
+        turn = model::turn,
+        setActiveLayer = model::setActiveLayer,
+        setLayerVisible = model::setLayerVisible,
+        moveLayer = model::moveLayer,
+        mergeLayerDown = model::mergeLayerDown,
+        removeLayer = model::removeLayer,
+        pasteLayer = {
+            val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+            val uri = clip?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
+            if (uri != null) model.pasteLayer(uri) else model.showMessage(R.string.paste_failed)
+        },
+        messageShown = model::messageShown,
         exit = onExit,
     )
     EditorTheme { EditorShell(ui, model.canvas, model, layout, actions) }
@@ -48,7 +135,7 @@ fun EditorTheme(content: @Composable () -> Unit) =
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
 
 private object NoInput : ToolInput {
-    override fun down(x: Float, y: Float) = Unit
+    override fun down(x: Float, y: Float, keys: HeldKeys) = Unit
     override fun move(x: Float, y: Float) = Unit
     override fun up(x: Float, y: Float) = Unit
     override fun cancel() = Unit

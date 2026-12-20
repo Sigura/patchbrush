@@ -31,10 +31,17 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             mix = p[MIX] ?: d.mix,
             cloneMerged = p[CLONE_MERGED] ?: d.cloneMerged,
             color = p[COLOR] ?: d.color,
+            recentColors = p[RECENT_COLORS]?.split(',')?.mapNotNull { it.toIntOrNull() } ?: d.recentColors,
             sampleSize = p[SAMPLE_SIZE] ?: d.sampleSize,
             tolerance = p[TOLERANCE] ?: d.tolerance,
             cropRatio = CropRatio.entries.find { it.name == p[CROP_RATIO] } ?: d.cropRatio,
             cropSnap = p[CROP_SNAP] ?: d.cropSnap,
+            searchArea = SearchArea.entries.find { it.name == p[SEARCH_AREA] } ?: d.searchArea,
+            patchRadius = p[PATCH_RADIUS] ?: d.patchRadius,
+            autoApply = p[AUTO_APPLY] ?: d.autoApply,
+            showMask = p[SHOW_MASK] ?: d.showMask,
+            quality = p[QUALITY] ?: d.quality,
+            hdrNoticeSeen = p[HDR_NOTICE_SEEN] ?: d.hdrNoticeSeen,
         )
     }
 
@@ -53,10 +60,17 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             it[MIX] = s.mix
             it[CLONE_MERGED] = s.cloneMerged
             it[COLOR] = s.color
+            it[RECENT_COLORS] = s.recentColors.joinToString(",")
             it[SAMPLE_SIZE] = s.sampleSize
             it[TOLERANCE] = s.tolerance
             it[CROP_RATIO] = s.cropRatio.name
             it[CROP_SNAP] = s.cropSnap
+            it[SEARCH_AREA] = s.searchArea.name
+            it[PATCH_RADIUS] = s.patchRadius
+            it[AUTO_APPLY] = s.autoApply
+            it[SHOW_MASK] = s.showMask
+            it[QUALITY] = s.quality
+            it[HDR_NOTICE_SEEN] = s.hdrNoticeSeen
         }
     }
 
@@ -74,9 +88,16 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
         val MIX = floatPreferencesKey("mix")
         val CLONE_MERGED = booleanPreferencesKey("clone_merged")
         val COLOR = intPreferencesKey("color")
+        val RECENT_COLORS = stringPreferencesKey("recent_colors")
         val SAMPLE_SIZE = intPreferencesKey("sample_size")
         val TOLERANCE = intPreferencesKey("tolerance")
         val CROP_RATIO = stringPreferencesKey("crop_ratio")
         val CROP_SNAP = intPreferencesKey("crop_snap")
+        val SEARCH_AREA = stringPreferencesKey("search_area")
+        val PATCH_RADIUS = intPreferencesKey("patch_radius")
+        val AUTO_APPLY = booleanPreferencesKey("auto_apply")
+        val SHOW_MASK = booleanPreferencesKey("show_mask")
+        val QUALITY = intPreferencesKey("quality")
+        val HDR_NOTICE_SEEN = booleanPreferencesKey("hdr_notice_seen")
     }
 }

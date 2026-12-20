@@ -1,26 +1,116 @@
 package com.patchbrush.editor
 
 import android.graphics.Bitmap
+import android.graphics.Canvas as NativeCanvas
+import android.graphics.ColorSpace
+import android.os.Build
 import android.os.Bundle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
+import core.LRect
 import core.Point
+import core.document.EditDocument
+import core.document.SizeLimit
+import core.document.placedPixels
+import core.mask.floodFill
+import core.mask.maskOutline
+import core.mask.polygonMask
+import core.mask.rectMask
 import core.view.ViewBounds
 import core.view.ViewTransform
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
-/** `width` and `height` are the real size of the image; `bitmap` can be smaller. */
-class EditorImage(val bitmap: Bitmap, val width: Int, val height: Int) {
-    val drawable = bitmap.asImageBitmap()
+/** `openedWidth` and `openedHeight` are the real size of the file; `document` can be smaller. */
+class EditorImage(background: Bitmap, private val openedWidth: Int, private val openedHeight: Int, val source: ImageSource? = null) {
+    private val surfaces = BitmapSurfaces(background.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
+
+    /** The background layer has no name: the UI shows a translated one. */
+    val document = EditDocument(
+        BitmapSurface(background), "", surfaces, Runtime.getRuntime().maxMemory() / 4, SizeLimit(maxBitmapSide(), MAX_PIXELS),
+    )
+
+    private val openedAs = document.width to document.height
+    private val scale = openedWidth.toDouble() / document.width
+    private val isOpenedSize get() = document.width to document.height == openedAs
+
+    /** The size at the resolution of the file. Image coordinates run up to it. */
+    val width: Int get() = if (isOpenedSize) openedWidth else (document.width * scale).roundToInt()
+    val height: Int get() = if (isOpenedSize) openedHeight else (document.height * scale).roundToInt()
+
+    /** The pixels of the active layer. */
+    val bitmap: Bitmap get() = document.active.surface.bitmap
+
+    /** The device could not draw the image at its real size, so some detail is missing. */
+    val isReduced = background.width != openedWidth || background.height != openedHeight
+
+    /** The photo had a gain map, which an edit removes. */
+    val isUltraHdr = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && background.hasGainmap()
+
+    /** The pixels of another image in the form the layers of this one have. */
+    fun surfaceOf(other: Bitmap): BitmapSurface = surfaces.create(other.width, other.height).also {
+        NativeCanvas(it.bitmap).drawBitmap(other, 0f, 0f, null)
+    }
+
+    /** The history state that is in a file. */
+    @Volatile
+    var savedMark = document.historyMark()
 }
 
 /** A painted path in image coordinates. */
 class HealStroke(val diameter: Double) {
     val points = mutableStateListOf<Point>()
+}
+
+/**
+ * Selected pixels of the bitmap: one byte per pixel of `mask`, 1 where selected. `outline` holds
+ * the border as segments, see [maskOutline].
+ */
+class Selection(val mask: ByteArray, val outline: IntArray) {
+    /** Fills so far. Each one uses another seed, so pressing Fill again gives another result. */
+    var fills = 0
+}
+
+/** Null when no pixel is selected. */
+fun EditorImage.selection(mask: ByteArray): Selection? {
+    val outline = maskOutline(mask, document.width, document.height)
+    return if (outline.isEmpty()) null else Selection(mask, outline)
+}
+
+/** A shape being drawn to select an area, in image coordinates. */
+sealed interface SelectionShape {
+    fun mask(image: EditorImage): ByteArray
+}
+
+data class RectangleShape(val rect: LRect) : SelectionShape {
+    override fun mask(image: EditorImage): ByteArray {
+        val k = image.document.width.toDouble() / image.width
+        return rectMask(image.document.width, image.document.height, LRect(rect.x * k, rect.y * k, rect.w * k, rect.h * k))
+    }
+}
+
+class LassoShape : SelectionShape {
+    val points = mutableStateListOf<Point>()
+
+    override fun mask(image: EditorImage): ByteArray {
+        val k = image.document.width.toDouble() / image.width
+        return polygonMask(image.document.width, image.document.height, points.map { Point(it.x * k, it.y * k) })
+    }
+}
+
+/** Everything around `at` in the active layer that has nearly the same colour. */
+data class WandShape(val at: Point, val tolerance: Int) : SelectionShape {
+    override fun mask(image: EditorImage): ByteArray {
+        val document = image.document
+        val k = document.width.toDouble() / image.width
+        val pixels = placedPixels(document.active, document.width, document.height)
+        return floodFill(pixels, document.width, document.height, floor(at.x * k).toInt(), floor(at.y * k).toInt(), tolerance)
+    }
 }
 
 /** Pointer position in canvas pixels; `touch` is true while a finger covers it. */
@@ -33,9 +123,39 @@ class CanvasState {
         private set
     var view by mutableStateOf(ViewTransform(1.0, 0.0, 0.0))
         private set
+
+    /** Goes up whenever the pixels or the image change. */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    /** The stroke being painted. */
     var stroke by mutableStateOf<HealStroke?>(null)
+
+    /** Finished strokes that wait for a fill or are being filled. */
+    val mask = mutableStateListOf<HealStroke>()
+    var selection by mutableStateOf<Selection?>(null)
+
+    /** The selection shape being drawn. */
+    var dragged by mutableStateOf<SelectionShape?>(null)
+
+    /** Where the clone stamp copies from, in image coordinates. */
+    var cloneSource by mutableStateOf<Point?>(null)
+
+    /** True while a finger, the pen or a mouse button is down on the canvas. */
+    var touched by mutableStateOf(false)
     var cursor by mutableStateOf<BrushCursor?>(null)
     var comparing by mutableStateOf(false)
+
+    /** The crop frame in document pixels, while the crop tool is in use. */
+    var crop by mutableStateOf<LRect?>(null)
+
+    /** Where the active layer is shown while it is dragged, in document pixels. */
+    var movedTo by mutableStateOf<LRect?>(null)
+
+    /** Half the size of a handle, in canvas pixels. */
+    var handleReach = 24f
+
+    private var geometry = 0
 
     private var size = IntSize.Zero
 
@@ -51,7 +171,15 @@ class CanvasState {
     /** `saved` is a view stored by [saveView] for the same image. */
     fun show(image: EditorImage, saved: Bundle? = null) {
         this.image = image
+        geometry = image.document.geometry
+        crop = null
+        movedTo = null
+        revision++
         stroke = null
+        mask.clear()
+        selection = null
+        dragged = null
+        cloneSource = null
         fitted = true
         if (saved == null) {
             bounds(size)?.let { view = it.fit }
@@ -62,6 +190,20 @@ class CanvasState {
         view = ViewTransform(saved.getDouble("scale"), saved.getDouble("tx"), saved.getDouble("ty"))
         size = IntSize(saved.getInt("w"), saved.getInt("h"))
         if (current != IntSize.Zero) resize(current)
+    }
+
+    /** Call after every change of the document. After a crop or a turn nothing drawn on it fits any more. */
+    fun pixelsChanged() {
+        revision++
+        val now = image?.document?.geometry ?: return
+        if (now == geometry) return
+        geometry = now
+        mask.clear()
+        selection = null
+        cloneSource = null
+        crop = null
+        fitted = true
+        bounds(this.size)?.let { view = it.fit }
     }
 
     fun saveView() = Bundle().apply {

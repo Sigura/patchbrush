@@ -214,3 +214,28 @@ fun maskOutline(mask: ByteArray, w: Int, h: Int): IntArray {
     }
     return out.copyOf(size)
 }
+
+/**
+ * The segments of a [maskOutline] that touch `area`. Above `limit` only the longest ones stay: a
+ * noisy selection has millions of specks, which would take seconds to draw.
+ */
+fun visibleOutline(outline: IntArray, area: LRect, limit: Int): FloatArray {
+    val right = area.x + area.w
+    val bottom = area.y + area.h
+    fun length(i: Int) = outline[i + 2] - outline[i] + outline[i + 3] - outline[i + 1]
+    fun visible(i: Int) = outline[i] <= right && outline[i + 2] >= area.x && outline[i + 1] <= bottom && outline[i + 3] >= area.y
+    val longest = 4096
+    val counts = IntArray(longest + 1)
+    for (i in outline.indices step 4) if (visible(i)) counts[min(longest, length(i))]++
+    var shortest = longest
+    var kept = counts[longest]
+    while (shortest > 1 && kept + counts[shortest - 1] <= limit) kept += counts[--shortest]
+    val out = FloatArray(min(limit, kept) * 4)
+    var size = 0
+    for (i in outline.indices step 4) {
+        if (size == out.size) break
+        if (length(i) < shortest || !visible(i)) continue
+        for (k in 0..3) out[size++] = outline[i + k].toFloat()
+    }
+    return out
+}

@@ -7,8 +7,28 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.SavedStateHandle
+import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
+import kotlinx.coroutines.delay
 import java.io.File
+
+/** Waits a second and returns the input. */
+class FakeInpainter : Inpainter {
+    override suspend fun fill(
+        rgba: ByteArray,
+        w: Int,
+        h: Int,
+        hole: ByteArray,
+        opts: InpaintOptions,
+        progress: (Float) -> Unit,
+    ): ByteArray {
+        for (step in 1..10) {
+            delay(100)
+            progress(step / 10f)
+        }
+        return rgba
+    }
+}
 
 /** Counts the fills and remembers the last hole. */
 class CountingInpainter(private val inner: Inpainter = FakeInpainter()) : Inpainter {
@@ -17,17 +37,31 @@ class CountingInpainter(private val inner: Inpainter = FakeInpainter()) : Inpain
     var width = 0
     var hole = ByteArray(0)
 
-    override suspend fun fill(rgba: ByteArray, w: Int, h: Int, hole: ByteArray, progress: (Float) -> Unit): ByteArray {
+    var opts = InpaintOptions()
+
+    override suspend fun fill(
+        rgba: ByteArray,
+        w: Int,
+        h: Int,
+        hole: ByteArray,
+        opts: InpaintOptions,
+        progress: (Float) -> Unit,
+    ): ByteArray {
         width = w
+        this.opts = opts
         this.hole = hole
         calls++
-        return inner.fill(rgba, w, h, hole, progress)
+        return inner.fill(rgba, w, h, hole, opts, progress)
     }
 }
 
 fun testImage(width: Int = 400, height: Int = 300): EditorImage {
     val pixels = IntArray(width * height) { if ((it % width / 20 + it / width / 20) % 2 == 0) 0xFF30A040.toInt() else 0xFFD0E0C0.toInt() }
-    return EditorImage(Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888), width, height)
+    return EditorImage(Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true), width, height)
+}
+
+fun EditorImage.pixels() = IntArray(bitmap.width * bitmap.height).also {
+    bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
 }
 
 fun testStore(): ToolSettingsStore {
@@ -40,7 +74,9 @@ fun testModel(
     saved: SavedStateHandle = SavedStateHandle(),
     store: ToolSettingsStore = testStore(),
     load: suspend (Uri) -> EditorImage = { testImage() },
-) = EditorViewModel(saved, store, inpainter, load)
+    write: suspend (Rendering, Uri) -> Unit = { _, _ -> },
+    share: suspend (Rendering) -> Uri = { Uri.parse("content://test/shared") },
+) = EditorViewModel(saved, store, inpainter, load, write, share)
 
 /** Draws what a node shows. captureToImage() waits for a hardware frame, which Robolectric never reports. */
 fun ComponentActivity.draw(node: SemanticsNodeInteraction): Bitmap {

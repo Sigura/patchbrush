@@ -131,7 +131,7 @@ class EditorShellTest {
         rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
         rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
         rule.onNodeWithContentDescription("Save menu").performClick()
-        rule.onNodeWithText("Save a copy").assertIsNotEnabled()
+        rule.onNodeWithText("Save as").assertIsNotEnabled()
     }
 
     @Test

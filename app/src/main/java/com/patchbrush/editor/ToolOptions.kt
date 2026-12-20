@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,26 +10,44 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateLeft
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.document.Turn
+import core.layer.cropResult
+import core.mask.MaskOp
 import kotlin.math.roundToInt
 
 private val COLORS = listOf(
@@ -39,7 +58,7 @@ private val COLORS = listOf(
 /** The options of `tool`, as a column that the caller makes scrollable. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolOptions(tool: Tool, s: ToolSettings, selectionPresent: Boolean, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
+fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             ValueSlider(R.string.option_size, s.size, BRUSH_SIZES, stringResource(R.string.value_px, s.size.roundToInt())) { onChange(s.withSize(it)) }
@@ -72,23 +91,102 @@ fun ToolOptions(tool: Tool, s: ToolSettings, selectionPresent: Boolean, onChange
             Tool.WAND -> ValueSlider(R.string.option_tolerance, s.tolerance.toFloat(), 0f..255f, s.tolerance.toString()) {
                 onChange(s.copy(tolerance = it.roundToInt()))
             }
+            Tool.HEAL -> {
+                Labelled(R.string.option_search_area) {
+                    Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                }
+                ValueSlider(
+                    R.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
+                    stringResource(R.string.value_px, s.patchRadius), steps = 5,
+                ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Toggle(R.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
+                    Toggle(R.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
+                }
+            }
             Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
             else -> Unit
         }
-        if (tool == Tool.BRUSH || tool == Tool.WET || tool == Tool.EYEDROPPER) {
-            FlowRow { COLORS.forEach { Swatch(it, it == s.color) { onChange(s.copy(color = it)) } } }
-            Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
-        }
-        if (tool == Tool.RECTANGLE || tool == Tool.LASSO || tool == Tool.WAND) {
-            FlowRow {
-                listOf(
-                    R.string.selection_fill, R.string.selection_clear, R.string.selection_invert,
-                    R.string.selection_all, R.string.selection_none,
-                ).forEach { TextButton(onClick = {}, enabled = selectionPresent) { Text(stringResource(it)) } }
+        if (tool.usesColor) {
+            var picking by rememberSaveable { mutableStateOf(false) }
+            FlowRow { COLORS.forEach { Swatch(R.string.option_color, it, it == s.color) { onChange(s.withColor(it)) } } }
+            if (s.recentColors.isNotEmpty()) {
+                Text(stringResource(R.string.recent_colors), style = MaterialTheme.typography.labelLarge)
+                FlowRow { s.recentColors.forEach { Swatch(R.string.option_recent_color, it, it == s.color) { onChange(s.withColor(it)) } } }
             }
+            TextButton({ picking = true }) { Text(stringResource(R.string.other_color)) }
+            if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
+            Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
         }
     }
 }
+
+/** Buttons that act on what is painted or selected. They stay visible while the options are closed. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier = Modifier) {
+    val maskPresent = canvas.mask.isNotEmpty()
+    when (ui.tool) {
+        Tool.HEAL -> if (!ui.settings.autoApply || maskPresent && !ui.busy) {
+            FlowRow(modifier) {
+                ActionButton(R.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
+                ActionButton(R.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
+            }
+        }
+        Tool.CROP -> canvas.image?.document?.let { document ->
+            canvas.revision
+            val result = canvas.crop?.let { cropResult(it, ui.settings.cropSnap, document.width, document.height) }
+            FlowRow(modifier, verticalArrangement = Arrangement.Center) {
+                val size = if (result == null) stringResource(R.string.crop_too_small) else stringResource(R.string.crop_size, result.w, result.h)
+                Text(size, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp), style = MaterialTheme.typography.labelLarge)
+                val changes = result != null && (result.w != document.width || result.h != document.height)
+                ActionButton(R.string.crop_apply, changes && !ui.busy, actions.applyCrop)
+                ActionButton(R.string.cancel, !ui.busy, actions.cancelCrop)
+                TurnButton(Icons.AutoMirrored.Outlined.RotateLeft, R.string.rotate_left, !ui.busy) { actions.turn(Turn.LEFT) }
+                TurnButton(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate_right, !ui.busy) { actions.turn(Turn.RIGHT) }
+                TurnButton(Icons.Outlined.Flip, R.string.flip_horizontal, !ui.busy) { actions.turn(Turn.FLIP_HORIZONTAL) }
+                TurnButton(Icons.Outlined.Flip, R.string.flip_vertical, !ui.busy, Modifier.rotate(90f)) { actions.turn(Turn.FLIP_VERTICAL) }
+            }
+        }
+        Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
+        Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
+            val ready = ui.selectionPresent && !ui.busy
+            Choices(MaskOp.entries, ui.selectionMode, { stringResource(it.label) }, actions.setSelectionMode)
+            FlowRow {
+                ActionButton(R.string.selection_fill, ready, actions.fillSelection)
+                ActionButton(R.string.selection_clear, ready, actions.clearSelection)
+                ActionButton(R.string.selection_invert, !ui.busy, actions.invertSelection)
+                ActionButton(R.string.selection_all, !ui.busy, actions.selectAll)
+                ActionButton(R.string.selection_none, ready, actions.deselect)
+            }
+            if (!ui.selectionPresent) Text(stringResource(R.string.selection_needed), style = MaterialTheme.typography.bodySmall)
+        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun TurnButton(icon: ImageVector, label: Int, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    IconButton(onClick, enabled = enabled) { Icon(icon, stringResource(label), modifier) }
+
+@Composable
+internal fun ActionButton(label: Int, enabled: Boolean, onClick: () -> Unit) =
+    TextButton(onClick, enabled = enabled) { Text(stringResource(label)) }
+
+@Composable
+private fun Labelled(label: Int, content: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
+        content()
+    }
+}
+
+private val MaskOp.label: Int
+    get() = when (this) {
+        MaskOp.REPLACE -> R.string.selection_replace
+        MaskOp.ADD -> R.string.selection_add
+        MaskOp.SUBTRACT -> R.string.selection_subtract
+    }
 
 @Composable
 private fun CropRatio.text(): String = when (this) {
@@ -99,14 +197,21 @@ private fun CropRatio.text(): String = when (this) {
 
 @Composable
 private fun Percent(label: Int, value: Float, min: Float, onChange: (Float) -> Unit) =
-    ValueSlider(label, value, min..1f, stringResource(R.string.value_percent, (value * 100).roundToInt()), onChange)
+    ValueSlider(label, value, min..1f, stringResource(R.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
 
 @Composable
-private fun ValueSlider(label: Int, value: Float, range: ClosedFloatingPointRange<Float>, text: String, onChange: (Float) -> Unit) {
+internal fun ValueSlider(
+    label: Int,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    text: String,
+    steps: Int = 0,
+    onChange: (Float) -> Unit,
+) {
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
-        Slider(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = range)
+        Slider(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = range, steps = steps)
         Text(text, Modifier.padding(start = 8.dp).width(56.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -124,8 +229,29 @@ private fun <T> Choices(all: List<T>, selected: T, text: @Composable (T) -> Stri
 }
 
 @Composable
-private fun Swatch(color: Int, selected: Boolean, onClick: () -> Unit) {
-    val name = stringResource(R.string.option_color, "#%06X".format(color and 0xFFFFFF))
+private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    var hsv by remember { mutableStateOf(FloatArray(3).also { AndroidColor.colorToHSV(color, it) }) }
+    val chosen = AndroidColor.HSVToColor(hsv)
+    fun with(i: Int, value: Float) = hsv.copyOf().also { it[i] = value }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.other_color)) },
+        text = {
+            Column {
+                Box(Modifier.fillMaxWidth().height(48.dp).background(Color(chosen), MaterialTheme.shapes.small))
+                ValueSlider(R.string.color_hue, hsv[0], 0f..360f, stringResource(R.string.value_degrees, hsv[0].roundToInt())) { hsv = with(0, it) }
+                Percent(R.string.color_saturation, hsv[1], 0f) { hsv = with(1, it) }
+                Percent(R.string.color_brightness, hsv[2], 0f) { hsv = with(2, it) }
+            }
+        },
+        confirmButton = { TextButton({ onPick(chosen); onClose() }) { Text(stringResource(R.string.use_color)) } },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Unit) {
+    val name = stringResource(label, "#%06X".format(color and 0xFFFFFF))
     val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Box(
         Modifier
