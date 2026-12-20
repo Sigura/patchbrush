@@ -23,8 +23,10 @@ class Tip(
     private val pressureSize: Boolean = false,
     private val pressureFlow: Boolean = false,
 ) {
+    val followsPressure = pressureSize || pressureFlow
+
     /** Whether a dab would come out stronger or larger if the pen were pressed harder. */
-    fun canGrow(pressure: Double) = pressure < 1 && (pressureSize || pressureFlow)
+    fun canGrow(pressure: Double) = pressure < 1 && followsPressure
 
     private fun size(pressure: Double) = if (pressureSize) diameter * pressure else diameter
 
@@ -98,7 +100,12 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
     /** Draws on through these points and returns the area that changed. */
     fun draw(points: List<DabPoint>): IntRect? {
         for (p in points) {
-            val isFirst = spacer.lastPoint == null
+            val last = spacer.lastPoint
+            val isFirst = last == null
+            if (last != null && p.x == last.x && p.y == last.y && (landing != null || !tip.followsPressure)) {
+                peak = max(peak, p.pressure)
+                continue
+            }
             val dabs = spacer.to(p)
             if (isFirst && tip.canGrow(p.pressure)) {
                 landing = p

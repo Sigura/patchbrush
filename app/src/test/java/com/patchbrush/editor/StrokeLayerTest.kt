@@ -213,4 +213,18 @@ class StrokeLayerTest {
         assertNull(canvas.stroke!!.layer)
         assertTrue(front.isEmpty)
     }
+
+    @Test
+    fun aPausedBrushLineGetsWiderOnTheLayerWhenThePenIsPressedHarder() {
+        use(Tool.BRUSH) { copy(pressureSize = true) }
+        model.down(50f, 150f, pressure = 0.25f)
+        model.move(200f, 150f, pressure = 0.25f)
+        waitUntil { front.screen.getPixel(195, 150) == RED }
+        fun red() = (0 until 300).count { front.screen.getPixel(200, it) == RED }
+        assertTrue("${red()}", red() <= 12)
+        model.press(1f)
+        waitUntil { red() >= 38 }
+        model.up(200f, 150f)
+        awaitStep()
+    }
 }
