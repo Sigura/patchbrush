@@ -18,14 +18,20 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.patchbrush.editor.EditorImage
@@ -38,6 +44,7 @@ import com.patchbrush.editor.draw
 import com.patchbrush.editor.saveScreenshot
 import com.patchbrush.editor.testImage
 import com.patchbrush.editor.testModel
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,18 +65,19 @@ import org.robolectric.shadows.InputDeviceBuilder
 /** Two folders: Camera with images 1 to 5, the newest first, and Trips with 6 to 8. */
 private class FakeLibrary : TvLibrary {
     var camera = (1..5).map(::image)
-    val trips = (6..8).map(::image)
+    var trips = (6..8).map(::image)
     val deleted = mutableListOf<Uri>()
 
     override suspend fun home() = TvHome(camera + trips, listOf(TvFolder(1, "Camera", camera[0], camera.size), TvFolder(2, "Trips", trips[0], trips.size)))
     override suspend fun images(folder: Long) = if (folder == 1L) camera else trips
     override suspend fun folderOf(uri: Uri) = listOf(camera, trips).find { all -> all.any { it.uri == uri } } ?: listOf(TvImage(uri, ""))
     override suspend fun thumbnail(image: TvImage): Bitmap = testImage(160, 90).bitmap
-    override fun deleteRequest(uri: Uri): PendingIntent? = null
+    override fun deleteRequest(uris: List<Uri>): PendingIntent? = null
 
     override suspend fun delete(uri: Uri): Boolean {
         deleted += uri
         camera = camera.filter { it.uri != uri }
+        trips = trips.filter { it.uri != uri }
         return true
     }
 
@@ -128,6 +136,7 @@ class TvModeTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val library = FakeLibrary()
+    private val reviews = ReviewStore(PreferenceDataStoreFactory.create { File.createTempFile("reviews", ".preferences_pb").apply { delete() } })
     private val written = mutableListOf<Uri>()
     private val broken = mutableSetOf<Uri>()
     private var loadGate = CompletableDeferred(Unit)
@@ -150,7 +159,7 @@ class TvModeTest {
 
     private fun show(allowed: Boolean = true) {
         if (allowed) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
-        rule.setContent { EditorScreen(model, onSaved = {}, onNewWindow = {}, onExit = {}, library = library) }
+        rule.setContent { EditorScreen(model, onSaved = {}, onNewWindow = {}, onExit = {}, library = library, reviews = reviews) }
         rule.waitForIdle()
     }
 
@@ -418,6 +427,132 @@ class TvModeTest {
         waitUntil { !ui.saving }
         assertEquals(listOf(FakeLibrary.uri(1)), written)
         assertNull(model.opened.value)
+    }
+
+    /** Opens the folder with 5 images and starts its review. */
+    private fun startReview() {
+        show()
+        goTo("Camera (5)", KeyEvent.KEYCODE_DPAD_DOWN)
+        ok()
+        goTo("Review this folder", KeyEvent.KEYCODE_DPAD_UP)
+        ok()
+        waitForImage(1)
+    }
+
+    private fun waitForSummary() {
+        waitUntil { rule.onAllNodes(hasTestTag("review-summary")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun theArrowsReviewAFolderAndNothingIsDeletedBeforeTheEnd() {
+        startReview()
+        rule.onNodeWithText("1 / 5, to delete: 0").assertExists()
+        screenshot("review")
+        right()
+        waitForImage(2)
+        up()
+        waitForImage(3)
+        down()
+        waitForImage(4)
+        left()
+        waitForImage(3)
+        rule.onNodeWithText("Skipped").assertExists()
+        up()
+        waitForImage(4)
+        press(KeyEvent.KEYCODE_DPAD_UP, repeats = 5)
+        waitForImage(5)
+        rule.onNodeWithText("5 / 5, to delete: 3").assertExists()
+        assertReadable()
+        down()
+        waitForSummary()
+        assertReadable(scrolls = true)
+        screenshot("review-summary")
+        assertEquals(emptyList<Uri>(), library.deleted)
+        rule.onNodeWithText("Kept: 1. To delete: 3. Skipped: 1").assertExists()
+        assertEquals("Not now", focused)
+
+        goTo("photo2.png", KeyEvent.KEYCODE_DPAD_DOWN)
+        ok()
+        rule.onNodeWithText("Kept: 2. To delete: 2. Skipped: 1").assertExists()
+        assertEquals("Not now", focused)
+        goTo("Delete marked (2)", KeyEvent.KEYCODE_DPAD_RIGHT)
+        ok()
+        waitUntil { library.deleted.size == 2 }
+        rule.waitForIdle()
+        assertEquals(listOf(3, 4).map(FakeLibrary::uri), library.deleted)
+        assertEquals("Done", focused)
+        ok()
+        waitUntil { focused == "photo1.png" }
+        rule.onNodeWithText("Review this folder").assertExists()
+    }
+
+    @Test
+    fun aReviewContinuesWhereItWasLeft() {
+        startReview()
+        up()
+        waitForImage(2)
+        right()
+        waitForImage(3)
+        back()
+        assertNull(model.opened.value)
+        waitUntil { rule.onAllNodes(hasText("Continue the review")).fetchSemanticsNodes().isNotEmpty() }
+        goTo("Continue the review", KeyEvent.KEYCODE_DPAD_UP)
+        ok()
+        waitForImage(3)
+        rule.onNodeWithText("3 / 5, to delete: 1").assertExists()
+    }
+
+    @Test
+    fun okOffersTheEditsInAReviewAndUnsavedOnesAreAskedAbout() {
+        startReview()
+        ok()
+        rule.onNodeWithTag("tv-actions").assertExists()
+        rule.onNodeWithText("Delete").assertDoesNotExist()
+        action("Flip")
+        back()
+        right()
+        rule.onNodeWithText("Save your changes?").assertExists()
+        rule.onNodeWithText("1 / 5, to delete: 0").assertExists()
+        goTo("Save", KeyEvent.KEYCODE_DPAD_RIGHT)
+        ok()
+        waitForImage(2)
+        assertEquals(listOf(FakeLibrary.uri(1)), written)
+        rule.onNodeWithText("2 / 5, to delete: 0").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi-finger")
+    fun aFingerReviewsAFolderFromTheNormalEditor() {
+        show()
+        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithText("Browse and review folders").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("tv-grid").performScrollToNode(hasText("Trips (3)"))
+        rule.onNodeWithText("Trips (3)").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Review this folder").performClick()
+        waitForImage(6)
+        screenshot("review-phone")
+        rule.onNodeWithText("OK: actions").performClick()
+        rule.onNodeWithText("Save").assertIsDisplayed()
+        back()
+        rule.onNodeWithText("↑ Mark to delete").performClick()
+        waitForImage(7)
+        rule.onNodeWithText("→ Keep").performClick()
+        waitForImage(8)
+        rule.onNodeWithText("↓ Skip").performClick()
+        waitForSummary()
+        rule.onNodeWithText("Delete marked (1)").performClick()
+        waitUntil { library.deleted.isNotEmpty() }
+        assertEquals(listOf(FakeLibrary.uri(6)), library.deleted)
+        rule.waitForIdle()
+        rule.onNodeWithText("Done").performClick()
+        waitUntil { rule.onAllNodes(hasText("photo7.png")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("photo7.png").performClick()
+        waitForImage(7)
+        rule.onNodeWithTag("tv-grid").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Save menu").assertExists()
     }
 
     /** Checks that all text has at least 12 sp and stays out of the outer 5%, where only a grid may scroll it to. */

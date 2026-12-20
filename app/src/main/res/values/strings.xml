@@ -24,6 +24,7 @@
     <string name="share">Share</string>
     <string name="quality">Quality</string>
     <string name="open_file">Open from Files</string>
+    <string name="browse">Browse and review folders</string>
     <string name="open_in_new_window">Open in new window</string>
     <string name="share_failed">The image could not be shared</string>
     <string name="save_out_of_memory">Not enough memory to save this image</string>
@@ -179,4 +180,25 @@
     <string name="tv_delete_title">Delete this image?</string>
     <string name="tv_delete_text">%1$s will be deleted from this TV.</string>
     <string name="tv_delete_failed">The image could not be deleted</string>
+
+    <string name="review_start">Review this folder</string>
+    <string name="review_continue">Continue the review</string>
+    <string name="review_position">%1$d / %2$d, to delete: %3$d</string>
+    <string name="review_back">← Previous</string>
+    <string name="review_mark">↑ Mark to delete</string>
+    <string name="review_skip">↓ Skip</string>
+    <string name="review_keep">→ Keep</string>
+    <string name="review_actions">OK: actions</string>
+    <string name="review_close">Back: close</string>
+    <string name="review_is_kept">Kept</string>
+    <string name="review_is_marked">Marked to delete</string>
+    <string name="review_is_skipped">Skipped</string>
+    <string name="review_result">Kept: %1$d. To delete: %2$d. Skipped: %3$d</string>
+    <string name="review_marked">These files will be deleted. Choose one to keep it.</string>
+    <string name="review_done">Done</string>
+    <string name="review_later">Not now</string>
+    <string name="review_delete">Delete marked (%1$d)</string>
+    <string name="review_skipped_again">Show skipped again</string>
+    <string name="review_restart">Start over</string>
+    <string name="review_delete_failed">Some images could not be deleted</string>
 </resources>

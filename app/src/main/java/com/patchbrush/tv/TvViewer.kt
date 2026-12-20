@@ -11,6 +11,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +71,8 @@ import com.patchbrush.editor.UnsavedDialog
 import com.patchbrush.editor.cropChanges
 import com.patchbrush.editor.isGalleryItem
 import core.document.Turn
+import core.review.Review
+import core.review.Verdict
 import kotlinx.coroutines.launch
 
 private enum class Mode { VIEW, ACTIONS, CROP }
@@ -87,13 +91,40 @@ private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key
 
 private val RATIOS = CropRatio.entries.filter { it.ratio != null }
 
+/** The steps of a review and the arrow of each. */
+private enum class Step(val key: Key, val label: Int) {
+    BACK(Key.DirectionLeft, R.string.review_back),
+    DELETE(Key.DirectionUp, R.string.review_mark),
+    SKIP(Key.DirectionDown, R.string.review_skip),
+    KEEP(Key.DirectionRight, R.string.review_keep),
+}
+
+private fun Review.after(step: Step) = when (step) {
+    Step.BACK -> back()
+    Step.DELETE -> decide(Verdict.DELETE)
+    Step.SKIP -> decide(Verdict.SKIP)
+    Step.KEEP -> decide(Verdict.KEEP)
+}
+
+private val Verdict.label: Int
+    get() = when (this) {
+        Verdict.KEEP -> R.string.review_is_kept
+        Verdict.DELETE -> R.string.review_is_marked
+        Verdict.SKIP -> R.string.review_is_skipped
+    }
+
+/** Makes the arrows decide about the image instead of stepping through the folder. */
+class ReviewSteps(val review: Review, val onStep: (Review) -> Unit)
+
 /** How far one press moves the crop frame, as a share of the image. */
 private const val CROP_STEP = 0.02
 
-/** Shows `uri`, steps through its folder and offers the edits that need no pointer. */
+/** Shows `uri`, steps through its folder or a review of it, and offers the edits that need no pointer. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvViewer(
-    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, uri: Uri, safeArea: PaddingValues, onClose: () -> Unit,
+    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, uri: Uri, safeArea: PaddingValues,
+    reviewing: ReviewSteps? = null, onClose: () -> Unit,
 ) {
     val canvas = model.canvas
     var mode by remember { mutableStateOf(Mode.VIEW) }
@@ -127,6 +158,12 @@ fun TvViewer(
         model.offer(images[(index + by) % images.size].uri)
     }
 
+    /** Only for an image that was seen, or that cannot be shown. */
+    fun review(step: Step) {
+        if (reviewing != null && (ready || !isLoaded && ui.message != null)) reviewing.onStep(reviewing.review.after(step))
+    }
+
+    // Pass this on as a lambda: Compose keeps the first `::run`, with the `ui` of that moment.
     fun run(action: Action) {
         lastAction = action
         if (!ready) return
@@ -143,7 +180,7 @@ fun TvViewer(
             Action.COMPARE -> canvas.comparing = !canvas.comparing
             Action.SAVE -> if (ui.dirty) actions.save()
             Action.DELETE -> if (isGalleryItem(uri)) {
-                val request = library.deleteRequest(uri)
+                val request = library.deleteRequest(listOf(uri))
                 if (request == null) {
                     deleting = uri
                 } else {
@@ -174,7 +211,7 @@ fun TvViewer(
         mode = Mode.VIEW
         canvas.comparing = false
         actions.selectTool(Tool.PAN)
-        if (images.none { it.uri == uri }) images = library.folderOf(uri)
+        if (reviewing == null && images.none { it.uri == uri }) images = library.folderOf(uri)
     }
     LaunchedEffect(mode) { if (mode == Mode.VIEW) focus.requestFocus() }
 
@@ -184,6 +221,12 @@ fun TvViewer(
             Modifier.weight(1f).fillMaxWidth().testTag("tv-viewer").focusRequester(focus)
                 .onKeyEvent { event ->
                     val isDown = event.type == KeyEventType.KeyDown
+                    val step = if (reviewing == null) null else Step.entries.find { it.key == event.key }
+                    if (step != null) {
+                        // One press decides about one image, however long it is.
+                        if (isDown && event.nativeKeyEvent.repeatCount == 0) review(step)
+                        return@onKeyEvent true
+                    }
                     when (event.key) {
                         in OK_KEYS -> {
                             // Opens on the release, which would otherwise press the first button.
@@ -210,7 +253,17 @@ fun TvViewer(
             if (!isLoaded) {
                 Chip(Modifier.align(Alignment.Center)) { Text(stringResource(ui.message?.text ?: R.string.tv_opening), style = MaterialTheme.typography.titleMedium) }
             }
-            if (mode == Mode.VIEW) {
+            if (mode == Mode.VIEW && reviewing != null) {
+                // For a finger or a mouse. A remote uses the arrows, so these never take the focus.
+                FlowRow(Modifier.align(Alignment.BottomStart).padding(safeArea).focusProperties { canFocus = false }) {
+                    val review = reviewing.review
+                    Chip { Text(stringResource(R.string.review_position, review.at + 1, review.ids.size, review.marked.size), style = MaterialTheme.typography.bodyMedium) }
+                    review.earlier?.let { Chip { Text(stringResource(it.label), style = MaterialTheme.typography.bodyMedium) } }
+                    for (step in Step.entries) StepChip(step.label) { review(step) }
+                    StepChip(R.string.review_actions) { if (isLoaded) mode = Mode.ACTIONS }
+                    StepChip(R.string.review_close) { if (ui.dirty) leaving = true else onClose() }
+                }
+            } else if (mode == Mode.VIEW) {
                 Row(Modifier.align(Alignment.BottomStart).padding(safeArea)) {
                     if (index >= 0) {
                         Chip { Text(stringResource(R.string.tv_position, index + 1, images.size), style = MaterialTheme.typography.bodyMedium) }
@@ -223,7 +276,7 @@ fun TvViewer(
         }
         when (mode) {
             Mode.VIEW -> Unit
-            Mode.ACTIONS -> ActionRow(lastAction, { it.isAvailable(ready, ui.dirty, uri) }, ::run)
+            Mode.ACTIONS -> ActionRow(Action.entries.filter { reviewing == null || it != Action.DELETE }, lastAction, { it.isAvailable(ready, ui.dirty, uri) }, { run(it) })
             Mode.CROP -> CropRow(
                 ui.settings.cropRatio,
                 onRatio = { actions.changeSettings(ui.settings.copy(cropRatio = it)) },
@@ -251,11 +304,16 @@ private fun Action.isAvailable(ready: Boolean, dirty: Boolean, uri: Uri) = ready
 }
 
 @Composable
-private fun ActionRow(first: Action, isAvailable: (Action) -> Boolean, onAction: (Action) -> Unit) {
+private fun StepChip(label: Int, onClick: () -> Unit) =
+    Chip(Modifier.focusProperties { canFocus = false }.clickable(onClick = onClick)) { Text(stringResource(label), style = MaterialTheme.typography.bodyMedium) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActionRow(shown: List<Action>, first: Action, isAvailable: (Action) -> Boolean, onAction: (Action) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(Modifier.fillMaxWidth().testTag("tv-actions"), Arrangement.SpaceEvenly) {
-        for (action in Action.entries) {
+    FlowRow(Modifier.fillMaxWidth().testTag("tv-actions"), Arrangement.SpaceEvenly) {
+        for (action in shown) {
             val available = isAvailable(action)
             // A button that cannot be used keeps the focus: every edit makes them all unavailable for a moment.
             Column(
@@ -272,13 +330,14 @@ private fun ActionRow(first: Action, isAvailable: (Action) -> Boolean, onAction:
 }
 
 /** The ratio with the focus is the one shown. `onMove` gets -1 for up and 1 for down. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CropRow(selected: CropRatio, onRatio: (CropRatio) -> Unit, onMove: (Int) -> Unit, onApply: () -> Unit) {
     val focus = remember { FocusRequester() }
     val start = remember { if (selected in RATIOS) selected else RATIOS[0] }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxWidth().testTag("tv-crop"), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Row(
+        FlowRow(
             Modifier.onKeyEvent { event ->
                 val by = if (event.key == Key.DirectionUp) -1 else if (event.key == Key.DirectionDown) 1 else return@onKeyEvent false
                 if (event.type == KeyEventType.KeyDown) onMove(by)

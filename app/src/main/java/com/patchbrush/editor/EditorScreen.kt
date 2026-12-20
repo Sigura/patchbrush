@@ -25,6 +25,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,15 +35,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.patchbrush.R
+import com.patchbrush.tv.ReviewStore
 import com.patchbrush.tv.TvLibrary
 import com.patchbrush.tv.TvScreen
 import com.patchbrush.tv.rememberMediaLibrary
+import com.patchbrush.tv.rememberReviewStore
 import com.patchbrush.tv.rememberTvMode
 
 @Composable
 fun EditorScreen(
     model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (Uri) -> Unit, onExit: () -> Unit, canvasWindow: CanvasWindow? = null,
-    library: TvLibrary = rememberMediaLibrary(),
+    library: TvLibrary = rememberMediaLibrary(), reviews: ReviewStore = rememberReviewStore(),
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
@@ -49,6 +54,7 @@ fun EditorScreen(
     val severalWindows = severalWindows(rememberIsDesktop(), layout)
     val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.open(it) }
     val image = model.canvas.image
+    var browsing by rememberSaveable { mutableStateOf(false) }
     val saveAs = rememberLauncherForActivityResult(CreateDocument((image?.format ?: ImageFormat.PNG).mimeType)) { if (it != null) model.save(it) else model.cancelSave() }
     val askAccess = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) model.accessGranted() else model.requestSave(asNewFile = true)
@@ -103,6 +109,7 @@ fun EditorScreen(
                 model.showMessage(R.string.no_picker)
             }
         },
+        browse = { browsing = true },
         save = { model.requestSave() },
         saveAs = { model.requestSave(asNewFile = true) },
         share = model::share,
@@ -152,7 +159,11 @@ fun EditorScreen(
         messageShown = model::messageShown,
         exit = onExit,
     )
-    if (rememberTvMode()) TvScreen(model, ui, actions, library) else EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
+    when {
+        rememberTvMode() -> TvScreen(model, ui, actions, library, reviews)
+        browsing -> TvScreen(model, ui, actions, library, reviews, onLeave = { browsing = false })
+        else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
+    }
 }
 
 /** The resolved androidx.window has no width class above 840 dp. */

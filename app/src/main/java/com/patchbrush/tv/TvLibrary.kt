@@ -35,8 +35,8 @@ interface TvLibrary {
 
     suspend fun thumbnail(image: TvImage): Bitmap?
 
-    /** The system's question whether to delete the image. Null where the app has to ask and call [delete]. */
-    fun deleteRequest(uri: Uri): PendingIntent?
+    /** The system's question whether to delete the images. Null where the app has to ask and call [delete]. */
+    fun deleteRequest(uris: List<Uri>): PendingIntent?
 
     suspend fun delete(uri: Uri): Boolean
 }
@@ -99,8 +99,8 @@ class MediaLibrary(private val resolver: ContentResolver) : TvLibrary {
     private fun oldThumbnail(id: Long): Bitmap? =
         MediaStore.Images.Thumbnails.getThumbnail(resolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null)
 
-    override fun deleteRequest(uri: Uri): PendingIntent? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MediaStore.createDeleteRequest(resolver, listOf(uri)) else null
+    override fun deleteRequest(uris: List<Uri>): PendingIntent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MediaStore.createDeleteRequest(resolver, uris) else null
 
     override suspend fun delete(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {

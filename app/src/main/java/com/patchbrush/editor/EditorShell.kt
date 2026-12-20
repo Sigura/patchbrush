@@ -138,6 +138,8 @@ class EditorActions(
     val changeSettings: (ToolSettings) -> Unit = {},
     val openImage: () -> Unit = {},
     val openFile: () -> Unit = {},
+    /** Shows the folders, where a folder can be reviewed. */
+    val browse: () -> Unit = {},
     /** Null where windows do not fit side by side. */
     val openInNewWindow: (() -> Unit)? = null,
     val undo: () -> Unit = {},
@@ -333,6 +335,7 @@ private fun EditorTopBar(
                     HorizontalDivider()
                     MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
                     MenuItem(R.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
+                    MenuItem(R.string.browse, true) { menuOpen = false; confirmThen(actions.browse) }
                     actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
                     MenuItem(R.string.shortcuts, true) { menuOpen = false; onHelp() }
                 }
