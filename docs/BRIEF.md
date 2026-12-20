@@ -82,7 +82,7 @@ Each milestone also has to pass every earlier gate.
 | M6 | Stylus and foldables, including pen pressure for size and flow | On a tablet with a pen, strokes follow the pen and pressure changes size and flow; folding and unfolding keep the document |
 | M7 | Android TV. On a TV without a touchscreen or a mouse: a start screen with recent images and folders, a viewer, and simple edits (rotate, flip, crop to a ratio, compare, save, delete). With a mouse or a touchscreen, the normal editor. Review of a folder, also from the normal editor: keep, mark for deletion or skip each image, and delete the marked ones at the end | Robolectric tests drive every TV screen with remote keys only; on a TV, every control is reachable with the remote |
 | M8 | Optional: neural fill | Scope and gate are set by the owner before work starts |
-| M9 | Optional: Android AI integration (AppFunctions) | Scope and gate are set by the owner before work starts |
+| M9 | Optional: Android AI integration (AppFunctions), in three stages: 9.1 open, describe and save; 9.2 rotate, crop to a ratio, remove an area, and the activity list; 9.3 flip, resize and remove a color region | The gate of each stage in [AI_INTEGRATION.md](AI_INTEGRATION.md#stages) passes. 9.1 starts with a spike and stops there if no caller can pass in a URI that the app can read |
 | M10 | Release: recovery after process death, accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the device checklists of M5 to M7; the app shows its licence and where to get the source |
 
 ## Out of scope

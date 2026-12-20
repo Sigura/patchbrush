@@ -125,6 +125,49 @@ An agent opens an image, gets a `documentId`, edits, and saves. All of it works 
 
 Later: `flip`, `resize` and `removeColorRegion`. The last one can fill far more than the agent meant, so it needs the activity list and some experience first.
 
+## Stages
+
+Milestone M9 in [BRIEF.md](BRIEF.md). Each stage is a pull request of its own, branched from master after the one before it is merged. The functions, their failures and the rules are those of Part 2.
+
+### 9.1 Open, describe and save
+
+The owner approves the dependencies first: AppFunctions 1.0.0, its KSP compiler, the KSP plugin, and `appfunctions-testing` for tests.
+
+Spike: find out how an agent grants this app access to a URI it passes in, with Google's testing agent and with `adb shell cmd app_function execute-app-function`. Record what works in this document. If no caller can pass in a URI that the app can read, stop and ask the owner.
+
+Then:
+
+- `EditSession` in `core` with an Android implementation: open from a URI, apply operations, save. It depends on neither Compose nor an Activity, and uses `EditDocument` and the existing code for loading and saving. Operations are a sealed class, and their validation returns typed errors.
+- `openImage`, `describeDocument` and `save`, each a thin wrapper over `EditSession`.
+
+Gate:
+
+- Core tests cover the validation, and a session that opens, describes and saves a synthetic image.
+- A test with `appfunctions-testing` calls the three functions and checks the saved file.
+- The pull request shows the output of `list-app-functions` from a device and says what could not be tested without access to Gemini.
+
+### 9.2 Rotate, crop, remove an area, and the activity list
+
+- `rotate`, `cropToRatio` and `removeArea`. `removeArea` runs Smart Patch through the existing fill code, reports progress and can be cancelled.
+- "Agent activity", as in the rules. Its entry appears only after a first call and is reachable by touch, keyboard and remote.
+- Find out whether Android stops a function that runs for several seconds, with a long `removeArea` on a 12 MP image, and record it in this document.
+
+Gate:
+
+- Core tests cover the validation of the three operations.
+- A test with `appfunctions-testing` runs open, rotate, `removeArea` and save, and checks that the pixels outside the area are unchanged.
+- A Robolectric test shows the "Agent activity" entry after a call and not before.
+
+### 9.3 Flip, resize and remove a color region
+
+- `flip`, `resize` and `removeColorRegion`. `resize` needs new scaling code in `core`. It only scales down and keeps the aspect ratio.
+- `removeColorRegion` fails when the region is larger than a quarter of the image. The activity list shows its area in percent.
+
+Gate:
+
+- Core tests cover `resize` and the limit on the region.
+- A test with `appfunctions-testing` runs each function and checks the result.
+
 ## Open risks
 
 - **Passing images in.** The release notes describe access to URIs that a function *returns* (`AppFunctionUriGrant`). How an agent grants access to a URI it passes *in* is unconfirmed. Without it, `openImage` and `targetUri` cannot work. Test this first, with the testing agent.
