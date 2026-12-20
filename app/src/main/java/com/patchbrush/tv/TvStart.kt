@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -76,13 +78,16 @@ private val ACCESS = when {
 private fun Context.mayReadImages() = checkSelfPermission(ACCESS[0]) == PackageManager.PERMISSION_GRANTED
 
 /** `key` is the address of an image or the id of a folder. */
-private class Tile(val key: Any, val label: String, val cover: TvImage, val onClick: () -> Unit)
+internal class Tile(val key: Any, val label: String, val cover: TvImage, val onClick: () -> Unit)
 
-private class Section(val title: String?, val tiles: List<Tile>)
+internal class Section(val title: String?, val tiles: List<Tile>)
 
-/** Recent images and folders, or the images of `folder`. */
+/** Recent images and folders, or the images of `folder`. `onLeave` is null where there is nothing to go back to. */
 @Composable
-fun TvStart(library: TvLibrary, folder: Long?, lastViewed: Uri?, safeArea: PaddingValues, onFolder: (Long?) -> Unit, onOpen: (Uri) -> Unit) {
+fun TvStart(
+    library: TvLibrary, reviews: ReviewStore, folder: Long?, lastViewed: Uri?, safeArea: PaddingValues,
+    onFolder: (Long?) -> Unit, onOpen: (Uri) -> Unit, onReview: (Long) -> Unit, onLeave: (() -> Unit)?,
+) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(context.mayReadImages()) }
     var visits by remember { mutableIntStateOf(0) }
@@ -94,10 +99,15 @@ fun TvStart(library: TvLibrary, folder: Long?, lastViewed: Uri?, safeArea: Paddi
     if (!allowed) return AccessPanel(safeArea) { allowed = it }
 
     var leftFolder by rememberSaveable { mutableStateOf<Long?>(null) }
-    BackHandler(enabled = folder != null) {
-        leftFolder = folder
-        onFolder(null)
+    val goBack: () -> Unit = {
+        if (folder != null) {
+            leftFolder = folder
+            onFolder(null)
+        } else {
+            onLeave?.invoke()
+        }
     }
+    BackHandler(enabled = folder != null || onLeave != null, onBack = goBack)
     val recent = stringResource(R.string.tv_recent)
     val folders = stringResource(R.string.tv_folders)
     val unnamed = stringResource(R.string.tv_unnamed_folder)
@@ -116,13 +126,26 @@ fun TvStart(library: TvLibrary, folder: Long?, lastViewed: Uri?, safeArea: Paddi
                 )
             }.filter { it.tiles.isNotEmpty() }
         }
+        val started by produceState(false, reviews, visits) { value = folder != null && reviews.load(folder) != null }
         val shown = sections
         when {
             shown == null -> Unit
             shown.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleMedium)
             }
-            else -> TileGrid(library, shown, if (folder == null) leftFolder ?: lastViewed else lastViewed, safeArea)
+            else -> Column {
+                if (folder != null || onLeave != null) {
+                    Row(Modifier.padding(safeArea).padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+                        if (onLeave != null) OutlinedButton(goBack, Modifier.tvFocus()) { Text(stringResource(R.string.back)) }
+                        if (folder != null) {
+                            Button({ onReview(folder) }, Modifier.tvFocus()) {
+                                Text(stringResource(if (started) R.string.review_continue else R.string.review_start))
+                            }
+                        }
+                    }
+                }
+                TileGrid(library, shown, if (folder == null) leftFolder ?: lastViewed else lastViewed, safeArea)
+            }
         }
     }
 }
@@ -158,12 +181,12 @@ private fun AccessPanel(safeArea: PaddingValues, onResult: (Boolean) -> Unit) {
 /** The tile `startAt`, or the first one, takes the focus. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TileGrid(library: TvLibrary, sections: List<Section>, startAt: Any?, safeArea: PaddingValues) {
+internal fun TileGrid(library: TvLibrary, sections: List<Section>, startAt: Any?, safeArea: PaddingValues, takesFocus: Boolean = true) {
     val start = remember { sections.flatMap { it.tiles }.let { all -> (all.find { it.key == startAt } ?: all[0]).key } }
     val state = rememberLazyGridState(
         remember { sections.flatMap { section -> listOfNotNull(section.title) + section.tiles.map { it.key } }.indexOf(start) },
     )
-    var waiting by remember { mutableStateOf(true) }
+    var waiting by remember { mutableStateOf(takesFocus) }
     // Keeps the focused tile inside the safe area and the title above it in view.
     val margin = with(LocalDensity.current) { 72.dp.toPx() }
     val scrolling = remember(margin) {

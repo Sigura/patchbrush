@@ -93,7 +93,7 @@ class EditorViewModel(
     private var fillJob: Job? = null
     private var selectJob: Job? = null
     private val selecting = SupervisorJob(viewModelScope.coroutineContext[Job])
-    private var afterSave: Uri? = null
+    private var afterSave: (() -> Unit)? = null
     private var asNewFile = false
 
     /** Follows the finger with the crop frame or the layer it has grabbed. */
@@ -201,7 +201,13 @@ class EditorViewModel(
 
     /** Opens `uri` once the next save succeeds. */
     fun openAfterSave(uri: Uri) {
-        afterSave = uri
+        afterSave = { offer(uri) }
+    }
+
+    /** Runs `action` once the image is saved, and not at all when it is not. */
+    fun saveThen(action: () -> Unit) {
+        afterSave = action
+        requestSave()
     }
 
     fun declineOffer() = state.update { it.copy(offered = null) }
@@ -885,8 +891,9 @@ class EditorViewModel(
             showHistory(image)
             state.update { it.copy(savedTo = uri, message = Message(R.string.saved)) }
             // Edits made during the save are not in the file, so this can ask again.
-            afterSave?.let(::offer)
+            val next = afterSave
             afterSave = null
+            next?.invoke()
         }
     }
 

@@ -80,7 +80,7 @@ Each milestone also has to pass every earlier gate.
 | M4 | Document model, save, selections, paint tools, crop and layers (built, except full-size editing of large images) | Undo and redo restore identical pixels, strokes and layer operations pass, edits never change pixels outside the selection, and crop sizes match the ratio and snap, all in JVM tests. Owed: images larger than one drawable bitmap are edited and saved at full size; on a phone, a PNG opened and saved unedited keeps the same pixels and every action works by touch |
 | M5 | Desktop: DeX, desktop windowing, Chromebooks and laptops, mouse and keyboard, clipboard and drag and drop | Device checklist passes: resizing and the DeX switch keep the document; all tools work with mouse and keyboard; an image pasted with Ctrl + V or dropped from another app becomes a layer |
 | M6 | Stylus and foldables, including pen pressure for size and flow | On a tablet with a pen, strokes follow the pen and pressure changes size and flow; folding and unfolding keep the document |
-| M7 | Android TV. On a TV without a touchscreen or a mouse: a start screen with recent images and folders, a viewer, and simple edits (rotate, flip, crop to a ratio, compare, save, delete). With a mouse or a touchscreen, the normal editor | Robolectric tests drive every TV screen with remote keys only; on a TV, every control is reachable with the remote |
+| M7 | Android TV. On a TV without a touchscreen or a mouse: a start screen with recent images and folders, a viewer, and simple edits (rotate, flip, crop to a ratio, compare, save, delete). With a mouse or a touchscreen, the normal editor. Review of a folder, also from the normal editor: keep, mark for deletion or skip each image, and delete the marked ones at the end | Robolectric tests drive every TV screen with remote keys only; on a TV, every control is reachable with the remote |
 | M8 | Optional: neural fill | Scope and gate are set by the owner before work starts |
 | M9 | Optional: Android AI integration (AppFunctions) | Scope and gate are set by the owner before work starts |
 | M10 | Release: recovery after process death, accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the device checklists of M5 to M7; the app shows its licence and where to get the source |
@@ -90,7 +90,7 @@ Each milestone also has to pass every earlier gate.
 - Captions
 - Kohya buckets, including the SDXL and SD 1.5 bucket presets in the web crop tool
 - Tagging
-- Gallery management, except what TV mode needs: many TVs have no app to pick a file, so it lists images and folders and can delete the open image
+- Gallery management, except what TV mode needs: many TVs have no app to pick a file, so it lists images and folders and can delete the open image. The normal editor opens the same list to review a folder
 
 ## Licence
 
