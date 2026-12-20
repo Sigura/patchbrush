@@ -115,7 +115,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
                     }
                 }
             }
-            .pointerHoverIcon(if (tool == Tool.HEAL) hiddenIcon else PointerIcon.Default)
+            .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else PointerIcon.Default)
             .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }),
     ) {
         val image = canvas.image ?: return@Canvas
@@ -126,8 +126,12 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         drawScene(image, canvas.comparing, canvas.view, strokes, color)
         if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
 
+        val source = canvas.cloneSource
+        if (tool == Tool.CLONE && source != null && !canvas.comparing) {
+            canvas.view.toScreen(source).let { drawCloneSource(Offset(it.x.toFloat(), it.y.toFloat())) }
+        }
         val cursor = canvas.cursor
-        if (tool != Tool.HEAL || cursor == null) return@Canvas
+        if (!tool.hasBrushSize || cursor == null) return@Canvas
         val position = Offset(cursor.x, cursor.y)
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
@@ -244,6 +248,14 @@ private fun DrawScope.drawSelection(canvas: CanvasState, image: EditorImage, out
 private fun DrawScope.drawOutline(centre: Offset, radius: Float) {
     drawCircle(Color(0x99000000), radius, centre, style = Stroke(3.dp.toPx()))
     drawCircle(Color(0xE6FFFFFF), radius, centre, style = Stroke(1.dp.toPx()))
+}
+
+private fun DrawScope.drawCloneSource(at: Offset) {
+    val arm = 10.dp.toPx()
+    for ((color, width) in listOf(Color(0x99000000) to 4.dp, Color.White to 1.5.dp)) {
+        drawLine(color, at - Offset(arm, 0f), at + Offset(arm, 0f), width.toPx())
+        drawLine(color, at - Offset(0f, arm), at + Offset(0f, arm), width.toPx())
+    }
 }
 
 /** A magnified view of what the finger covers, above it or, near the top edge, beside it. */

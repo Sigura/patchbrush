@@ -33,3 +33,12 @@ fun clearedPixels(layer: Layer<*>, mask: ByteArray, w: Int): List<PixelChange> {
     }
     return listOf(PixelChange(area, pixels))
 }
+
+/**
+ * The visible layers in pixels of the active one, which is not scaled. `untouched` stands in for
+ * its surface while a stroke changes that.
+ */
+fun visiblePixels(layers: List<Layer<*>>, active: Layer<*>, untouched: PixelSurface, area: IntRect): ByteArray {
+    val shown = layers.map { if (it.id == active.id) Layer(it.id, it.name, untouched, it.place, it.visible) else it }
+    return composite(shown, area.copy(x = area.x + active.place.x.toInt(), y = area.y + active.place.y.toInt()))
+}

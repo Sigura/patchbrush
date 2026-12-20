@@ -31,6 +31,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             mix = p[MIX] ?: d.mix,
             cloneMerged = p[CLONE_MERGED] ?: d.cloneMerged,
             color = p[COLOR] ?: d.color,
+            recentColors = p[RECENT_COLORS]?.split(',')?.mapNotNull { it.toIntOrNull() } ?: d.recentColors,
             sampleSize = p[SAMPLE_SIZE] ?: d.sampleSize,
             tolerance = p[TOLERANCE] ?: d.tolerance,
             cropRatio = CropRatio.entries.find { it.name == p[CROP_RATIO] } ?: d.cropRatio,
@@ -59,6 +60,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             it[MIX] = s.mix
             it[CLONE_MERGED] = s.cloneMerged
             it[COLOR] = s.color
+            it[RECENT_COLORS] = s.recentColors.joinToString(",")
             it[SAMPLE_SIZE] = s.sampleSize
             it[TOLERANCE] = s.tolerance
             it[CROP_RATIO] = s.cropRatio.name
@@ -86,6 +88,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
         val MIX = floatPreferencesKey("mix")
         val CLONE_MERGED = booleanPreferencesKey("clone_merged")
         val COLOR = intPreferencesKey("color")
+        val RECENT_COLORS = stringPreferencesKey("recent_colors")
         val SAMPLE_SIZE = intPreferencesKey("sample_size")
         val TOLERANCE = intPreferencesKey("tolerance")
         val CROP_RATIO = stringPreferencesKey("crop_ratio")

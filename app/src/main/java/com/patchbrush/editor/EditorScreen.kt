@@ -105,6 +105,7 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> U
         clearMask = model::clearMask,
         fillSelection = model::fillSelection,
         deselect = model::deselect,
+        setCloneSource = model::setCloneSource,
         setSelectionMode = model::setSelectionMode,
         clearSelection = model::clearSelection,
         invertSelection = model::invertSelection,

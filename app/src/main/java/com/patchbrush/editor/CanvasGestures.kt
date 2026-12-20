@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -33,6 +34,12 @@ interface ToolInput {
 
     /** The gesture turned into something else; nothing of it may stay. */
     fun cancel()
+
+    /** The pointer stayed where it went down. True ends the gesture without an [up]. */
+    fun longPress(x: Float, y: Float): Boolean = false
+
+    /** A short tap with two or more fingers. */
+    fun fingerTap(fingers: Int) = Unit
 }
 
 private enum class Mode { IDLE, TOOL, PINCH, MOUSE_PAN, IGNORED }
@@ -52,6 +59,7 @@ fun Modifier.canvasGestures(
     val taps = DoubleTap(viewConfiguration)
     var mode = Mode.IDLE
     var active: PointerInputChange? = null
+    val gesture = GestureLog(viewConfiguration)
 
     fun setCursor(c: PointerInputChange, pressed: Boolean) {
         val touch = c.type == PointerType.Touch
@@ -108,7 +116,21 @@ fun Modifier.canvasGestures(
     awaitPointerEventScope {
         try {
             while (true) {
-                val event = awaitPointerEvent()
+                val event = if (mode == Mode.TOOL && gesture.mayBecomeLongPress) {
+                    withTimeoutOrNull(gesture.untilLongPress) { awaitPointerEvent() }
+                } else {
+                    awaitPointerEvent()
+                }
+                if (event == null) {
+                    gesture.longPressSeen = true
+                    val at = active?.position ?: continue
+                    if (tool.longPress(at.x, at.y)) {
+                        mode = Mode.IGNORED
+                        canvas.cursor = null
+                    }
+                    continue
+                }
+                gesture.add(event)
                 if (event.type == PointerEventType.Scroll) {
                     val change = event.changes.first()
                     val delta = change.scrollDelta
@@ -137,7 +159,10 @@ fun Modifier.canvasGestures(
                     Mode.IGNORED -> Unit
                 }
                 if (mode != Mode.IDLE) {
-                    if (mode != Mode.TOOL && event.changes.none { it.pressed }) mode = Mode.IDLE
+                    if (mode != Mode.TOOL && event.changes.none { it.pressed }) {
+                        if (mode == Mode.PINCH && gesture.isTap) tool.fingerTap(gesture.fingers)
+                        mode = Mode.IDLE
+                    }
                     event.changes.forEach { it.consume() }
                 }
                 canvas.touched = mode != Mode.IDLE
@@ -146,6 +171,42 @@ fun Modifier.canvasGestures(
             if (mode == Mode.TOOL) tool.cancel()
             canvas.touched = false
         }
+    }
+}
+
+/** What the pointers have done since the first one went down. */
+private class GestureLog(private val config: ViewConfiguration) {
+    private val starts = mutableMapOf<PointerId, Offset>()
+    private var startTime = 0L
+    private var lastTime = 0L
+    private var moved = false
+    private var touch = false
+    var fingers = 0
+        private set
+    var longPressSeen = false
+
+    val mayBecomeLongPress get() = !moved && !longPressSeen
+    val untilLongPress get() = (config.longPressTimeoutMillis - (lastTime - startTime)).coerceAtLeast(1)
+    val isTap get() = touch && !moved && fingers > 1 && lastTime - startTime < config.longPressTimeoutMillis
+
+    fun add(event: PointerEvent) {
+        for (change in event.changes) {
+            if (change.changedToDownIgnoreConsumed()) {
+                if (event.changes.none { it.previousPressed }) {
+                    starts.clear()
+                    startTime = change.uptimeMillis
+                    moved = false
+                    longPressSeen = false
+                    fingers = 0
+                    touch = change.type == PointerType.Touch
+                }
+                starts[change.id] = change.position
+            }
+            val start = starts[change.id]
+            if (start != null && (change.position - start).getDistance() > config.touchSlop) moved = true
+            lastTime = change.uptimeMillis
+        }
+        fingers = maxOf(fingers, event.changes.count { it.pressed })
     }
 }
 

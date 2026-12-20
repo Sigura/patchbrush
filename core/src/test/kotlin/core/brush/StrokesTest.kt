@@ -1,0 +1,144 @@
+package core.brush
+
+import core.IntRect
+import core.document.ArraySurface
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.hypot
+
+class StrokesTest {
+    private val red = intArrayOf(255, 0, 0)
+
+    private fun solid(w: Int, h: Int, vararg rgba: Int) = ArraySurface(w, h) { rgba[it % 4] }
+
+    private fun tip(diameter: Double = 10.0, hardness: Double = 1.0, spacing: Double = 0.1, flow: Double = 1.0, opacity: Double = 1.0) =
+        Tip(diameter, hardness, spacing, flow, opacity)
+
+    private fun ArraySurface.pixel(x: Int, y: Int) = read(IntRect(x, y, 1, 1)).map { it.toInt() and 255 }
+
+    private fun points(vararg xy: Pair<Double, Double>) = xy.map { DabPoint(it.first, it.second, 1.0) }
+
+    @Test
+    fun aHardStrokeFillsItsPathAndNothingElseAcrossTiles() {
+        val surface = solid(600, 300, 10, 20, 30, 255)
+        BrushStroke(surface, tip(20.0), null, red).draw(points(200.0 to 250.0, 400.0 to 250.0))
+        for (y in 220 until 280) for (x in 180 until 420) {
+            val px = x + 0.5
+            val distance = hypot(px - px.coerceIn(200.0, 400.0), y + 0.5 - 250)
+            if (distance <= 9) assertEquals("$x $y", listOf(255, 0, 0, 255), surface.pixel(x, y))
+            if (distance > 10.5) assertEquals("$x $y", listOf(10, 20, 30, 255), surface.pixel(x, y))
+        }
+    }
+
+    @Test
+    fun spacingPlacesSeparateDabs() {
+        val surface = solid(100, 20, 0, 0, 0, 255)
+        BrushStroke(surface, tip(4.0, spacing = 5.0), null, red).draw(points(10.0 to 10.0, 70.0 to 10.0))
+        val painted = (0 until 100).filter { surface.pixel(it, 10)[0] == 255 }
+        assertEquals("a dab every 20 px", listOf(10, 30, 50, 70), painted.filter { it - 1 in painted })
+    }
+
+    @Test
+    fun opacityLimitsAStrokeThatCrossesItselfAndFlowBuildsUp() {
+        val once = solid(40, 40, 0, 0, 0, 255)
+        BrushStroke(once, tip(opacity = 0.5), null, red).draw(points(10.0 to 20.0, 30.0 to 20.0, 10.0 to 20.0))
+        assertEquals(128, once.pixel(20, 20)[0])
+
+        val dab = solid(40, 40, 0, 0, 0, 255)
+        val stroke = BrushStroke(dab, tip(spacing = 1.0, flow = 0.5), null, red)
+        stroke.draw(points(20.0 to 20.0))
+        assertEquals(128, dab.pixel(20, 20)[0])
+        stroke.draw(points(30.0 to 20.0, 20.0 to 20.0))
+        assertEquals("a second dab covers half of the rest", 191, dab.pixel(20, 20)[0])
+    }
+
+    @Test
+    fun aSoftTipFadesTowardsItsEdge() {
+        val surface = solid(60, 60, 0, 0, 0, 255)
+        BrushStroke(surface, tip(40.0, hardness = 0.0), null, red).draw(points(30.0 to 30.0))
+        val row = (30 until 52).map { surface.pixel(it, 30)[0] }
+        assertEquals(row.sortedDescending(), row)
+        assertTrue(row.first() > 240 && row[10] in 100..155 && row.last() == 0)
+    }
+
+    @Test
+    fun theEraserLeavesTransparency() {
+        val surface = solid(40, 40, 200, 100, 50, 255)
+        BrushStroke(surface, tip(opacity = 0.5), null, null).draw(points(20.0 to 20.0))
+        assertEquals("premultiplied, so all channels go down", listOf(100, 50, 25, 128), surface.pixel(20, 20))
+        BrushStroke(surface, tip(), null, null).draw(points(20.0 to 20.0))
+        assertEquals(listOf(0, 0, 0, 0), surface.pixel(20, 20))
+    }
+
+    /** Four vertical bands of 20 px, each in its own colour. */
+    private fun bands() = ArraySurface(80, 40) { if (it % 4 == 3) 255 else (it / 4 % 80 / 20 + 1) * 50 + it % 4 }
+
+    @Test
+    fun cloneCopiesTheOldPixelsEvenWhereTheStrokeWasAlready() {
+        val surface = bands()
+        // Source 20 px to the left: the stroke runs over its own source.
+        CloneStroke(surface, tip(), null, -20, 0).draw(points(30.0 to 20.0, 50.0 to 20.0))
+        assertEquals(listOf(50, 51, 52, 255), surface.pixel(30, 20))
+        assertEquals("not the first band again", listOf(100, 101, 102, 255), surface.pixel(50, 20))
+        assertEquals(listOf(100, 101, 102, 255), surface.pixel(30, 30))
+    }
+
+    @Test
+    fun cloneCanReadAnotherSourceAndSkipsItsTransparentParts() {
+        val surface = bands()
+        val half = CloneStroke(surface, tip(opacity = 0.5), null, 0, 0) { _, area ->
+            ByteArray(area.w * area.h * 4) { if ((area.y + it / 4 / area.w) < 20) 0 else if (it % 4 == 3) 255.toByte() else 0 }
+        }
+        half.draw(points(10.0 to 20.0))
+        assertEquals(listOf(50, 51, 52, 255), surface.pixel(10, 18))
+        assertEquals(listOf(25, 26, 26, 255), surface.pixel(10, 21))
+    }
+
+    @Test
+    fun wetPaintDragsColoursAlongAndMixesInTheBrushColour() {
+        fun stroke(wetness: Double, mix: Double) = ArraySurface(80, 40) { if (it % 4 == 3) 255 else if (it / 4 % 80 < 40) 200 else 0 }
+            .also { WetStroke(it, tip(), null, red, wetness, mix).draw(points(30.0 to 20.0, 60.0 to 20.0)) }
+        val smudged = stroke(1.0, 0.0)
+        assertTrue("grey is dragged over the edge", smudged.pixel(44, 20)[0] > 60)
+        assertEquals("no brush colour", smudged.pixel(44, 20)[0], smudged.pixel(44, 20)[1])
+        assertEquals(255, smudged.pixel(44, 20)[3])
+        val dry = stroke(0.0, 0.0)
+        assertArrayEquals(stroke(0.0, 0.0).data, dry.data)
+        assertEquals(0, dry.pixel(44, 20)[0])
+        val mixed = stroke(0.5, 0.5).pixel(50, 20)
+        assertTrue("$mixed is red", mixed[0] > 200 && mixed[1] < 20)
+    }
+
+    @Test
+    fun everyStrokeStaysInsideTheSelectionAndCanBeTakenBack() {
+        val mask = ByteArray(30 * 10) { if (it % 30 < 15) 1 else 0 }
+        for (kind in 0..3) {
+            val surface = bands()
+            val before = surface.data.copyOf()
+            val clip = Clip(mask, 30, left = 20, top = 15)
+            val stroke = when (kind) {
+                0 -> BrushStroke(surface, tip(), clip, red)
+                1 -> BrushStroke(surface, tip(), clip, null)
+                2 -> CloneStroke(surface, tip(), clip, 30, 0)
+                else -> WetStroke(surface, tip(), clip, red, 0.5, 0.5)
+            }
+            stroke.draw(points(5.0 to 20.0, 75.0 to 20.0))
+            val changed = surface.data.indices.filter { surface.data[it] != before[it] }.map { it / 4 }.toSet()
+            assertTrue("kind $kind paints", changed.isNotEmpty())
+            assertTrue("kind $kind", changed.all { it % 80 in 20 until 35 && it / 80 in 15 until 25 })
+            stroke.revert()
+            assertArrayEquals(before, surface.data)
+        }
+    }
+
+    @Test
+    fun theAverageIgnoresTransparentPixels() {
+        // One opaque pixel, one at half opacity and one transparent, premultiplied.
+        val pixels = listOf(200, 100, 0, 255, 100, 50, 0, 128, 0, 0, 0, 0).map { it.toByte() }.toByteArray()
+        assertArrayEquals(intArrayOf(200, 100, 0), averageColor(pixels))
+        assertNull(averageColor(ByteArray(8)))
+    }
+}

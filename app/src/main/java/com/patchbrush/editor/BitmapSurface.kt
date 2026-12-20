@@ -10,12 +10,16 @@ import android.os.Build
 import androidx.compose.ui.graphics.asImageBitmap
 import core.IntRect
 import core.Point
+import core.brush.averageColor
 import core.document.PixelSurface
 import core.document.SurfaceFactory
 import core.inpaint.FillRegion
 import core.inpaint.Stroke
 import core.inpaint.strokeRegions
 import java.nio.ByteBuffer
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
 private const val OPAQUE: Byte = -1
 
@@ -60,6 +64,33 @@ class BitmapSurfaces(private val colorSpace: ColorSpace) : SurfaceFactory<Bitmap
 
     override fun copy(surface: BitmapSurface) =
         BitmapSurface(surface.bitmap.copy(Bitmap.Config.ARGB_8888, true).apply { setHasMipMap(true) })
+}
+
+/** One pixel that converts between sRGB and the raw bytes of this image. */
+private fun BitmapSurface.pixel() =
+    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888, true, bitmap.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
+
+/** The three colour channels of an opaque sRGB colour as stored in this image. */
+fun BitmapSurface.components(argb: Int): IntArray {
+    val raw = ByteArray(4)
+    pixel().apply { eraseColor(argb) }.copyPixelsToBuffer(ByteBuffer.wrap(raw))
+    return IntArray(3) { raw[it].toInt() and 255 }
+}
+
+/** The average sRGB colour of a square of the active layer; null when it is transparent there. */
+fun EditorImage.colorAt(p: Point, size: Int): Int? {
+    val k = document.width.toDouble() / width
+    val layer = document.active
+    val x = floor(p.x * k - layer.place.x).toInt() - size / 2
+    val y = floor(p.y * k - layer.place.y).toInt() - size / 2
+    val surface = layer.surface
+    val x0 = max(0, x)
+    val y0 = max(0, y)
+    val area = IntRect(x0, y0, min(surface.width, x + size) - x0, min(surface.height, y + size) - y0)
+    if (area.w <= 0 || area.h <= 0) return null
+    val rgb = averageColor(surface.read(area)) ?: return null
+    val raw = byteArrayOf(rgb[0].toByte(), rgb[1].toByte(), rgb[2].toByte(), OPAQUE)
+    return surface.pixel().apply { copyPixelsFromBuffer(ByteBuffer.wrap(raw)) }.getPixel(0, 0)
 }
 
 /** What to fill in the bitmap for strokes painted in image coordinates. */

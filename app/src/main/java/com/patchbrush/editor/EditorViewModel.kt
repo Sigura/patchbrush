@@ -8,11 +8,21 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.patchbrush.R
+import core.IntRect
 import core.LRect
 import core.Point
+import core.brush.BrushStroke
+import core.brush.Clip
+import core.brush.CloneStroke
+import core.brush.DabPoint
+import core.brush.PaintStroke
+import core.brush.Tip
+import core.brush.WetStroke
 import core.document.EditDocument
 import core.document.PixelChange
+import core.document.PixelSurface
 import core.document.clearedPixels
+import core.document.visiblePixels
 import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
@@ -22,11 +32,13 @@ import core.inpaint.maskRegion
 import core.mask.MaskOp
 import core.mask.combineMasks
 import core.mask.invertMask
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +52,7 @@ import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 class EditorViewModel(
     private val saved: SavedStateHandle,
@@ -62,6 +75,17 @@ class EditorViewModel(
     private val selecting = SupervisorJob(viewModelScope.coroutineContext[Job])
     private var afterSave: Uri? = null
     private var asNewFile = false
+
+    private class Painting(val points: Channel<Point>, val job: Job)
+
+    /** The stroke under the finger. */
+    private var painting: Painting? = null
+
+    /** The newest stroke; it can still be drawing after the finger is lifted. Every other edit waits for it. */
+    private var strokeJob: Job? = null
+
+    /** From where the clone stamp paints to where it copies from, in image pixels. */
+    private var cloneOffset: Point? = null
 
     /** The selection shape under the finger, and what it will do to the selection. */
     private var drawn: SelectionShape? = null
@@ -86,11 +110,13 @@ class EditorViewModel(
     private fun open(uri: Uri, savedView: Bundle?) {
         saved[KEY_URI] = uri
         cancelFill()
+        cancel()
         openJob?.cancel()
         openJob = viewModelScope.launch {
             try {
                 val image = load(uri)
                 canvas.show(image, savedView)
+                cloneOffset = null
                 state.update { it.copy(message = null, selectionPresent = false) }
                 showHistory(image)
             } catch (_: IOException) {
@@ -126,6 +152,7 @@ class EditorViewModel(
         if (ui.value.busy || canvas.image == null) return
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
+        if (ui.value.tool.paints) return startStroke(p, keys)
         when (ui.value.tool) {
             Tool.HEAL -> canvas.stroke = HealStroke(ui.value.settings.diameterInImage(canvas.view.scale)).apply { points.add(p) }
             Tool.RECTANGLE -> {
@@ -141,6 +168,7 @@ class EditorViewModel(
 
     override fun move(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
+        paint(p)
         when (val shape = drawn) {
             is RectangleShape -> {
                 drawn = RectangleShape(rectTo(p))
@@ -157,6 +185,10 @@ class EditorViewModel(
 
     override fun up(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
+        paint(p)
+        painting?.points?.close()
+        painting = null
+        if (ui.value.tool == Tool.EYEDROPPER && !ui.value.busy) pickColor(p)
         when (val shape = drawn) {
             // A tap gives an empty rectangle, which removes the selection or leaves it as it is.
             is RectangleShape -> select(RectangleShape(rectTo(p)))
@@ -173,9 +205,122 @@ class EditorViewModel(
     }
 
     override fun cancel() {
+        painting?.job?.cancel()
+        painting = null
         canvas.stroke = null
         drawn = null
         canvas.dragged = null
+    }
+
+    override fun longPress(x: Float, y: Float): Boolean {
+        if (painting == null) return false
+        cancel()
+        pickColor(canvas.toImage(x, y))
+        return true
+    }
+
+    override fun fingerTap(fingers: Int) {
+        if (fingers == 2) undo() else if (fingers == 3) redo()
+    }
+
+    fun setCloneSource(on: Boolean) = state.update { it.copy(settingCloneSource = on) }
+
+    private fun pickColor(p: Point) {
+        val image = canvas.image ?: return
+        viewModelScope.launch {
+            strokeJob?.join()
+            val color = withContext(Dispatchers.Default) { image.colorAt(p, ui.value.settings.sampleSize) }
+            if (color != null) changeSettings(ui.value.settings.withColor(color))
+        }
+    }
+
+    private fun startStroke(p: Point, keys: HeldKeys) {
+        val tool = ui.value.tool
+        val image = canvas.image ?: return
+        if (tool == Tool.CLONE) {
+            if (keys.alt || ui.value.settingCloneSource) {
+                canvas.cloneSource = p
+                cloneOffset = null
+                return setCloneSource(false)
+            }
+            val source = canvas.cloneSource ?: return showMessage(R.string.clone_needs_source)
+            // The first stroke after setting the source fixes the distance for all that follow.
+            if (cloneOffset == null) cloneOffset = Point(source.x - p.x, source.y - p.y)
+        } else if (keys.alt && tool.usesColor) {
+            return pickColor(p)
+        }
+        val k = image.document.width.toDouble() / image.width
+        val offset = cloneOffset?.let { Point(it.x * k, it.y * k) } ?: Point(0.0, 0.0)
+        val diameter = ui.value.settings.diameterInImage(canvas.view.scale) * k
+        val selection = canvas.selection
+        val settings = ui.value.settings
+        val points = Channel<Point>(Channel.UNLIMITED)
+        val before = strokeJob
+        val job = viewModelScope.launch {
+            before?.join()
+            runStroke(image, points, k) { surface -> newStroke(image.document, surface, tool, settings, diameter, offset, selection) }
+        }
+        strokeJob = job
+        painting = Painting(points, job)
+        paint(p)
+    }
+
+    private fun paint(p: Point) {
+        val running = painting ?: return
+        running.points.trySend(p)
+        cloneOffset?.let { if (ui.value.tool == Tool.CLONE) canvas.cloneSource = Point(p.x + it.x, p.y + it.y) }
+    }
+
+    /** Draws points as they arrive, all waiting ones at once. `k` is the number of document pixels per image pixel. */
+    private suspend fun runStroke(image: EditorImage, points: Channel<Point>, k: Double, create: (BitmapSurface) -> PaintStroke<*>) {
+        val document = image.document
+        val place = document.active.place
+        var stroke: PaintStroke<*>? = null
+        try {
+            val surface = withContext(Dispatchers.Default) { document.startStroke() }
+            stroke = create(surface)
+            for (first in points) {
+                val waiting = generateSequence(first) { points.tryReceive().getOrNull() }.toList()
+                    .map { DabPoint(it.x * k - place.x, it.y * k - place.y, pressure = 1.0) }
+                val changed = withContext(Dispatchers.Default) { stroke.draw(waiting) }
+                if (changed != null && canvas.image === image) canvas.pixelsChanged()
+            }
+            val replaced = stroke.replaced()
+            if (replaced.isNotEmpty()) document.recordStroke(surface, replaced)
+            showHistory(image)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable + Dispatchers.Default) { stroke?.revert() }
+            canvas.pixelsChanged()
+            throw e
+        } catch (_: OutOfMemoryError) {
+            withContext(Dispatchers.Default) { stroke?.revert() }
+            canvas.pixelsChanged()
+            showMessage(R.string.undo_out_of_memory)
+        }
+    }
+
+    private fun newStroke(
+        document: EditDocument<BitmapSurface>,
+        surface: BitmapSurface,
+        tool: Tool,
+        s: ToolSettings,
+        diameter: Double,
+        offset: Point,
+        selection: Selection?,
+    ): PaintStroke<*> {
+        val tip = Tip(diameter, s.hardness.toDouble(), s.spacing.toDouble(), s.flow.toDouble(), s.opacity.toDouble())
+        val layer = document.active
+        val layers = document.layers
+        val clip = selection?.let { Clip(it.mask, document.width, -layer.place.x.toInt(), -layer.place.y.toInt()) }
+        return when (tool) {
+            Tool.ERASER -> BrushStroke(surface, tip, clip, color = null)
+            Tool.WET -> WetStroke(surface, tip, clip, surface.components(s.color), s.wetness.toDouble(), s.mix.toDouble())
+            Tool.CLONE -> {
+                val merged = { untouched: PixelSurface, area: IntRect -> visiblePixels(layers, layer, untouched, area) }
+                CloneStroke(surface, tip, clip, offset.x.roundToInt(), offset.y.roundToInt(), if (s.cloneMerged) merged else null)
+            }
+            else -> BrushStroke(surface, tip, clip, surface.components(s.color))
+        }
     }
 
     private fun rectTo(p: Point) = LRect(min(anchor.x, p.x), min(anchor.y, p.y), abs(p.x - anchor.x), abs(p.y - anchor.y))
@@ -207,6 +352,7 @@ class EditorViewModel(
         selectJob = viewModelScope.launch(selecting) {
             // What an unfinished change selects is the base of this one.
             if (keepsOld) running?.join()
+            strokeJob?.join()
             val old = canvas.selection
             try {
                 val selection = withContext(Dispatchers.Default) { image.selection(change(image, old)) }
@@ -264,12 +410,13 @@ class EditorViewModel(
     private fun startFill(findRegions: (EditorImage, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
-        val mark = image.document.historyMark()
         val settings = ui.value.settings
         state.update { it.copy(busy = true, progress = 0f, message = null) }
         fillJob = viewModelScope.launch {
             var applied = false
             try {
+                strokeJob?.join()
+                val mark = image.document.historyMark()
                 val regions = withContext(Dispatchers.Default) { findRegions(image, settings.searchArea.marginFactor) }
                 val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed))
                 if (canvas.image !== image || image.document.historyMark() != mark) {
@@ -333,6 +480,7 @@ class EditorViewModel(
         state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
             try {
+                strokeJob?.join()
                 withContext(Dispatchers.Default) { move(image.document) }
                 canvas.pixelsChanged()
                 showHistory(image)
@@ -416,6 +564,7 @@ class EditorViewModel(
         viewModelScope.launch {
             var denied = false
             try {
+                strokeJob?.join()
                 val mark = image.document.historyMark()
                 val quality = ui.value.settings.quality
                 val rendering = try {

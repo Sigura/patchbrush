@@ -21,6 +21,10 @@ enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
 
     val selects: Boolean get() = this == RECTANGLE || this == LASSO || this == WAND
 
+    /** Draws strokes; Heal only marks what to fill. */
+    val paints: Boolean get() = hasBrushSize && this != HEAL
+    val usesColor: Boolean get() = this == BRUSH || this == WET || this == EYEDROPPER
+
     /** A single tap already does something, so two of them must not zoom. */
     val actsOnTap: Boolean get() = hasBrushSize || this == WAND || this == EYEDROPPER
 }
@@ -65,6 +69,8 @@ data class ToolSettings(
     val mix: Float = 0.5f,
     val cloneMerged: Boolean = false,
     val color: Int = 0xFF000000.toInt(),
+    /** Newest first. */
+    val recentColors: List<Int> = emptyList(),
     val sampleSize: Int = 1,
     val tolerance: Int = 32,
     val cropRatio: CropRatio = CropRatio.FREE,
@@ -82,11 +88,15 @@ data class ToolSettings(
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
 
+    fun withColor(color: Int) = copy(color = color, recentColors = (listOf(color) + (recentColors - color)).take(RECENT_COLORS))
+
     fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
 
     /** Brush diameter in image pixels at a zoom of `scale`. */
     fun diameterInImage(scale: Double): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen / scale else sizeImage.toDouble()
 }
+
+private const val RECENT_COLORS = 8
 
 val BRUSH_SIZES = 1f..500f
 
@@ -106,6 +116,8 @@ data class EditorUiState(
     val selectionPresent: Boolean = false,
     /** How a new shape combines with the selection. */
     val selectionMode: MaskOp = MaskOp.REPLACE,
+    /** The next tap with the clone stamp sets where it copies from. */
+    val settingCloneSource: Boolean = false,
     val busy: Boolean = false,
     /** Finished share of the running fill; null when none runs. */
     val progress: Float? = null,

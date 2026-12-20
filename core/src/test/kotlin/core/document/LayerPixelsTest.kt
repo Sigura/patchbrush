@@ -1,5 +1,6 @@
 package core.document
 
+import core.IntRect
 import core.LRect
 import core.mask.rectMask
 import org.junit.Assert.assertEquals
@@ -23,5 +24,13 @@ class LayerPixelsTest {
     fun aSelectionBesideTheLayerClearsNothing() {
         assertTrue(clearedPixels(layer, rectMask(10, 8, LRect(6.0, 5.0, 4.0, 3.0)), 10).isEmpty())
         assertTrue(clearedPixels(layer, ByteArray(80), 10).isEmpty())
+    }
+
+    @Test
+    fun theVisiblePixelsShowTheActiveLayerAsItWasBeforeTheStroke() {
+        val below = Layer(2, "b", ArraySurface(10, 8) { if (it % 4 == 3) 255 else 40 }, LRect(0.0, 0.0, 10.0, 8.0))
+        val untouched = ArraySurface(4, 4) { if (it / 4 % 4 == 0) 0 else 90 + it % 4 * 55 }
+        val row = visiblePixels(listOf(below, layer), layer, untouched, IntRect(-1, 0, 3, 1)).map { it.toInt() and 255 }
+        assertEquals("below, through the transparent pixel, the layer", listOf(40, 40, 90), listOf(row[0], row[4], row[8]))
     }
 }

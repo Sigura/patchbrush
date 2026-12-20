@@ -89,6 +89,23 @@ class EditDocumentTest {
     }
 
     @Test
+    fun aRecordedStrokeIsOneStepAndKeepsTheOriginal() {
+        val doc = document()
+        val opened = doc.content()
+        val surface = doc.startStroke()
+        val area = IntRect(2, 2, 3, 3)
+        val replaced = PixelChange(area, surface.read(area))
+        surface.write(area, ByteArray(36) { 1 })
+        doc.recordStroke(surface, listOf(replaced))
+        val drawn = doc.content()
+        assertEquals(opened.shown, doc.original.data.toList())
+        doc.undo()
+        assertEquals(opened, doc.content())
+        doc.redo()
+        assertEquals(drawn, doc.content())
+    }
+
+    @Test
     fun theOriginalStaysAsOpened() {
         val background = opaque(10, 8, 7)
         val opened = background.data.copyOf()

@@ -118,6 +118,7 @@ class EditorActions(
     val clearMask: () -> Unit = {},
     val fillSelection: () -> Unit = {},
     val deselect: () -> Unit = {},
+    val setCloneSource: (Boolean) -> Unit = {},
     val setSelectionMode: (MaskOp) -> Unit = {},
     val clearSelection: () -> Unit = {},
     val invertSelection: () -> Unit = {},

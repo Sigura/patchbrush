@@ -40,6 +40,11 @@ class History(private val limitBytes: Long) {
 
     fun apply(edit: Edit) {
         edit.swap()
+        record(edit)
+    }
+
+    /** Adds a step that is already in the document. */
+    fun record(edit: Edit) {
         redoable.clear()
         undoable.addLast(Entry(++lastId, edit))
         var bytes = undoable.sumOf { it.edit.bytes }

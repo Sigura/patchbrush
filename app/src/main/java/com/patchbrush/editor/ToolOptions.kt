@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,17 +10,24 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -89,8 +97,15 @@ fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, m
             Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
             else -> Unit
         }
-        if (tool == Tool.BRUSH || tool == Tool.WET || tool == Tool.EYEDROPPER) {
-            FlowRow { COLORS.forEach { Swatch(it, it == s.color) { onChange(s.copy(color = it)) } } }
+        if (tool.usesColor) {
+            var picking by rememberSaveable { mutableStateOf(false) }
+            FlowRow { COLORS.forEach { Swatch(R.string.option_color, it, it == s.color) { onChange(s.withColor(it)) } } }
+            if (s.recentColors.isNotEmpty()) {
+                Text(stringResource(R.string.recent_colors), style = MaterialTheme.typography.labelLarge)
+                FlowRow { s.recentColors.forEach { Swatch(R.string.option_recent_color, it, it == s.color) { onChange(s.withColor(it)) } } }
+            }
+            TextButton({ picking = true }) { Text(stringResource(R.string.other_color)) }
+            if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
             Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
         }
     }
@@ -107,6 +122,7 @@ fun ToolButtons(ui: EditorUiState, maskPresent: Boolean, actions: EditorActions,
                 ActionButton(R.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
             }
         }
+        Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
             Choices(MaskOp.entries, ui.selectionMode, { stringResource(it.label) }, actions.setSelectionMode)
@@ -183,8 +199,29 @@ private fun <T> Choices(all: List<T>, selected: T, text: @Composable (T) -> Stri
 }
 
 @Composable
-private fun Swatch(color: Int, selected: Boolean, onClick: () -> Unit) {
-    val name = stringResource(R.string.option_color, "#%06X".format(color and 0xFFFFFF))
+private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    var hsv by remember { mutableStateOf(FloatArray(3).also { AndroidColor.colorToHSV(color, it) }) }
+    val chosen = AndroidColor.HSVToColor(hsv)
+    fun with(i: Int, value: Float) = hsv.copyOf().also { it[i] = value }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.other_color)) },
+        text = {
+            Column {
+                Box(Modifier.fillMaxWidth().height(48.dp).background(Color(chosen), MaterialTheme.shapes.small))
+                ValueSlider(R.string.color_hue, hsv[0], 0f..360f, stringResource(R.string.value_degrees, hsv[0].roundToInt())) { hsv = with(0, it) }
+                Percent(R.string.color_saturation, hsv[1], 0f) { hsv = with(1, it) }
+                Percent(R.string.color_brightness, hsv[2], 0f) { hsv = with(2, it) }
+            }
+        },
+        confirmButton = { TextButton({ onPick(chosen); onClose() }) { Text(stringResource(R.string.use_color)) } },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Unit) {
+    val name = stringResource(label, "#%06X".format(color and 0xFFFFFF))
     val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Box(
         Modifier

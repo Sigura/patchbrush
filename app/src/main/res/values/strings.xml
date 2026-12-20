@@ -72,6 +72,15 @@
     <string name="option_mix">Mix</string>
     <string name="option_sample_merged">Sample merged</string>
     <string name="option_color">Color %1$s</string>
+    <string name="option_recent_color">Recent color %1$s</string>
+    <string name="recent_colors">Recent colors</string>
+    <string name="other_color">Other color</string>
+    <string name="use_color">Use color</string>
+    <string name="color_hue">Hue</string>
+    <string name="color_saturation">Saturation</string>
+    <string name="color_brightness">Brightness</string>
+    <string name="clone_set_source">Set source</string>
+    <string name="clone_needs_source">Set the place to copy from first</string>
     <string name="option_sample_size">%1$d×%1$d px sample</string>
     <string name="option_search_area">Search area</string>
     <string name="search_near">Near</string>
@@ -97,5 +106,6 @@
     <string name="selection_none">Deselect</string>
     <string name="selection_needed">Select an area first</string>
     <string name="value_px">%1$d px</string>
+    <string name="value_degrees">%1$d°</string>
     <string name="value_percent">%1$d%%</string>
 </resources>

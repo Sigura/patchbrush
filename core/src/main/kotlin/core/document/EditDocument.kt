@@ -65,10 +65,18 @@ class EditDocument<S : PixelSurface>(background: S, name: String, private val su
 
     /** Writes to the surface of the active layer, in its own pixels, as one step. */
     fun edit(changes: List<PixelChange>) {
+        history.apply(PixelEdit(startStroke(), changes))
+    }
+
+    /** The surface of the active layer, to be drawn on directly. [recordStroke] makes that a step. */
+    fun startStroke(): S {
         val surface = active.surface
         if (surface === original) original = surfaces.copy(surface)
-        history.apply(PixelEdit(surface, changes))
+        return surface
     }
+
+    /** `replaced` holds what the stroke has overwritten. */
+    fun recordStroke(surface: S, replaced: List<PixelChange>) = history.record(PixelEdit(surface, replaced))
 
     /** Not a step of the history. */
     fun setActive(index: Int) {
