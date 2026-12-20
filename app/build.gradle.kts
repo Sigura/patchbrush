@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.androidx.graphics.core)
     implementation(libs.androidx.input.motionprediction)
+    debugImplementation(project(":migan"))
     implementation(libs.androidx.appfunctions)
     ksp(libs.androidx.appfunctions.compiler)
     debugImplementation(libs.compose.ui.tooling)

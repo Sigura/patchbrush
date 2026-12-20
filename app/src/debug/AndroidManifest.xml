@@ -61,6 +61,30 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.patchbrush.neuraltest.NeuralTestActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:exported="true"
+            android:label="Neural fill test"
+            android:taskAffinity="com.patchbrush.neuraltest">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.patchbrush.taptest.TapTestActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:exported="true"
+            android:label="Tap to select test"
+            android:taskAffinity="com.patchbrush.taptest">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name="com.patchbrush.uriaccess.UriAccessTestService"
             android:enabled="@bool/has_app_functions"

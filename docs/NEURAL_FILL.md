@@ -136,24 +136,59 @@ Stop M8 if the model wins fewer than half of the failed cases, if a fill takes 2
 
 ## Stage 8.3: tap to select an object
 
-Research first, then a prototype once the owner has chosen a model. The branch starts from master.
+The research was done on 2026-12-20. On the same day the owner chose MagicTouch v1 and accepted the gate. The prototype is a debug screen, "Tap to select test", in the pull request of stage 8.2.
 
-Research: add to this document a list of segmentation models that run on the device, take a tapped point and return a mask. For each one, give the licence of the code and of the weights and whether it fits GPL-3.0, the download size, the runtime, and the speed and memory on a mid-range phone from 2023. Prefer LiteRT if stage 8.2 has added it by then. Recommend a model, and propose the gate of the prototype with it. Stop there and wait for the owner's choice.
+### Models
 
-Prototype with the approved model. The owner approves each new dependency before it is added.
+Recommendation: MagicTouch v1. It is the smallest, its licence fits, and it is the only one with a published CPU time short enough for a tap. It needs no new dependency if LiteRT is added in stage 8.4. How good its masks are on our photos is not known, so the prototype has to show it.
+
+| | MagicTouch v1 | MagicTouch v2 | SAM 2.1 Tiny | EdgeTAM | MobileSAM |
+| --- | --- | --- | --- | --- | --- |
+| Source | [file](https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite), [code](https://github.com/google-ai-edge/mediapipe/blob/v0.10.21/mediapipe/tasks/cc/vision/interactive_segmenter/interactive_segmenter_graph.cc) | [model card](https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch) | [encoder](https://huggingface.co/litert-community/SAM2.1-Hiera-Tiny-Image-Encoder), [decoder](https://huggingface.co/litert-community/SAM2.1-Hiera-Tiny-Mask-Decoder) | [upstream](https://github.com/facebookresearch/EdgeTAM), [Qualcomm](https://huggingface.co/qualcomm/EdgeTAM) | [upstream](https://github.com/ChaoningZhang/MobileSAM), [Qualcomm](https://huggingface.co/qualcomm/MobileSam) |
+| Code and weights licence | Apache-2.0 | Apache-2.0 | Apache-2.0 | Apache-2.0 | Apache-2.0 in the repository, weights not named separately |
+| Fits GPL-3.0-or-later | Yes | Model yes, library no (see below) | Yes | Yes | Yes |
+| Download | 6.2 MB | 30.5 MB | 97 MB | 57 MB | 50 MB |
+| Input | 512 × 512 | 768 × 768 | 1024 × 1024 | 1024 × 1024 | 720 × 1280 |
+| Runtime | LiteRT | MediaPipe Tasks | LiteRT, GPU only in practice | Qualcomm's TFLite files, measured on NPUs | Qualcomm's TFLite files, measured on NPUs |
+| Published time | Pixel 6: 130 ms CPU, 67 ms GPU | Pixel 10: 208 ms CPU, 581 ms GPU | Pixel 8a GPU: 577 ms per photo and 31 ms per tap. CPU: 10.5 s per photo | Snapdragon 8 Gen 1: 88 ms per photo, 8 ms per tap | Snapdragon 8 Gen 1: 195 ms per photo, 7 ms per tap |
+| Published peak memory | None | None | None | 391 MB | 1345 MB |
+| 2023 mid-range phone | Estimate: 0.3 to 0.5 s on the CPU | Estimate: 0.5 to 1 s on the CPU | Estimate: over 2 s per photo on the GPU | Not shown | Not shown |
+
+- MagicTouch v1: the licence comes from the v2 model card, which quotes Google's PDF card for v1. The Pixel 6 times are from an older version of [Google's guide](https://developers.google.com/edge/mediapipe/solutions/vision/interactive_segmenter), seen only in a search result. The live page now lists v2.
+- The v1 file uses only standard LiteRT operations, so it should run without MediaPipe. This was read from the file and has not been run. It takes the photo and a fourth channel with a dot where the user tapped. The code that draws the dot is public.
+- MagicTouch v2 needs the MediaPipe Tasks library, because the code that turns taps into its input is not in the public repository. The library ["send[s] metrics about the performance and utilization of the APIs in your app to Google"](https://developers.google.com/edge/mediapipe/solutions/privacy). That rules it out for the same reason as LiteRT in Play services.
+- SAM 2.1 is the fallback if v1 masks are too poor. It can be refined with further taps, but it is too slow without a GPU and would add 97 MB to the APK. An early conversion of its decoder gave wrong masks on the Pixel 8a GPU, so only the v2 files are usable.
+- EdgeSAM is out: its [S-Lab licence](https://github.com/chongzhou96/EdgeSAM/blob/master/LICENSE) allows only non-commercial use, which the GPL does not permit.
+
+A 512 × 512 mask of a whole 12 MP photo is about 8 px coarse. The prototype should run the model on the whole photo, then again on a crop around the object it found. This has not been tried.
+
+### Gate
+
+On 20 photos without people, on the 2023 mid-range phone:
+
+- In at least 15 of them, at most three taps give a mask that covers the object and can be filled as it is.
+- A tap shows its mask in under 1 s, with the model already loaded.
+- The app needs less than 300 MB of extra memory.
+- Without a usable GPU, the CPU path gives the same masks.
+
+JVM tests in `core` cover the tap channel, the crop, scaling the mask back and growing it. The pull request gives the size of the release APK before and after, and `scripts/check.sh` passes.
+
+### Prototype
+
+The test screen does the first two points below, and fills the selection with Smart Patch. The other two follow in the editor if the gate is met. The owner approves each new dependency before it is added.
 
 - A tap shows the proposed mask in magenta, and another tap adds to it.
 - The mask grows by a few pixels to cover the edges of the object.
 - Apply runs the selected engine through the existing selection Fill.
 - In TV mode, the proposed objects are targets that take the focus.
 
-The owner approves the gate of the prototype together with the model.
-
 ## Stage 8.4: MI-GAN as a second fill engine
 
 Starts after stage 8.2, and only if its results do not stop M8. It uses the crop and feather code that stage 8.2 adds to `core`. The branch starts from master.
 
-The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting. The APK grows by the 16.3 MB of the model, plus LiteRT (see "Runtime").
+The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting.
+
+The release has one APK for each processor type (arm64, armv7 and x86_64), and one that installs on all three for people who do not know their type. Decided by the owner on 2026-12-20. Measured in stage 8.2, the APK for all three grows from 2.4 MB to 50.6 MB: 16.3 MB for the model and 31.8 MB for LiteRT. The APK for arm64 is about 29 MB (estimate).
 
 Scope:
 
@@ -167,5 +202,5 @@ Scope:
 Gate:
 
 - A Robolectric test with a stand-in model covers the Engine option when the model has passed the check and when it has failed. It also shows that pixels outside the hole are unchanged.
-- The pull request gives the size of the release APK before and after.
+- The pull request gives the size of each release APK before and after.
 - `scripts/check.sh` passes.
