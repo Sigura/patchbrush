@@ -105,6 +105,10 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> U
         clearMask = model::clearMask,
         fillSelection = model::fillSelection,
         deselect = model::deselect,
+        setSelectionMode = model::setSelectionMode,
+        clearSelection = model::clearSelection,
+        invertSelection = model::invertSelection,
+        selectAll = model::selectAll,
         messageShown = model::messageShown,
         exit = onExit,
     )
@@ -116,7 +120,7 @@ fun EditorTheme(content: @Composable () -> Unit) =
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
 
 private object NoInput : ToolInput {
-    override fun down(x: Float, y: Float) = Unit
+    override fun down(x: Float, y: Float, keys: HeldKeys) = Unit
     override fun move(x: Float, y: Float) = Unit
     override fun up(x: Float, y: Float) = Unit
     override fun cancel() = Unit

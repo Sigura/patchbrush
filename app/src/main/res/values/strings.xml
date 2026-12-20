@@ -87,6 +87,9 @@
     <string name="crop_original">Original ratio</string>
     <string name="snap_none">No snap</string>
     <string name="snap_multiple">Snap ÷%1$d</string>
+    <string name="selection_replace">Replace</string>
+    <string name="selection_add">Add</string>
+    <string name="selection_subtract">Subtract</string>
     <string name="selection_fill">Fill</string>
     <string name="selection_clear">Clear</string>
     <string name="selection_invert">Invert</string>

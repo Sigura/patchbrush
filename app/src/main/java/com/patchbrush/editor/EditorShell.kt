@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.mask.MaskOp
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
@@ -117,6 +118,10 @@ class EditorActions(
     val clearMask: () -> Unit = {},
     val fillSelection: () -> Unit = {},
     val deselect: () -> Unit = {},
+    val setSelectionMode: (MaskOp) -> Unit = {},
+    val clearSelection: () -> Unit = {},
+    val invertSelection: () -> Unit = {},
+    val selectAll: () -> Unit = {},
     val messageShown: (Message) -> Unit = {},
     val openOffered: (Uri) -> Unit = {},
     val saveThenOpen: (Uri) -> Unit = {},

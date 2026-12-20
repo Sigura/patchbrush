@@ -97,4 +97,17 @@ class MaskTest {
         assertNull(strokeBounds(listOf(Point(-9.0, 3.0)), 4.0, 10, 6))
         assertNull(strokeBounds(emptyList(), 4.0, 10, 6))
     }
+
+    @Test
+    fun theVisibleOutlineKeepsTheLongestSegmentsInTheArea() {
+        val mask = rectMask(20, 20, LRect(2.0, 2.0, 10.0, 8.0))
+        mask[15 * 20 + 15] = 1
+        val outline = maskOutline(mask, 20, 20)
+        val all = LRect(0.0, 0.0, 20.0, 20.0)
+        fun lengths(area: LRect, limit: Int) =
+            visibleOutline(outline, area, limit).toList().chunked(4).map { (it[2] - it[0] + it[3] - it[1]).toInt() }.sorted()
+        assertEquals(listOf(1, 1, 1, 1, 8, 8, 10, 10), lengths(all, 100))
+        assertEquals("the speck goes first", listOf(8, 8, 10, 10), lengths(all, 5))
+        assertEquals("only what the window shows", listOf(1, 1, 1, 1), lengths(LRect(14.0, 14.0, 4.0, 4.0), 100))
+    }
 }

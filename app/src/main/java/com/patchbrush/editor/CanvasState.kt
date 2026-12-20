@@ -14,10 +14,14 @@ import androidx.compose.ui.unit.IntSize
 import core.LRect
 import core.Point
 import core.document.EditDocument
+import core.document.placedPixels
+import core.mask.floodFill
 import core.mask.maskOutline
+import core.mask.polygonMask
 import core.mask.rectMask
 import core.view.ViewBounds
 import core.view.ViewTransform
+import kotlin.math.floor
 
 /** `width` and `height` are the real size of the image; `document` can be smaller. */
 class EditorImage(background: Bitmap, val width: Int, val height: Int, val source: ImageSource? = null) {
@@ -50,14 +54,46 @@ class HealStroke(val diameter: Double) {
  * Selected pixels of the bitmap: one byte per pixel of `mask`, 1 where selected. `outline` holds
  * the border as segments, see [maskOutline].
  */
-class Selection(val mask: ByteArray, val outline: IntArray)
+class Selection(val mask: ByteArray, val outline: IntArray) {
+    /** Fills so far. Each one uses another seed, so pressing Fill again gives another result. */
+    var fills = 0
+}
 
-/** Selects a rectangle given in image coordinates; null when it covers no pixel. */
-fun EditorImage.select(r: LRect): Selection? {
-    val k = bitmap.width.toDouble() / width
-    val mask = rectMask(bitmap.width, bitmap.height, LRect(r.x * k, r.y * k, r.w * k, r.h * k))
-    val outline = maskOutline(mask, bitmap.width, bitmap.height)
+/** Null when no pixel is selected. */
+fun EditorImage.selection(mask: ByteArray): Selection? {
+    val outline = maskOutline(mask, document.width, document.height)
     return if (outline.isEmpty()) null else Selection(mask, outline)
+}
+
+/** A shape being drawn to select an area, in image coordinates. */
+sealed interface SelectionShape {
+    fun mask(image: EditorImage): ByteArray
+}
+
+data class RectangleShape(val rect: LRect) : SelectionShape {
+    override fun mask(image: EditorImage): ByteArray {
+        val k = image.document.width.toDouble() / image.width
+        return rectMask(image.document.width, image.document.height, LRect(rect.x * k, rect.y * k, rect.w * k, rect.h * k))
+    }
+}
+
+class LassoShape : SelectionShape {
+    val points = mutableStateListOf<Point>()
+
+    override fun mask(image: EditorImage): ByteArray {
+        val k = image.document.width.toDouble() / image.width
+        return polygonMask(image.document.width, image.document.height, points.map { Point(it.x * k, it.y * k) })
+    }
+}
+
+/** Everything around `at` in the active layer that has nearly the same colour. */
+data class WandShape(val at: Point, val tolerance: Int) : SelectionShape {
+    override fun mask(image: EditorImage): ByteArray {
+        val document = image.document
+        val k = document.width.toDouble() / image.width
+        val pixels = placedPixels(document.active, document.width, document.height)
+        return floodFill(pixels, document.width, document.height, floor(at.x * k).toInt(), floor(at.y * k).toInt(), tolerance)
+    }
 }
 
 /** Pointer position in canvas pixels; `touch` is true while a finger covers it. */
@@ -82,8 +118,11 @@ class CanvasState {
     val mask = mutableStateListOf<HealStroke>()
     var selection by mutableStateOf<Selection?>(null)
 
-    /** The selection rectangle being dragged, in image coordinates. */
-    var dragged by mutableStateOf<LRect?>(null)
+    /** The selection shape being drawn. */
+    var dragged by mutableStateOf<SelectionShape?>(null)
+
+    /** True while a finger, the pen or a mouse button is down on the canvas. */
+    var touched by mutableStateOf(false)
     var cursor by mutableStateOf<BrushCursor?>(null)
     var comparing by mutableStateOf(false)
 

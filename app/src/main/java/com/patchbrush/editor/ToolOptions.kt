@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.mask.MaskOp
 import kotlin.math.roundToInt
 
 private val COLORS = listOf(
@@ -108,10 +109,12 @@ fun ToolButtons(ui: EditorUiState, maskPresent: Boolean, actions: EditorActions,
         }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
+            Choices(MaskOp.entries, ui.selectionMode, { stringResource(it.label) }, actions.setSelectionMode)
             FlowRow {
                 ActionButton(R.string.selection_fill, ready, actions.fillSelection)
-                listOf(R.string.selection_clear, R.string.selection_invert, R.string.selection_all)
-                    .forEach { ActionButton(it, enabled = false) {} }
+                ActionButton(R.string.selection_clear, ready, actions.clearSelection)
+                ActionButton(R.string.selection_invert, !ui.busy, actions.invertSelection)
+                ActionButton(R.string.selection_all, !ui.busy, actions.selectAll)
                 ActionButton(R.string.selection_none, ready, actions.deselect)
             }
             if (!ui.selectionPresent) Text(stringResource(R.string.selection_needed), style = MaterialTheme.typography.bodySmall)
@@ -131,6 +134,13 @@ private fun Labelled(label: Int, content: @Composable () -> Unit) {
         content()
     }
 }
+
+private val MaskOp.label: Int
+    get() = when (this) {
+        MaskOp.REPLACE -> R.string.selection_replace
+        MaskOp.ADD -> R.string.selection_add
+        MaskOp.SUBTRACT -> R.string.selection_subtract
+    }
 
 @Composable
 private fun CropRatio.text(): String = when (this) {

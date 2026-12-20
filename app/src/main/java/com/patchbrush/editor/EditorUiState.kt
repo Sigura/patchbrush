@@ -3,6 +3,7 @@ package com.patchbrush.editor
 import android.net.Uri
 import androidx.annotation.StringRes
 import com.patchbrush.R
+import core.mask.MaskOp
 
 enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
     PAN(R.string.tool_pan),
@@ -16,7 +17,12 @@ enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
     MOVE(R.string.tool_move),
     RECTANGLE(R.string.tool_rectangle),
     LASSO(R.string.tool_lasso),
-    WAND(R.string.tool_wand),
+    WAND(R.string.tool_wand);
+
+    val selects: Boolean get() = this == RECTANGLE || this == LASSO || this == WAND
+
+    /** A single tap already does something, so two of them must not zoom. */
+    val actsOnTap: Boolean get() = hasBrushSize || this == WAND || this == EYEDROPPER
 }
 
 enum class SizeMode(@StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
@@ -98,6 +104,8 @@ data class EditorUiState(
     val tool: Tool = Tool.PAN,
     val settings: ToolSettings = ToolSettings(),
     val selectionPresent: Boolean = false,
+    /** How a new shape combines with the selection. */
+    val selectionMode: MaskOp = MaskOp.REPLACE,
     val busy: Boolean = false,
     /** Finished share of the running fill; null when none runs. */
     val progress: Float? = null,

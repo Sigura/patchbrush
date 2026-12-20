@@ -17,6 +17,8 @@ import core.inpaint.Stroke
 import core.inpaint.strokeRegions
 import java.nio.ByteBuffer
 
+private const val OPAQUE: Byte = -1
+
 /**
  * Exchanges the raw bytes of an ARGB_8888 bitmap: RGBA, premultiplied, in the bitmap's own colour
  * space. getPixels and setPixels would convert through sRGB and change wide-gamut photos.
@@ -42,6 +44,8 @@ class BitmapSurface(val bitmap: Bitmap) : PixelSurface {
     override fun write(area: IntRect, pixels: ByteArray) {
         // The gain map of an Ultra HDR photo would still show what the edit removed.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) bitmap.gainmap = null
+        // Photos are opaque, and an opaque bitmap would show an erased pixel as black.
+        if (!bitmap.hasAlpha() && (3 until pixels.size step 4).any { pixels[it] != OPAQUE }) bitmap.setHasAlpha(true)
         val part = part(area)
         part.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
         Canvas(bitmap).drawBitmap(part, area.x.toFloat(), area.y.toFloat(), replace)

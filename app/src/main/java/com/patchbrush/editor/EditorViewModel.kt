@@ -12,15 +12,21 @@ import core.LRect
 import core.Point
 import core.document.EditDocument
 import core.document.PixelChange
+import core.document.clearedPixels
 import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
 import core.inpaint.Stroke
 import core.inpaint.maskRegion
+import core.mask.MaskOp
+import core.mask.combineMasks
+import core.mask.invertMask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,8 +59,13 @@ class EditorViewModel(
     private var openJob: Job? = null
     private var fillJob: Job? = null
     private var selectJob: Job? = null
+    private val selecting = SupervisorJob(viewModelScope.coroutineContext[Job])
     private var afterSave: Uri? = null
     private var asNewFile = false
+
+    /** The selection shape under the finger, and what it will do to the selection. */
+    private var drawn: SelectionShape? = null
+    private var dragOp = MaskOp.REPLACE
 
     /** Where the selection drag started. */
     private var anchor = Point(0.0, 0.0)
@@ -111,24 +122,33 @@ class EditorViewModel(
 
     fun changeSettings(settings: ToolSettings) = state.update { it.copy(settings = settings) }
 
-    override fun down(x: Float, y: Float) {
+    override fun down(x: Float, y: Float, keys: HeldKeys) {
         if (ui.value.busy || canvas.image == null) return
-        selectJob?.cancel()
-        canvas.dragged = null
+        dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
         when (ui.value.tool) {
             Tool.HEAL -> canvas.stroke = HealStroke(ui.value.settings.diameterInImage(canvas.view.scale)).apply { points.add(p) }
             Tool.RECTANGLE -> {
                 anchor = p
-                canvas.dragged = LRect(p.x, p.y, 0.0, 0.0)
+                drawn = RectangleShape(LRect(p.x, p.y, 0.0, 0.0))
             }
+            Tool.LASSO -> drawn = LassoShape().apply { points.add(p) }
+            Tool.WAND -> drawn = WandShape(p, ui.value.settings.tolerance)
             else -> Unit
         }
+        if (drawn != null) canvas.dragged = drawn
     }
 
     override fun move(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
-        if (canvas.dragged != null) canvas.dragged = rectTo(p)
+        when (val shape = drawn) {
+            is RectangleShape -> {
+                drawn = RectangleShape(rectTo(p))
+                canvas.dragged = drawn
+            }
+            is LassoShape -> if (p != shape.points.last()) shape.points.add(p)
+            else -> Unit
+        }
         val stroke = canvas.stroke ?: return
         val last = stroke.points.last()
         // Closer points would not change the shape, only make the mask slower to draw.
@@ -137,7 +157,13 @@ class EditorViewModel(
 
     override fun up(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
-        if (canvas.dragged != null) select(rectTo(p))
+        when (val shape = drawn) {
+            // A tap gives an empty rectangle, which removes the selection or leaves it as it is.
+            is RectangleShape -> select(RectangleShape(rectTo(p)))
+            null -> Unit
+            else -> select(shape)
+        }
+        drawn = null
         val stroke = canvas.stroke ?: return
         canvas.stroke = null
         if (ui.value.busy) return
@@ -148,34 +174,68 @@ class EditorViewModel(
 
     override fun cancel() {
         canvas.stroke = null
+        drawn = null
         canvas.dragged = null
     }
 
     private fun rectTo(p: Point) = LRect(min(anchor.x, p.x), min(anchor.y, p.y), abs(p.x - anchor.x), abs(p.y - anchor.y))
 
-    /** A tap gives an empty rectangle, which removes the selection. */
-    private fun select(r: LRect) {
+    fun setSelectionMode(mode: MaskOp) = state.update { it.copy(selectionMode = mode) }
+
+    private fun select(shape: SelectionShape) {
+        val op = dragOp
+        canvas.dragged = shape
+        changeSelection(keepsOld = op != MaskOp.REPLACE) { image, old -> combineMasks(old?.mask, shape.mask(image), op) }
+    }
+
+    fun selectAll() = changeSelection(keepsOld = false) { image, _ -> ByteArray(image.document.width * image.document.height) { 1 } }
+
+    fun invertSelection() = changeSelection(keepsOld = true) { image, old ->
+        invertMask(old?.mask ?: ByteArray(image.document.width * image.document.height))
+    }
+
+    private fun changeSelection(keepsOld: Boolean, change: (EditorImage, Selection?) -> ByteArray) {
         val image = canvas.image ?: return
+        val shape = canvas.dragged
+        val running = selectJob
+        if (!keepsOld) {
+            selecting.cancelChildren()
+            canvas.selection = null
+        }
         // Fill must not act on the old selection while the new one is computed.
-        setSelection(null)
-        selectJob?.cancel()
-        selectJob = viewModelScope.launch {
-            val selection = withContext(Dispatchers.Default) { image.select(r) }
-            if (canvas.image !== image) return@launch
-            canvas.dragged = null
-            setSelection(selection)
+        state.update { it.copy(selectionPresent = false) }
+        selectJob = viewModelScope.launch(selecting) {
+            // What an unfinished change selects is the base of this one.
+            if (keepsOld) running?.join()
+            val old = canvas.selection
+            try {
+                val selection = withContext(Dispatchers.Default) { image.selection(change(image, old)) }
+                if (canvas.image === image) setSelection(selection, ready = selectJob === coroutineContext[Job])
+            } catch (_: OutOfMemoryError) {
+                showMessage(R.string.undo_out_of_memory)
+                if (canvas.image === image) setSelection(old, ready = selectJob === coroutineContext[Job])
+            } finally {
+                if (canvas.dragged === shape) canvas.dragged = null
+            }
         }
     }
 
     fun deselect() {
-        selectJob?.cancel()
+        selecting.cancelChildren()
         canvas.dragged = null
         setSelection(null)
     }
 
-    private fun setSelection(selection: Selection?) {
+    /** `ready` is false while later changes to the selection are still being computed. */
+    private fun setSelection(selection: Selection?, ready: Boolean = true) {
         canvas.selection = selection
-        state.update { it.copy(selectionPresent = selection != null) }
+        state.update { it.copy(selectionPresent = selection != null && ready) }
+    }
+
+    /** Makes the selected pixels of the active layer transparent. */
+    fun clearSelection() {
+        val selection = canvas.selection ?: return
+        step { it.edit(clearedPixels(it.active, selection.mask, it.width)) }
     }
 
     fun clearMask() {
@@ -194,10 +254,14 @@ class EditorViewModel(
 
     fun fillSelection() {
         val selection = canvas.selection ?: return
-        startFill({ image, margin -> listOfNotNull(maskRegion(selection.mask, image.bitmap.width, image.bitmap.height, margin)) })
+        if (!ui.value.selectionPresent) return
+        val regions = { image: EditorImage, margin: Double ->
+            listOfNotNull(maskRegion(selection.mask, image.document.width, image.document.height, margin))
+        }
+        startFill(regions, InpaintOptions().seed + selection.fills) { applied -> if (applied) selection.fills++ }
     }
 
-    private fun startFill(findRegions: (EditorImage, Double) -> List<FillRegion>, onEnd: (applied: Boolean) -> Unit = {}) {
+    private fun startFill(findRegions: (EditorImage, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
         val mark = image.document.historyMark()
@@ -207,7 +271,7 @@ class EditorViewModel(
             var applied = false
             try {
                 val regions = withContext(Dispatchers.Default) { findRegions(image, settings.searchArea.marginFactor) }
-                val filled = fill(image, regions, InpaintOptions(settings.patchRadius))
+                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed))
                 if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(R.string.fill_outdated)
                 } else {

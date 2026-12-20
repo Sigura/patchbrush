@@ -1,12 +1,21 @@
 package com.patchbrush.editor
 
+import android.graphics.Canvas as NativeCanvas
+import android.graphics.LinearGradient
+import android.graphics.Paint as NativePaint
+import android.graphics.Path as NativePath
+import android.graphics.Shader
 import android.view.PointerIcon as AndroidPointerIcon
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,7 +31,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -30,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -50,13 +59,21 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.LRect
-import core.Point
+import core.mask.visibleOutline
 import core.view.ViewTransform
 import kotlin.math.max
 import kotlin.math.min
 
 private val PAINTING = Color(0x73FF00FF)
 private val FILLING = Color(0x73FFAA00)
+
+private const val BLACK = 0xFF000000.toInt()
+private const val WHITE = 0xFFFFFFFF.toInt()
+private const val DASH_STEPS = 8
+private const val DASH_STEP_MS = 80L
+
+/** Drawing in software took about 4 µs per segment. */
+private const val MAX_OUTLINE_SEGMENTS = 10_000
 
 /** Shows the image with zoom and pan, the painted mask and the brush outline. */
 @Composable
@@ -70,6 +87,9 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
     val hiddenIcon = remember(context) {
         PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL))
     }
+
+    val phase = rememberDashPhase(canvas)
+    val outline = remember { VisibleOutline() }
 
     Canvas(
         modifier
@@ -96,8 +116,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
                 }
             }
             .pointerHoverIcon(if (tool == Tool.HEAL) hiddenIcon else PointerIcon.Default)
-            // A double tap in Heal is two spots to heal.
-            .canvasGestures(canvas, input, { spaceHeld }, { currentTool != Tool.HEAL }),
+            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }),
     ) {
         val image = canvas.image ?: return@Canvas
         // The bitmap is edited in place: reading the revision draws it again after a change.
@@ -105,7 +124,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke)
         val color = if (busy) FILLING else PAINTING
         drawScene(image, canvas.comparing, canvas.view, strokes, color)
-        if (!canvas.comparing) drawSelection(canvas, image)
+        if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
 
         val cursor = canvas.cursor
         if (tool != Tool.HEAL || cursor == null) return@Canvas
@@ -158,25 +177,68 @@ private fun DrawScope.drawStroke(stroke: HealStroke, color: Color) {
     }
 }
 
-private fun DrawScope.drawSelection(canvas: CanvasState, image: EditorImage) {
+/** Moves the dashes of the selection outline; stands still while the canvas is touched. */
+@Composable
+private fun rememberDashPhase(canvas: CanvasState): IntState {
+    val phase = remember { mutableIntStateOf(0) }
+    val moves = canvas.selection != null && !canvas.touched && !canvas.comparing
+    LaunchedEffect(moves) {
+        while (moves) withInfiniteAnimationFrameMillis { phase.intValue = (it / DASH_STEP_MS % DASH_STEPS).toInt() }
+    }
+    return phase
+}
+
+/** The part of the outline in the window, kept while only the dashes move. */
+private class VisibleOutline {
+    private var key: Any? = null
+    private var lines = FloatArray(0)
+
+    fun lines(selection: Selection, view: ViewTransform, scale: Double, window: Size): FloatArray {
+        val now = listOf(selection, view, scale, window)
+        if (key != now) {
+            key = now
+            val area = LRect(-view.tx / scale, -view.ty / scale, window.width / scale, window.height / scale)
+            lines = visibleOutline(selection.outline, area, MAX_OUTLINE_SEGMENTS)
+        }
+        return lines
+    }
+}
+
+/** Stripes across the screen: the pattern continues from one short segment to the next, which a dash effect would restart. */
+private fun DrawScope.dashPaint(scale: Float, phase: Int) = NativePaint().apply {
+    val stripe = 6.dp.toPx() / scale
+    val shift = 2 * stripe * phase / DASH_STEPS
+    shader = LinearGradient(
+        shift, shift, shift + stripe, shift + stripe,
+        intArrayOf(BLACK, BLACK, WHITE, WHITE), floatArrayOf(0f, 0.5f, 0.5f, 1f), Shader.TileMode.REPEAT,
+    )
+    style = NativePaint.Style.STROKE
+    strokeWidth = 1.5.dp.toPx() / scale
+}
+
+private fun DrawScope.drawSelection(canvas: CanvasState, image: EditorImage, outline: VisibleOutline, phase: Int) {
     val view = canvas.view
-    fun screen(x: Double, y: Double) = view.toScreen(Point(x, y)).let { Offset(it.x.toFloat(), it.y.toFloat()) }
-    val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))
-    fun line(a: Offset, b: Offset) {
-        drawLine(Color.Black, a, b, 1.5.dp.toPx())
-        drawLine(Color.White, a, b, 1.5.dp.toPx(), pathEffect = dash)
+    fun dashed(scale: Double, draw: (NativeCanvas, NativePaint) -> Unit) = withTransform({
+        translate(view.tx.toFloat(), view.ty.toFloat())
+        scale(scale.toFloat(), scale.toFloat(), Offset.Zero)
+    }) { draw(drawContext.canvas.nativeCanvas, dashPaint(scale.toFloat(), phase)) }
+
+    canvas.selection?.let { selection ->
+        val scale = view.scale * image.width / image.document.width
+        dashed(scale) { target, paint -> target.drawLines(outline.lines(selection, view, scale, size), paint) }
     }
-    val dragged = canvas.dragged
-    if (dragged != null) {
-        val a = screen(dragged.x, dragged.y)
-        val b = screen(dragged.x + dragged.w, dragged.y + dragged.h)
-        val corners = listOf(a, Offset(b.x, a.y), b, Offset(a.x, b.y))
-        for (i in corners.indices) line(corners[i], corners[(i + 1) % 4])
-        return
+    when (val shape = canvas.dragged) {
+        is RectangleShape -> dashed(view.scale) { target, paint ->
+            val r = shape.rect
+            target.drawRect(r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat(), paint)
+        }
+        is LassoShape -> dashed(view.scale) { target, paint ->
+            val path = NativePath()
+            shape.points.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x.toFloat(), p.y.toFloat()) else path.lineTo(p.x.toFloat(), p.y.toFloat()) }
+            target.drawPath(path, paint)
+        }
+        else -> Unit
     }
-    val outline = canvas.selection?.outline ?: return
-    val k = image.width.toDouble() / image.bitmap.width
-    for (i in outline.indices step 4) line(screen(outline[i] * k, outline[i + 1] * k), screen(outline[i + 2] * k, outline[i + 3] * k))
 }
 
 private fun DrawScope.drawOutline(centre: Offset, radius: Float) {

@@ -12,8 +12,10 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -21,9 +23,11 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.dp
 import kotlin.math.pow
 
+data class HeldKeys(val shift: Boolean = false, val alt: Boolean = false)
+
 /** Receives what one finger, the pen or the left mouse button does, in canvas pixels. */
 interface ToolInput {
-    fun down(x: Float, y: Float)
+    fun down(x: Float, y: Float, keys: HeldKeys = HeldKeys())
     fun move(x: Float, y: Float)
     fun up(x: Float, y: Float)
 
@@ -70,7 +74,7 @@ fun Modifier.canvasGestures(
         if (mode == Mode.TOOL) {
             active = down
             setCursor(down, pressed = true)
-            tool.down(down.position.x, down.position.y)
+            tool.down(down.position.x, down.position.y, HeldKeys(event.keyboardModifiers.isShiftPressed, event.keyboardModifiers.isAltPressed))
         }
     }
 
@@ -136,9 +140,11 @@ fun Modifier.canvasGestures(
                     if (mode != Mode.TOOL && event.changes.none { it.pressed }) mode = Mode.IDLE
                     event.changes.forEach { it.consume() }
                 }
+                canvas.touched = mode != Mode.IDLE
             }
         } finally {
             if (mode == Mode.TOOL) tool.cancel()
+            canvas.touched = false
         }
     }
 }
