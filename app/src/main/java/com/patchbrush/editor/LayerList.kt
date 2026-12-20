@@ -13,8 +13,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +67,7 @@ private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, en
                     .weight(1f)
                     .heightIn(min = 56.dp)
                     .testTag("layer-$index")
+                    .hand()
                     .selectable(active, enabled, Role.RadioButton) { actions.setActiveLayer(index) }
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -76,12 +75,9 @@ private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, en
                 Thumbnail(layer.surface, revision)
                 Text(name, Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton({ actions.setLayerVisible(index, !layer.visible) }, enabled = enabled) {
-                if (layer.visible) {
-                    Icon(Icons.Outlined.Visibility, stringResource(R.string.layer_hide, name))
-                } else {
-                    Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.layer_show, name))
-                }
+            val icon = if (layer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff
+            TipIconButton(icon, stringResource(if (layer.visible) R.string.layer_hide else R.string.layer_show, name), enabled = enabled) {
+                actions.setLayerVisible(index, !layer.visible)
             }
         }
     }

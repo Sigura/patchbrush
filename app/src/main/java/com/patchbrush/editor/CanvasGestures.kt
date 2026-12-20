@@ -1,8 +1,14 @@
 package com.patchbrush.editor
 
+import android.os.Build
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
@@ -16,15 +22,18 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.pow
 
-data class HeldKeys(val shift: Boolean = false, val alt: Boolean = false)
+data class HeldKeys(val shift: Boolean = false, val alt: Boolean = false, val ctrl: Boolean = false)
 
 /** Receives what one finger, the pen or the left mouse button does, in canvas pixels. */
 interface ToolInput {
@@ -45,24 +54,41 @@ interface ToolInput {
 private enum class Mode { IDLE, TOOL, PINCH, MOUSE_PAN, IGNORED }
 
 /**
- * Two fingers zoom and pan, the wheel scrolls, Ctrl + wheel zooms, the middle button and
- * Space + left button pan. Everything else goes to the tool. A second finger takes a running tool
- * gesture over as a pinch, and the rest of that gesture never reaches the tool again.
+ * Two fingers zoom and pan, the wheel scrolls, Shift + wheel scrolls sideways, Ctrl + wheel zooms,
+ * the middle button and Space + left button pan, the right button opens the menu. Everything else
+ * goes to the tool. A second finger takes a running tool gesture over as a pinch, and the rest of
+ * that gesture never reaches the tool again.
  */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
 fun Modifier.canvasGestures(
     canvas: CanvasState,
     tool: ToolInput,
     isSpaceHeld: () -> Boolean,
     doubleTapZooms: () -> Boolean,
+    onMenu: (Offset) -> Unit,
+): Modifier {
+    val device = remember { PointerDevice() }
+    return motionEventSpy(device::update).canvasPointerInput(canvas, tool, device, isSpaceHeld, doubleTapZooms, onMenu)
+}
+
+private fun Modifier.canvasPointerInput(
+    canvas: CanvasState,
+    tool: ToolInput,
+    device: PointerDevice,
+    isSpaceHeld: () -> Boolean,
+    doubleTapZooms: () -> Boolean,
+    onMenu: (Offset) -> Unit,
 ): Modifier = pointerInput(canvas, tool) {
     val wheelStep = 64.dp.toPx()
+    val zoomLimit = ZoomLimit()
     val taps = DoubleTap(viewConfiguration)
     var mode = Mode.IDLE
     var active: PointerInputChange? = null
     val gesture = GestureLog(viewConfiguration)
 
     fun setCursor(c: PointerInputChange, pressed: Boolean) {
-        val touch = c.type == PointerType.Touch
+        val touch = device.isTouch(c)
         canvas.cursor = if (touch && !pressed) null else BrushCursor(c.position.x, c.position.y, touch)
     }
 
@@ -72,17 +98,20 @@ fun Modifier.canvasGestures(
             if (event.type == PointerEventType.Exit) canvas.cursor = null else setCursor(event.changes.first(), pressed = false)
             return
         }
-        val mouse = down.type == PointerType.Mouse
+        val mouse = device.isMouse(down)
         mode = when {
-            event.changes.count { it.pressed } > 1 -> Mode.PINCH
+            device.isSwipe -> Mode.MOUSE_PAN
+            device.isPinch || event.changes.count { it.pressed } > 1 -> Mode.PINCH
             mouse && (event.buttons.isTertiaryPressed || event.buttons.isPrimaryPressed && isSpaceHeld()) -> Mode.MOUSE_PAN
             mouse && !event.buttons.isPrimaryPressed -> Mode.IGNORED
             else -> Mode.TOOL
         }
+        if (mode == Mode.IGNORED && event.buttons.isSecondaryPressed) onMenu(down.position)
         if (mode == Mode.TOOL) {
             active = down
             setCursor(down, pressed = true)
-            tool.down(down.position.x, down.position.y, HeldKeys(event.keyboardModifiers.isShiftPressed, event.keyboardModifiers.isAltPressed))
+            val keys = event.keyboardModifiers
+            tool.down(down.position.x, down.position.y, HeldKeys(keys.isShiftPressed, keys.isAltPressed, keys.isCtrlPressed))
         }
     }
 
@@ -130,12 +159,15 @@ fun Modifier.canvasGestures(
                     }
                     continue
                 }
-                gesture.add(event)
+                gesture.add(event, device)
                 if (event.type == PointerEventType.Scroll) {
                     val change = event.changes.first()
                     val delta = change.scrollDelta
                     if (event.keyboardModifiers.isCtrlPressed) {
-                        canvas.zoomBy(1.15f.pow(-delta.y), change.position.x, change.position.y)
+                        val levels = zoomLimit.allowed(-delta.y, change.uptimeMillis)
+                        canvas.zoomBy(1.15f.pow(levels), change.position.x, change.position.y)
+                    } else if (event.keyboardModifiers.isShiftPressed) {
+                        canvas.panBy(-(delta.x + delta.y) * wheelStep, 0f)
                     } else {
                         canvas.panBy(-delta.x * wheelStep, -delta.y * wheelStep)
                     }
@@ -154,7 +186,8 @@ fun Modifier.canvasGestures(
                     }
                     Mode.MOUSE_PAN -> event.changes.first().let {
                         canvas.panBy(it.positionChange().x, it.positionChange().y)
-                        setCursor(it, pressed = true)
+                        // A swipe moves an invisible finger; the pointer on the screen stays where it is.
+                        if (!device.isSwipe) setCursor(it, pressed = true)
                     }
                     Mode.IGNORED -> Unit
                 }
@@ -174,6 +207,44 @@ fun Modifier.canvasGestures(
     }
 }
 
+/**
+ * What Compose does not tell about a pointer. From Android 14 on a trackpad is a mouse whose pointer
+ * has the type of a finger, and its gestures arrive as invisible fingers: one for a swipe, two for a pinch.
+ */
+private class PointerDevice {
+    private var mouseSource = false
+    var isSwipe = false
+        private set
+    var isPinch = false
+        private set
+
+    fun update(event: MotionEvent) {
+        mouseSource = event.isFromSource(InputDevice.SOURCE_MOUSE)
+        val gesture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) event.classification else MotionEvent.CLASSIFICATION_NONE
+        isSwipe = gesture == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE
+        isPinch = gesture == MotionEvent.CLASSIFICATION_PINCH
+    }
+
+    /** A pen can have the source of a mouse too, but it stays a pen. */
+    fun isMouse(change: PointerInputChange) = change.type == PointerType.Mouse || change.type == PointerType.Touch && mouseSource
+
+    fun isTouch(change: PointerInputChange) = change.type == PointerType.Touch && !mouseSource
+}
+
+private const val ZOOM_LEVELS_PER_SECOND = 10
+
+/** Lets one wheel step through at once and [ZOOM_LEVELS_PER_SECOND] in a row, so a trackpad fling does not jump. */
+private class ZoomLimit {
+    private var available = 1f
+    private var lastTime = 0L
+
+    fun allowed(levels: Float, time: Long): Float {
+        available = (available + (time - lastTime) * ZOOM_LEVELS_PER_SECOND / 1000f).coerceIn(0f, 1f)
+        lastTime = time
+        return levels.coerceIn(-available, available).also { available -= abs(it) }
+    }
+}
+
 /** What the pointers have done since the first one went down. */
 private class GestureLog(private val config: ViewConfiguration) {
     private val starts = mutableMapOf<PointerId, Offset>()
@@ -189,7 +260,7 @@ private class GestureLog(private val config: ViewConfiguration) {
     val untilLongPress get() = (config.longPressTimeoutMillis - (lastTime - startTime)).coerceAtLeast(1)
     val isTap get() = touch && !moved && fingers > 1 && lastTime - startTime < config.longPressTimeoutMillis
 
-    fun add(event: PointerEvent) {
+    fun add(event: PointerEvent, device: PointerDevice) {
         for (change in event.changes) {
             if (change.changedToDownIgnoreConsumed()) {
                 if (event.changes.none { it.previousPressed }) {
@@ -198,7 +269,7 @@ private class GestureLog(private val config: ViewConfiguration) {
                     moved = false
                     longPressSeen = false
                     fingers = 0
-                    touch = change.type == PointerType.Touch
+                    touch = device.isTouch(change)
                 }
                 starts[change.id] = change.position
             }

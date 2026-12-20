@@ -81,7 +81,7 @@ private const val MAX_OUTLINE_SEGMENTS = 10_000
 
 /** Shows the image with zoom and pan, the painted mask and the brush outline. */
 @Composable
-fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: Boolean, input: ToolInput, modifier: Modifier = Modifier) {
+fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: Boolean, input: ToolInput, onMenu: (Offset) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.surfaceDim
     val description = stringResource(R.string.canvas)
@@ -121,8 +121,8 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
                     }
                 }
             }
-            .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else PointerIcon.Default)
-            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }),
+            .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else if (tool.selects) PointerIcon.Crosshair else PointerIcon.Default)
+            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }, onMenu),
     ) {
         val image = canvas.image ?: return@Canvas
         // The bitmap is edited in place: reading the revision draws it again after a change.
