@@ -90,6 +90,7 @@ enum class Shortcut(
     SMALLER_BRUSH(ShortcutGroup.TOOLS, R.string.shortcut_smaller_brush, KeyContext.BRUSH, listOf(Chord(Key.LeftBracket)), repeats = true),
     LARGER_BRUSH(ShortcutGroup.TOOLS, R.string.shortcut_larger_brush, KeyContext.BRUSH, listOf(Chord(Key.RightBracket)), repeats = true),
 
+    NEW_WINDOW(ShortcutGroup.EDIT, R.string.open_in_new_window, KeyContext.ANY, listOf(ctrl(Key.N))),
     UNDO(ShortcutGroup.EDIT, R.string.undo, KeyContext.ANY, listOf(ctrl(Key.Z)), repeats = true),
     REDO(ShortcutGroup.EDIT, R.string.redo, KeyContext.ANY, listOf(ctrl(Key.Z, shift = true), ctrl(Key.Y)), repeats = true),
     SAVE(ShortcutGroup.EDIT, R.string.save, KeyContext.ANY, listOf(ctrl(Key.S))),
@@ -126,11 +127,13 @@ enum class Shortcut(
 
     companion object {
         fun of(tool: Tool) = entries.first { it.tool == tool }
+
+        fun available(newWindow: Boolean) = entries.filter { it != NEW_WINDOW || newWindow }
     }
 }
 
 /** The table for the system's Keyboard Shortcuts Helper. */
-fun shortcutGroups(resources: Resources): List<KeyboardShortcutGroup> = Shortcut.entries.groupBy { it.group }.map { (group, shortcuts) ->
+fun shortcutGroups(resources: Resources, newWindow: Boolean): List<KeyboardShortcutGroup> = Shortcut.available(newWindow).groupBy { it.group }.map { (group, shortcuts) ->
     KeyboardShortcutGroup(
         resources.getString(group.label),
         shortcuts.flatMap { s -> s.chords.map { it.info(resources.getString(s.label)) } },
@@ -203,6 +206,7 @@ class ShortcutKeys(
             Shortcut.ZOOM_OUT -> canvas.zoomBy(1 / ZOOM_STEP)
             Shortcut.COMPARE -> canvas.comparing = canvas.image != null
             Shortcut.HELP -> showHelp()
+            Shortcut.NEW_WINDOW -> (actions.openInNewWindow ?: return false)()
             else -> return ui.busy || edit(shortcut)
         }
         return true

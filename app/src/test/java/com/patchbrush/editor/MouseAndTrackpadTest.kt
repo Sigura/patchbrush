@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -128,6 +129,10 @@ class MouseAndTrackpadTest {
 
         node().performMouseInput { rightClick(at(150.0, 150.0)) }
         menuItem("Fill").assertIsEnabled()
+        for ((text, keys) in mapOf(
+            "Undo" to "Ctrl+Z", "Redo" to "Ctrl+Shift+Z", "Fill" to "Shift+Backspace", "Clear" to "Delete",
+            "Invert" to "Ctrl+Shift+I", "Deselect" to "Ctrl+D",
+        )) menuItem(text).assert(hasText(keys))
         menuItem("Clear").performClick()
         waitUntil { model.ui.value.run { canUndo && !busy } }
         val cleared = image.pixels()

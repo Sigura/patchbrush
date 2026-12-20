@@ -15,19 +15,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.saveImage
+import com.patchbrush.editor.severalWindows
 import com.patchbrush.editor.shareImage
 import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
@@ -82,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data += shortcutGroups(resources)
+        data += shortcutGroups(resources, severalWindows(Desktop.isDesktop(this), editorLayout(resources.configuration.screenWidthDp.dp)))
     }
 
     /** The grant of a picked image ends with this window, so the new one gets its own. */

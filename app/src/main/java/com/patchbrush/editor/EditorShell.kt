@@ -254,7 +254,7 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
         }
     }
     SaveStepDialog(ui.saveStep, canvas.image, actions)
-    if (helpOpen) ShortcutsDialog { helpOpen = false }
+    if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null)) { helpOpen = false }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
     ui.offered?.let {
@@ -308,8 +308,10 @@ private fun EditorTopBar(
 }
 
 @Composable
-private fun MenuItem(label: Int, enabled: Boolean, onClick: () -> Unit) =
-    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick, modifier = Modifier.hand(), enabled = enabled)
+private fun MenuItem(label: Int, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(stringResource(label)) }, onClick = onClick, modifier = Modifier.hand(),
+    trailingIcon = shortcut?.let { { Text(it.chords.first().text) } }, enabled = enabled,
+)
 
 /** For everything that can be clicked. */
 internal fun Modifier.hand() = pointerHoverIcon(PointerIcon.Hand).focusRing()
@@ -473,17 +475,18 @@ private fun CanvasArea(
 @Composable
 private fun CanvasMenu(ui: EditorUiState, actions: EditorActions, onClose: () -> Unit) {
     @Composable
-    fun Item(label: Int, enabled: Boolean, action: () -> Unit) = MenuItem(label, enabled && !ui.busy) { onClose(); action() }
+    fun Item(label: Int, enabled: Boolean, action: () -> Unit, shortcut: Shortcut? = null) =
+        MenuItem(label, enabled && !ui.busy, shortcut) { onClose(); action() }
     DropdownMenu(expanded = true, onDismissRequest = onClose, Modifier.testTag("canvas-menu")) {
-        Item(R.string.undo, ui.canUndo, actions.undo)
-        Item(R.string.redo, ui.canRedo, actions.redo)
+        Item(R.string.undo, ui.canUndo, actions.undo, Shortcut.UNDO)
+        Item(R.string.redo, ui.canRedo, actions.redo, Shortcut.REDO)
         Item(R.string.paste_as_layer, true, actions.pasteLayer)
         if (ui.selectionPresent) {
             HorizontalDivider()
-            Item(R.string.selection_fill, true, actions.fillSelection)
-            Item(R.string.selection_clear, true, actions.clearSelection)
-            Item(R.string.selection_invert, true, actions.invertSelection)
-            Item(R.string.selection_none, true, actions.deselect)
+            Item(R.string.selection_fill, true, actions.fillSelection, Shortcut.FILL_SELECTION)
+            Item(R.string.selection_clear, true, actions.clearSelection, Shortcut.CLEAR_SELECTION)
+            Item(R.string.selection_invert, true, actions.invertSelection, Shortcut.INVERT_SELECTION)
+            Item(R.string.selection_none, true, actions.deselect, Shortcut.DESELECT)
         }
     }
 }
@@ -631,13 +634,13 @@ private fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () ->
 }
 
 @Composable
-private fun ShortcutsDialog(onClose: () -> Unit) {
+private fun ShortcutsDialog(available: List<Shortcut>, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.shortcuts)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for ((group, shortcuts) in Shortcut.entries.groupBy { it.group }) {
+                for ((group, shortcuts) in available.groupBy { it.group }) {
                     Text(stringResource(group.label), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
                     for (shortcut in shortcuts) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

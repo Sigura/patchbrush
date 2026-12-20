@@ -88,8 +88,9 @@ class KeyboardTest {
     private val ui get() = model.ui.value
     private val image = testImage()
     private var saves = 0
+    private var newWindows = 0
 
-    private fun show(tool: Tool) {
+    private fun show(tool: Tool, openInNewWindow: (() -> Unit)? = null) {
         waitUntil { ui.settings.tolerance == 50 }
         canvas.show(image)
         model.selectTool(tool)
@@ -99,7 +100,7 @@ class KeyboardTest {
                 Box(Modifier.requiredSize(1280.dp, 800.dp).testTag("window")) {
                     EditorShell(state, canvas, model, EditorLayout.EXPANDED, EditorActions(
                         selectTool = model::selectTool, changeSettings = model::changeSettings, undo = model::undo, redo = model::redo,
-                        save = { saves++ }, cancelFill = model::cancelFill, fillSelection = model::fillSelection, deselect = model::deselect,
+                        openInNewWindow = openInNewWindow, save = { saves++ }, cancelFill = model::cancelFill, fillSelection = model::fillSelection, deselect = model::deselect,
                         clearSelection = model::clearSelection, invertSelection = model::invertSelection, selectAll = model::selectAll,
                         applyCrop = model::applyCrop, cancelCrop = model::resetCrop, nudgeLayer = model::nudgeLayer, endNudge = model::endNudge,
                     ))
@@ -435,6 +436,34 @@ class KeyboardTest {
         rule.onNodeWithText("Ctrl+Shift+Z, Ctrl+Y").assertExists()
         rule.onNodeWithText("Close").performClick()
         rule.onNodeWithText("Ctrl+Shift+Z, Ctrl+Y").assertDoesNotExist()
+    }
+
+    @Test
+    fun ctrlNOpensANewWindow() {
+        show(Tool.PAN, openInNewWindow = { newWindows++ })
+        press(Key.N, Key.CtrlLeft)
+        assertEquals(1, newWindows)
+        press(Key.Slash, Key.ShiftLeft)
+        rule.onNodeWithText("Ctrl+N").assertExists()
+    }
+
+    @Test
+    fun theListLeavesOutCtrlNWhereNoWindowCanOpen() {
+        show(Tool.PAN)
+        press(Key.N, Key.CtrlLeft)
+        press(Key.Slash, Key.ShiftLeft)
+        rule.onNodeWithText("Ctrl+Z").assertExists()
+        rule.onNodeWithText("Ctrl+N").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    fun theSystemHelperLeavesOutCtrlNInANarrowWindow() {
+        val groups = mutableListOf<KeyboardShortcutGroup>()
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { it.get().onProvideKeyboardShortcuts(groups, null, 0) }
+        val labels = groups.flatMap { it.items }.map { it.label.toString() }
+        assertTrue("Undo" in labels)
+        assertFalse("Open in new window" in labels)
     }
 
     @Test
