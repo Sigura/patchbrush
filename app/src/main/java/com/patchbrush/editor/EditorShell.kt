@@ -99,7 +99,7 @@ import core.mask.MaskOp
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
-enum class EditorLayout { COMPACT, MEDIUM, EXPANDED }
+enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
 
 /** Everything the user can do outside the canvas. */
 class EditorActions(
@@ -107,6 +107,8 @@ class EditorActions(
     val changeSettings: (ToolSettings) -> Unit = {},
     val openImage: () -> Unit = {},
     val openFile: () -> Unit = {},
+    /** Null where windows do not fit side by side. */
+    val openInNewWindow: (() -> Unit)? = null,
     val undo: () -> Unit = {},
     val redo: () -> Unit = {},
     val save: () -> Unit = {},
@@ -182,20 +184,24 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
                 scaleY = scaleX
             },
         ) {
-            EditorTopBar(ui, canvas, labels = layout == EditorLayout.EXPANDED, actions, confirmThen)
+            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED, actions, confirmThen)
             // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
             Row(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
                 Column(Modifier.weight(1f)) {
                     CanvasArea(ui, canvas, input, actions, Modifier.weight(1f))
-                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
+                    if (layout < EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
                 }
-                if (layout == EditorLayout.MEDIUM && layersOpen) {
-                    Surface(Modifier.width(280.dp).fillMaxHeight(), tonalElevation = 1.dp) {
-                        LayerList(ui, canvas, actions, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+                if (layout >= EditorLayout.EXPANDED) SidePane(ui, canvas, actions, layers = layout == EditorLayout.EXPANDED)
+                if (layout == EditorLayout.MEDIUM && layersOpen || layout == EditorLayout.EXTRA_LARGE) {
+                    Surface(Modifier.width(280.dp).fillMaxHeight().testTag("layers-pane"), tonalElevation = 1.dp) {
+                        LayerList(
+                            ui, canvas, actions,
+                            Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                        )
                     }
                 }
-                if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions)
             }
             if (layout == EditorLayout.COMPACT) BottomRail(ui.tool, actions.selectTool)
         }
@@ -246,6 +252,7 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
                     HorizontalDivider()
                     MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
                     MenuItem(R.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
+                    actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
                 }
             }
         },
@@ -404,7 +411,7 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
                 }
                 .width(200.dp)
                 .height(48.dp),
-            valueRange = BRUSH_SIZES,
+            valueRange = settings.sizes,
         )
     }
 }
@@ -437,8 +444,8 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
 }
 
 @Composable
-private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions) {
-    Surface(Modifier.width(320.dp).fillMaxHeight(), tonalElevation = 1.dp) {
+private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, layers: Boolean) {
+    Surface(Modifier.width(320.dp).fillMaxHeight().testTag("options-pane"), tonalElevation = 1.dp) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
@@ -446,8 +453,10 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
             Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
             ToolOptions(ui.tool, ui.settings, actions.changeSettings, Modifier.padding(vertical = 8.dp))
             ToolButtons(ui, canvas, actions)
-            HorizontalDivider()
-            LayerList(ui, canvas, actions, Modifier.padding(top = 16.dp))
+            if (layers) {
+                HorizontalDivider()
+                LayerList(ui, canvas, actions, Modifier.padding(top = 16.dp))
+            }
         }
     }
 }

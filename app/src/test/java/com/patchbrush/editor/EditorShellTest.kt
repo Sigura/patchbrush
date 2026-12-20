@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w1280dp-h1000dp-mdpi")
+@Config(qualifiers = "w1800dp-h1000dp-mdpi")
 class EditorShellTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
@@ -50,6 +50,7 @@ class EditorShellTest {
         EditorLayout.COMPACT to DpSize(400.dp, 800.dp),
         EditorLayout.MEDIUM to DpSize(700.dp, 900.dp),
         EditorLayout.EXPANDED to DpSize(1280.dp, 800.dp),
+        EditorLayout.EXTRA_LARGE to DpSize(1800.dp, 1000.dp),
     )
 
     private fun show(tool: Tool = Tool.PAN) {

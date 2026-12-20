@@ -161,6 +161,9 @@ class CanvasState {
     /** Half the size of a handle, in canvas pixels. */
     var handleReach = 24f
 
+    /** Pixels per dp of the display the window is on. */
+    var density = 1f
+
     private var geometry = 0
 
     private var size = IntSize.Zero

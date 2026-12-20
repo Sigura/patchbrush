@@ -107,10 +107,11 @@ class EditorStateTest {
     @Test
     fun screenSizedBrushesKeepTheirSizeAtAnyZoom() {
         val screen = ToolSettings(sizeScreen = 60f, sizeMode = SizeMode.SCREEN)
-        assertEquals(60.0, screen.diameterInImage(0.25) * 0.25, 1e-9)
-        assertEquals(60.0, screen.diameterInImage(8.0) * 8, 1e-9)
+        assertEquals(60.0, screen.diameterInImage(0.25, 1f) * 0.25, 1e-9)
+        assertEquals(60.0, screen.diameterInImage(8.0, 1f) * 8, 1e-9)
+        assertEquals(180.0, screen.diameterInImage(8.0, 3f) * 8, 1e-9)
         val image = ToolSettings(sizeImage = 60f, sizeMode = SizeMode.IMAGE)
-        assertEquals(60.0, image.diameterInImage(8.0), 0.0)
+        assertEquals(60.0, image.diameterInImage(8.0, 3f), 0.0)
     }
 
     @Test

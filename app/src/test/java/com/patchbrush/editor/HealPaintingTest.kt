@@ -289,7 +289,7 @@ class HealPaintingTest {
         node().performTouchInput { moveTo(at(200.0, 100.0)); up() }
         waitUntil { inpainter.calls == 1 }
         val hole = maskBounds(inpainter.hole, inpainter.width, inpainter.hole.size / inpainter.width)!!
-        val diameter = 60 / oldView.scale
+        val diameter = model.ui.value.settings.sizeScreen / oldView.scale
         assertEquals(100 + diameter, hole.w.toDouble(), 3.0)
         assertEquals(diameter, hole.h.toDouble(), 3.0)
         model.cancelFill()
