@@ -17,6 +17,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 enum class ImageFormat(val mimeType: String, val extension: String) {
     PNG("image/png", "png"),
@@ -106,11 +107,18 @@ suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: Renderin
 
 private const val DAY_MS = 24 * 60 * 60 * 1000L
 
-/** Writes the image to a file other apps can read through [FileProvider]. */
-suspend fun shareImage(context: Context, image: Rendering): Uri = withContext(Dispatchers.IO) {
-    // res/xml/shared_files.xml names the same folder.
-    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
-    folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.delete() }
+/** Folders of the cache that res/xml/shared_files.xml opens to other apps. */
+const val SHARED_FOLDER = "shared"
+
+/** Separate, because what is on the clipboard has to last until the next copy. */
+const val CLIPBOARD_FOLDER = "clipboard"
+
+/** Writes the image to a file other apps can read through [FileProvider], and deletes old files from the same folder. */
+suspend fun shareImage(context: Context, image: Rendering, parent: String = SHARED_FOLDER): Uri = withContext(Dispatchers.IO) {
+    val shared = File(context.cacheDir, parent)
+    shared.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.deleteRecursively() }
+    // Another app can still be reading an earlier file of the same name.
+    val folder = File(shared, UUID.randomUUID().toString()).apply { mkdirs() }
     val file = File(folder, image.name.replace('/', '_'))
     image.encode(file)
     FileProvider.getUriForFile(context, "${context.packageName}.files", file)

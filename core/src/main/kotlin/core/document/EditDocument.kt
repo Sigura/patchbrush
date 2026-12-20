@@ -4,6 +4,7 @@ import core.IntRect
 import core.LRect
 import core.intersect
 import core.layer.unionRect
+import core.mask.maskBounds
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -175,6 +176,12 @@ class EditDocument<S : PixelSurface>(
         structural { copy(layers = layers.filterIndexed { i, _ -> i != index }, activeIndex = max(0, index - 1)) }
     }
 
+    /** Makes the whole active layer transparent. */
+    fun clearActive() = structural {
+        val cleared = active.copy(surface = surfaces.create(active.surface.width, active.surface.height))
+        copy(layers = layers.replaced(activeIndex, cleared))
+    }
+
     fun moveLayer(from: Int, to: Int) {
         if (from == to || from !in layers.indices || to !in layers.indices) return
         structural { copy(layers = layers.toMutableList().apply { add(to, removeAt(from)) }, activeIndex = to) }
@@ -262,17 +269,32 @@ class EditDocument<S : PixelSurface>(
         return if (layers.any { it.surface === flat }) surfaces.copy(flat) else flat
     }
 
+    /** The part of the document that a copy of a layer takes: all of the layer, or what `mask` selects of it. Null when they do not meet. */
+    fun copyArea(index: Int, mask: ByteArray?): IntRect? {
+        val box = layers[index].box
+        return if (mask == null) box else maskBounds(mask, width, height)?.let { intersect(it, box) }
+    }
+
+    /** One layer in `area`, see [copyArea], also when it is hidden. Transparent where `mask` selects nothing. */
+    fun copyLayer(index: Int, area: IntRect, mask: ByteArray?): S {
+        val layer = layers[index]
+        return render(listOf(layer.copy(place = layer.box.toPlace(), visible = true)), area, mask)
+    }
+
     private fun isCovered(layers: List<Layer<S>>, area: IntRect) = layers.any {
         val p = it.place
         it.visible && it.surface.isOpaque &&
             p.x <= area.x && p.y <= area.y && p.x + p.w >= area.x + area.w && p.y + p.h >= area.y + area.h
     }
 
-    private fun render(layers: List<Layer<S>>, area: IntRect): S {
-        val out = surfaces.create(area.w, area.h, isCovered(layers, area))
+    private fun render(layers: List<Layer<S>>, area: IntRect, mask: ByteArray? = null): S {
+        val out = surfaces.create(area.w, area.h, mask == null && isCovered(layers, area))
         for (y in 0 until area.h step STRIP) {
             val h = min(STRIP, area.h - y)
-            out.write(IntRect(0, y, area.w, h), composite(layers, IntRect(area.x, area.y + y, area.w, h)))
+            val strip = IntRect(area.x, area.y + y, area.w, h)
+            val pixels = composite(layers, strip)
+            if (mask != null) keepSelected(pixels, strip, mask, width)
+            out.write(IntRect(0, y, area.w, h), pixels)
         }
         return out
     }

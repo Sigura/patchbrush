@@ -5,6 +5,7 @@ import core.LRect
 import core.Point
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class Corner(private val right: Boolean, private val bottom: Boolean) {
     NW(false, false), NE(true, false), SE(true, true), SW(false, true);
@@ -33,6 +34,17 @@ fun resizeByCorner(start: LRect, corner: Corner, px: Double, py: Double, keepAsp
 
 /** Uniform scale ≤ 1 that makes w×h fit into maxW×maxH. */
 fun fitScale(w: Double, h: Double, maxW: Double, maxH: Double): Double = min(1.0, min(maxW / w, maxH / h))
+
+/**
+ * Where a new w×h layer goes: around `at`, or in the middle of the document. It is made smaller when
+ * it is larger than the document, and its centre stays inside.
+ */
+fun pastedPlace(w: Int, h: Int, docW: Int, docH: Int, at: Point? = null): LRect {
+    val scale = fitScale(w.toDouble(), h.toDouble(), docW.toDouble(), docH.toDouble())
+    val x = at?.x?.coerceIn(0.0, docW.toDouble()) ?: (docW / 2.0)
+    val y = at?.y?.coerceIn(0.0, docH.toDouble()) ?: (docH / 2.0)
+    return LRect((x - w * scale / 2).roundToInt().toDouble(), (y - h * scale / 2).roundToInt().toDouble(), w * scale, h * scale)
+}
 
 fun flipRect(r: LRect, horizontal: Boolean, docW: Double, docH: Double): LRect =
     if (horizontal) r.copy(x = docW - r.x - r.w) else r.copy(y = docH - r.y - r.h)

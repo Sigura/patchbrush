@@ -1,6 +1,7 @@
 package com.patchbrush.editor
 
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -35,9 +36,9 @@ import core.inpaint.maskRegion
 import core.layer.Corner
 import core.layer.cropResult
 import core.layer.fitRatio
-import core.layer.fitScale
 import core.layer.handleAt
 import core.layer.moveFrame
+import core.layer.pastedPlace
 import core.layer.resizeByCorner
 import core.layer.resizeFrame
 import core.mask.MaskOp
@@ -75,6 +76,7 @@ class EditorViewModel(
     private val load: suspend (Uri) -> EditorImage,
     private val write: suspend (Rendering, Uri) -> Unit,
     private val share: suspend (Rendering) -> Uri,
+    private val toClipboard: suspend (Rendering) -> Unit,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
@@ -167,6 +169,12 @@ class EditorViewModel(
         }
     }
 
+    /** `release` gives up the access to the file. */
+    fun openDropped(uri: Uri, release: () -> Unit) {
+        open(uri)
+        openJob?.invokeOnCompletion { release() }
+    }
+
     /** Opens an image that another app sent; asks first when there are unsaved changes. */
     fun offer(uri: Uri) = if (ui.value.dirty) state.update { it.copy(offered = uri) } else open(uri)
 
@@ -223,10 +231,14 @@ class EditorViewModel(
 
     fun removeLayer(index: Int) = step { it.removeLayer(index) }
 
-    /** Adds the image as a layer, made smaller when it is larger than the document. */
-    fun pasteLayer(uri: Uri) {
-        val image = canvas.image ?: return
-        if (ui.value.busy) return
+    /**
+     * Adds the image as a layer, made smaller when it is larger than the document. It goes around
+     * `at`, in image coordinates, or in the middle. `release` gives up the access to the file.
+     */
+    fun pasteLayer(uri: Uri, at: Point? = null, release: () -> Unit = {}) {
+        val image = canvas.image
+        if (image == null || ui.value.busy) return release()
+        val failed = if (at == null) R.string.paste_failed else R.string.drop_failed
         state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
             try {
@@ -235,25 +247,90 @@ class EditorViewModel(
                 withContext(Dispatchers.Default) {
                     val document = image.document
                     val surface = image.surfaceOf(pasted.document.active.surface).also { it.reduce() }
-                    val scale = fitScale(
-                        surface.width.toDouble(), surface.height.toDouble(), document.width.toDouble(), document.height.toDouble(),
-                    )
-                    val w = surface.width * scale
-                    val h = surface.height * scale
-                    val place = LRect(((document.width - w) / 2).roundToInt().toDouble(), ((document.height - h) / 2).roundToInt().toDouble(), w, h)
+                    val k = document.width.toDouble() / image.width
+                    val place = pastedPlace(surface.width, surface.height, document.width, document.height, at?.let { Point(it.x * k, it.y * k) })
                     document.addLayer(pasted.source?.name.orEmpty(), surface, place)
                 }
                 documentChanged(image)
             } catch (_: IOException) {
-                showMessage(R.string.paste_failed)
+                showMessage(failed)
             } catch (_: SecurityException) {
-                showMessage(R.string.paste_failed)
+                showMessage(failed)
             } catch (_: OutOfMemoryError) {
                 showMessage(R.string.undo_out_of_memory)
             } finally {
                 state.update { it.copy(busy = false) }
             }
+        }.invokeOnCompletion { release() }
+    }
+
+    /** Copies what is selected of the active layer, or all of it when nothing is selected. */
+    fun copy() {
+        viewModelScope.launch {
+            copying { image ->
+                toClipboard(renderCopy(image, image.document.activeIndex, canvas.selection?.mask) ?: return@copying)
+                // Newer versions show the copy themselves.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showMessage(R.string.copied)
+            }
         }
+    }
+
+    /** Like [copy], and then removes it. The only layer stays and becomes transparent. */
+    fun cut() {
+        viewModelScope.launch {
+            copying { image ->
+                val document = image.document
+                val mask = canvas.selection?.mask
+                toClipboard(renderCopy(image, document.activeIndex, mask) ?: return@copying)
+                withContext(Dispatchers.Default) {
+                    when {
+                        mask != null -> document.edit { clearedPixels(it, mask, document.width) }
+                        document.layers.size > 1 -> document.removeLayer(document.activeIndex)
+                        else -> document.clearActive()
+                    }
+                    document.layers.forEach { it.surface.reduce() }
+                }
+                documentChanged(image)
+            }
+        }
+    }
+
+    /** The file of a layer, for other apps. Null when there is none; a message then tells why. */
+    suspend fun exportLayer(index: Int): Uri? {
+        var uri: Uri? = null
+        copying { image -> uri = renderCopy(image, index, mask = null)?.let { share(it) } }
+        return uri
+    }
+
+    /** Keeps other edits away while `action` reads the pixels. */
+    private suspend fun copying(action: suspend (EditorImage) -> Unit) {
+        val image = canvas.image ?: return
+        if (ui.value.busy) return
+        state.update { it.copy(busy = true, message = null) }
+        try {
+            strokeJob?.join()
+            selecting.children.forEach { it.join() }
+            if (canvas.image === image) action(image)
+        } catch (_: IOException) {
+            showMessage(R.string.copy_failed)
+        } catch (_: OutOfMemoryError) {
+            showMessage(R.string.undo_out_of_memory)
+        } finally {
+            state.update { it.copy(busy = false) }
+        }
+    }
+
+    /** Null when there is nothing to copy or too much; a message then tells which. */
+    private suspend fun renderCopy(image: EditorImage, index: Int, mask: ByteArray?): Rendering? {
+        val document = image.document
+        val area = withContext(Dispatchers.Default) { document.copyArea(index, mask) }
+        if (area == null || !image.limits.bitmap.allows(area.w, area.h)) {
+            showMessage(if (area == null) R.string.copy_empty else R.string.copy_too_large)
+            return null
+        }
+        val bitmap = withContext(Dispatchers.Default) { document.copyLayer(index, area, mask).tiles.single().surface.bitmap }
+        val name = document.layers[index].name.ifEmpty { image.source?.name ?: "image" }.substringBeforeLast('.')
+        return Rendering(bitmap, "$name.png", ImageFormat.PNG, quality = 100, source = null)
     }
 
     private fun documentChanged(image: EditorImage) {

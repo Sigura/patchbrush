@@ -95,6 +95,9 @@ enum class Shortcut(
     REDO(ShortcutGroup.EDIT, R.string.redo, KeyContext.ANY, listOf(ctrl(Key.Z, shift = true), ctrl(Key.Y)), repeats = true),
     SAVE(ShortcutGroup.EDIT, R.string.save, KeyContext.ANY, listOf(ctrl(Key.S))),
     SAVE_AS(ShortcutGroup.EDIT, R.string.save_as, KeyContext.ANY, listOf(ctrl(Key.S, shift = true))),
+    CUT(ShortcutGroup.EDIT, R.string.cut, KeyContext.ANY, listOf(ctrl(Key.X))),
+    COPY(ShortcutGroup.EDIT, R.string.copy, KeyContext.ANY, listOf(ctrl(Key.C))),
+    PASTE(ShortcutGroup.EDIT, R.string.paste_as_layer, KeyContext.ANY, listOf(ctrl(Key.V))),
     SELECT_ALL(ShortcutGroup.EDIT, R.string.shortcut_select_all, KeyContext.ANY, listOf(ctrl(Key.A))),
     INVERT_SELECTION(ShortcutGroup.EDIT, R.string.shortcut_invert_selection, KeyContext.ANY, listOf(ctrl(Key.I, shift = true))),
     DESELECT(ShortcutGroup.EDIT, R.string.selection_none, KeyContext.SELECTION, listOf(ctrl(Key.D), Chord(Key.Escape))),
@@ -219,6 +222,9 @@ class ShortcutKeys(
             Shortcut.REDO -> if (ui.canRedo) actions.redo()
             Shortcut.SAVE -> if (ui.dirty && !ui.saving) actions.save()
             Shortcut.SAVE_AS -> if (ui.dirty && !ui.saving) actions.saveAs()
+            Shortcut.CUT -> actions.cut()
+            Shortcut.COPY -> actions.copy()
+            Shortcut.PASTE -> actions.pasteLayer()
             Shortcut.SELECT_ALL -> actions.selectAll()
             Shortcut.INVERT_SELECTION -> actions.invertSelection()
             Shortcut.DESELECT -> actions.deselect()
