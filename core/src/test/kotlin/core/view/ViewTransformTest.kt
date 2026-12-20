@@ -62,4 +62,11 @@ class ViewTransformTest {
         assertEquals(t.scale, after.scale, 0.0)
         assertPoint(centre.x, centre.y, after.toImage(Point(1000.0, 500.0)))
     }
+
+    @Test
+    fun aSmallImageCanBeShownAt100Percent() {
+        val b = ViewBounds(400.0, 300.0, 1600.0, 1200.0)
+        assertEquals(1.0, b.zoom(b.fit, 0.25, Point(800.0, 600.0), 0.0, 0.0, 96.0).scale, 1e-9)
+        assertEquals(1.0, b.zoom(b.fit, 0.1, Point(800.0, 600.0), 0.0, 0.0, 96.0).scale, 1e-9)
+    }
 }

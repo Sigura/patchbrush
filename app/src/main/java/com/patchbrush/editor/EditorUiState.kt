@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import com.patchbrush.R
 import core.mask.MaskOp
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
     PAN(R.string.tool_pan),
@@ -95,6 +100,12 @@ data class ToolSettings(
     fun withColor(color: Int) = copy(color = color, recentColors = (listOf(color) + (recentColors - color)).take(RECENT_COLORS))
 
     fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
+
+    /** One step of about 15%, and at least one whole unit. */
+    fun resized(larger: Boolean): ToolSettings {
+        val next = if (larger) max((size * 1.15f).roundToInt(), floor(size).toInt() + 1) else min((size / 1.15f).roundToInt(), ceil(size).toInt() - 1)
+        return withSize(next.toFloat().coerceIn(sizes))
+    }
 
     /** Brush diameter in image pixels at a zoom of `scale` on a screen with `density` pixels per dp. */
     fun diameterInImage(scale: Double, density: Float): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen * density / scale else sizeImage.toDouble()

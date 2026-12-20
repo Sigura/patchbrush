@@ -165,7 +165,7 @@ private fun Modifier.canvasPointerInput(
                     val delta = change.scrollDelta
                     if (event.keyboardModifiers.isCtrlPressed) {
                         val levels = zoomLimit.allowed(-delta.y, change.uptimeMillis)
-                        canvas.zoomBy(1.15f.pow(levels), change.position.x, change.position.y)
+                        canvas.zoomBy(ZOOM_STEP.pow(levels), change.position.x, change.position.y)
                     } else if (event.keyboardModifiers.isShiftPressed) {
                         canvas.panBy(-(delta.x + delta.y) * wheelStep, 0f)
                     } else {

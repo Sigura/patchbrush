@@ -38,7 +38,7 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (U
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
     val newWindow = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) onNewWindow(it) }
     val layout = editorLayout(with(LocalDensity.current) { currentWindowSize().width.toDp() })
-    val severalWindows = rememberIsDesktop() || layout != EditorLayout.COMPACT
+    val severalWindows = severalWindows(rememberIsDesktop(), layout)
     val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.open(it) }
     val image = model.canvas.image
     val saveAs = rememberLauncherForActivityResult(CreateDocument((image?.format ?: ImageFormat.PNG).mimeType)) { if (it != null) model.save(it) else model.cancelSave() }
@@ -120,6 +120,8 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (U
         moveLayer = model::moveLayer,
         mergeLayerDown = model::mergeLayerDown,
         removeLayer = model::removeLayer,
+        nudgeLayer = model::nudgeLayer,
+        endNudge = model::endNudge,
         pasteLayer = {
             val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
             val uri = clip?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
@@ -138,6 +140,8 @@ fun editorLayout(width: Dp): EditorLayout = when {
     width < 1600.dp -> EditorLayout.EXPANDED
     else -> EditorLayout.EXTRA_LARGE
 }
+
+fun severalWindows(isDesktop: Boolean, layout: EditorLayout) = isDesktop || layout != EditorLayout.COMPACT
 
 @Composable
 fun EditorTheme(content: @Composable () -> Unit) =

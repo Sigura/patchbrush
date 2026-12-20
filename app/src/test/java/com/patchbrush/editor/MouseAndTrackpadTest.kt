@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -128,6 +129,10 @@ class MouseAndTrackpadTest {
 
         node().performMouseInput { rightClick(at(150.0, 150.0)) }
         menuItem("Fill").assertIsEnabled()
+        for ((text, keys) in mapOf(
+            "Undo" to "Ctrl+Z", "Redo" to "Ctrl+Shift+Z", "Fill" to "Shift+Backspace", "Clear" to "Delete",
+            "Invert" to "Ctrl+Shift+I", "Deselect" to "Ctrl+D",
+        )) menuItem(text).assert(hasText(keys))
         menuItem("Clear").performClick()
         waitUntil { model.ui.value.run { canUndo && !busy } }
         val cleared = image.pixels()
@@ -228,17 +233,17 @@ class MouseAndTrackpadTest {
     }
 
     @Test
-    fun aTooltipNamesTheButtonUnderTheMouse() {
+    fun aTooltipNamesTheButtonUnderTheMouseAndItsKey() {
         show(Tool.PAN)
         val button = rule.onNodeWithContentDescription("Hold to compare")
         button.performMouseInput { moveTo(center) }
         rule.mainClock.advanceTimeBy(400)
-        rule.onNodeWithText("Hold to compare").assertDoesNotExist()
+        rule.onNodeWithText("Hold to compare (\\)").assertDoesNotExist()
         rule.mainClock.advanceTimeBy(400)
-        rule.onNodeWithText("Hold to compare").assertExists()
+        rule.onNodeWithText("Hold to compare (\\)").assertExists()
         // Compose misses the first move out of a button while its tooltip is open.
         node().performMouseInput { moveTo(center); moveBy(Offset(5f, 5f)) }
-        waitUntil { rule.onAllNodesWithText("Hold to compare").fetchSemanticsNodes().isEmpty() }
+        waitUntil { rule.onAllNodesWithText("Hold to compare (\\)").fetchSemanticsNodes().isEmpty() }
     }
 
     /** A trackpad event as Android 14 sends it: a mouse whose pointers are fingers. Positions are on the canvas. */

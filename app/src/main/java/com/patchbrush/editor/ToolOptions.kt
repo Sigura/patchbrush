@@ -210,7 +210,7 @@ internal fun ValueSlider(
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
-        Slider(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = range, steps = steps)
+        Slider(value, onChange, Modifier.weight(1f).focusRing().semantics { contentDescription = name }, valueRange = range, steps = steps)
         Text(text, Modifier.padding(start = 8.dp).width(56.dp), style = MaterialTheme.typography.labelMedium)
     }
 }

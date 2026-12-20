@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
@@ -92,6 +93,9 @@ class EditorViewModel(
     /** Follows the finger with the crop frame or the layer it has grabbed. */
     private var dragged: ((Point) -> Unit)? = null
     private var cropBefore: LRect? = null
+
+    /** Where the arrow keys moved the layer, while that is being made a step. */
+    private var nudged: LRect? = null
 
     /** Remembers where the clone stamp was, for a stroke that is taken back. */
     private class Painting(val points: Channel<Point>, val job: Job, val cloneSource: Point?, val cloneOffset: Point?)
@@ -385,6 +389,32 @@ class EditorViewModel(
                 resizeByCorner(start, corner.first, corner.second.x + dx, corner.second.y + dy, keepAspect = true)
             }
             if (image.document.allows(place)) canvas.movedTo = place
+        }
+    }
+
+    /** Moves the active layer on the screen. [endNudge] makes one step of all moves since the last one. */
+    fun nudgeLayer(dx: Int, dy: Int) {
+        val image = canvas.image ?: return
+        if (ui.value.busy && nudged == null) return
+        val from = canvas.movedTo ?: image.document.active.place
+        val place = from.copy(x = from.x + dx, y = from.y + dy)
+        if (image.document.allows(place)) canvas.movedTo = place
+    }
+
+    fun endNudge() {
+        // A drag makes its own step when the pointer is released.
+        if (canvas.movedTo == null || dragged != null) return
+        viewModelScope.launch {
+            // The step before this one can still be running.
+            ui.first { !it.busy }
+            val place = canvas.movedTo ?: return@launch
+            if (dragged != null) return@launch
+            nudged = place
+            step(after = {
+                nudged = null
+                // Keys pressed meanwhile have moved it on.
+                if (canvas.movedTo == place) canvas.movedTo = null
+            }) { it.setPlace(it.activeIndex, place) }
         }
     }
 

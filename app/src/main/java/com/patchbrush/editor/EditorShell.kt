@@ -87,13 +87,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -147,6 +158,8 @@ class EditorActions(
     val mergeLayerDown: (Int) -> Unit = {},
     val removeLayer: (Int) -> Unit = {},
     val pasteLayer: () -> Unit = {},
+    val nudgeLayer: (Int, Int) -> Unit = { _, _ -> },
+    val endNudge: () -> Unit = {},
     val messageShown: (Message) -> Unit = {},
     val openOffered: (Uri) -> Unit = {},
     val saveThenOpen: (Uri) -> Unit = {},
@@ -175,6 +188,11 @@ private val Tool.icon: ImageVector
 fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout: EditorLayout, actions: EditorActions) {
     var leave by remember { mutableStateOf<(() -> Unit)?>(null) }
     var layersOpen by rememberSaveable { mutableStateOf(false) }
+    var helpOpen by rememberSaveable { mutableStateOf(false) }
+    val canvasFocus = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    var canvasFocused by remember { mutableStateOf(false) }
+    val keys = ShortcutKeys(ui, canvas, input, actions, canvasFocused, canvasFocus::requestFocus) { helpOpen = true }
     var backProgress by remember { mutableFloatStateOf(0f) }
     val confirmThen = { action: () -> Unit -> if (ui.dirty) leave = action else action() }
 
@@ -189,19 +207,30 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
         }
     }
 
+    // Keys only arrive while something has the focus, and a focused button can disappear.
+    LaunchedEffect(hasFocus) {
+        if (hasFocus) return@LaunchedEffect
+        canvas.comparing = false
+        actions.endNudge()
+        canvasFocus.requestFocus()
+    }
+
     Surface(Modifier.fillMaxSize()) {
         Column(
-            Modifier.graphicsLayer {
+            Modifier.onFocusChanged { hasFocus = it.hasFocus }.onKeyEvent(keys::onKey).graphicsLayer {
                 scaleX = 1f - 0.08f * backProgress
                 scaleY = scaleX
             },
         ) {
-            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED, actions, confirmThen)
+            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED, actions, confirmThen) { helpOpen = true }
             // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
             Row(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
                 Column(Modifier.weight(1f)) {
-                    CanvasArea(ui, canvas, input, actions, Modifier.weight(1f))
+                    CanvasArea(
+                        ui, canvas, input, actions, Modifier.weight(1f),
+                        Modifier.focusRequester(canvasFocus).onFocusChanged { canvasFocused = it.isFocused },
+                    )
                     if (layout < EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
                 }
                 if (layout >= EditorLayout.EXPANDED) SidePane(ui, canvas, actions, layers = layout == EditorLayout.EXPANDED)
@@ -225,6 +254,7 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
         }
     }
     SaveStepDialog(ui.saveStep, canvas.image, actions)
+    if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null)) { helpOpen = false }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
     ui.offered?.let {
@@ -234,7 +264,9 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean, actions: EditorActions, confirmThen: (() -> Unit) -> Unit) {
+private fun EditorTopBar(
+    ui: EditorUiState, canvas: CanvasState, labels: Boolean, actions: EditorActions, confirmThen: (() -> Unit) -> Unit, onHelp: () -> Unit,
+) {
     val press = remember { MutableInteractionSource() }
     val comparing by press.collectIsPressedAsState()
     LaunchedEffect(comparing) { canvas.comparing = comparing }
@@ -243,9 +275,9 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
         title = {},
         navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, labels) { confirmThen(actions.exit) } },
         actions = {
-            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, onClick = actions.undo)
-            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo && !ui.busy, onClick = actions.redo)
-            BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, press) {}
+            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, Shortcut.UNDO, onClick = actions.undo)
+            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo && !ui.busy, Shortcut.REDO, onClick = actions.redo)
+            BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, Shortcut.COMPARE, press) {}
             Box {
                 BarButton(Icons.Outlined.Save, R.string.save_menu, labels) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -265,6 +297,7 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
                     MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
                     MenuItem(R.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
                     actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
+                    MenuItem(R.string.shortcuts, true) { menuOpen = false; onHelp() }
                 }
             }
         },
@@ -275,10 +308,30 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
 }
 
 @Composable
-private fun MenuItem(label: Int, enabled: Boolean, onClick: () -> Unit) =
-    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick, modifier = Modifier.hand(), enabled = enabled)
+private fun MenuItem(label: Int, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(stringResource(label)) }, onClick = onClick, modifier = Modifier.hand(),
+    trailingIcon = shortcut?.let { { Text(it.chords.first().text) } }, enabled = enabled,
+)
 
-internal fun Modifier.hand() = pointerHoverIcon(PointerIcon.Hand)
+/** For everything that can be clicked. */
+internal fun Modifier.hand() = pointerHoverIcon(PointerIcon.Hand).focusRing()
+
+/** Shows which control the keyboard acts on. */
+internal fun Modifier.focusRing() = composed {
+    var focused by remember { mutableStateOf(false) }
+    val visible = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val color = MaterialTheme.colorScheme.onSurface
+    onFocusChanged { focused = it.isFocused }.drawWithContent {
+        drawContent()
+        if (!visible) return@drawWithContent
+        val width = 2.dp.toPx()
+        drawRoundRect(
+            color, Offset(width / 2, width / 2), Size(size.width - width, size.height - width), CornerRadius(8.dp.toPx()), Stroke(width),
+        )
+    }
+}
+
+private fun withKeys(label: String, shortcut: Shortcut?) = if (shortcut == null) label else "$label (${shortcut.keys})"
 
 private const val TOOLTIP_DELAY_MS = 500L
 
@@ -309,9 +362,10 @@ internal fun TipIconButton(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    shortcut: Shortcut? = null,
     interaction: MutableInteractionSource? = null,
     onClick: () -> Unit,
-) = Tip(label) {
+) = Tip(withKeys(label, shortcut)) {
     IconButton(onClick, Modifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
 }
 
@@ -321,17 +375,21 @@ private fun BarButton(
     label: Int,
     showLabel: Boolean,
     enabled: Boolean = true,
+    shortcut: Shortcut? = null,
     interaction: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ) {
     val text = stringResource(label)
     if (showLabel) {
-        TextButton(onClick, Modifier.hand(), enabled = enabled, interactionSource = interaction) {
-            Icon(icon, contentDescription = null, Modifier.padding(end = 8.dp))
-            Text(text)
+        val button = @Composable {
+            TextButton(onClick, Modifier.hand(), enabled = enabled, interactionSource = interaction) {
+                Icon(icon, contentDescription = null, Modifier.padding(end = 8.dp))
+                Text(text)
+            }
         }
+        if (shortcut == null) button() else Tip(withKeys(text, shortcut), button)
     } else {
-        TipIconButton(icon, text, enabled = enabled, interaction = interaction, onClick = onClick)
+        TipIconButton(icon, text, enabled = enabled, shortcut = shortcut, interaction = interaction, onClick = onClick)
     }
 }
 
@@ -359,7 +417,7 @@ private fun BottomRail(selected: Tool, onSelect: (Tool) -> Unit) {
 private fun ToolButton(tool: Tool, selected: Boolean, onSelect: (Tool) -> Unit) {
     val name = stringResource(tool.label)
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Tip(name) {
+    Tip(withKeys(name, Shortcut.of(tool))) {
         Column(
             Modifier
                 .testTag("tool-${tool.name}")
@@ -383,10 +441,12 @@ private fun ToolButton(tool: Tool, selected: Boolean, onSelect: (Tool) -> Unit) 
 }
 
 @Composable
-private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier) {
+private fun CanvasArea(
+    ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier, canvasModifier: Modifier,
+) {
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     Box(modifier) {
-        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input, onMenu = { if (canvas.image != null) menuAt = it })
+        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier)
         val image = canvas.image
         if (image == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -415,17 +475,18 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
 @Composable
 private fun CanvasMenu(ui: EditorUiState, actions: EditorActions, onClose: () -> Unit) {
     @Composable
-    fun Item(label: Int, enabled: Boolean, action: () -> Unit) = MenuItem(label, enabled && !ui.busy) { onClose(); action() }
+    fun Item(label: Int, enabled: Boolean, action: () -> Unit, shortcut: Shortcut? = null) =
+        MenuItem(label, enabled && !ui.busy, shortcut) { onClose(); action() }
     DropdownMenu(expanded = true, onDismissRequest = onClose, Modifier.testTag("canvas-menu")) {
-        Item(R.string.undo, ui.canUndo, actions.undo)
-        Item(R.string.redo, ui.canRedo, actions.redo)
+        Item(R.string.undo, ui.canUndo, actions.undo, Shortcut.UNDO)
+        Item(R.string.redo, ui.canRedo, actions.redo, Shortcut.REDO)
         Item(R.string.paste_as_layer, true, actions.pasteLayer)
         if (ui.selectionPresent) {
             HorizontalDivider()
-            Item(R.string.selection_fill, true, actions.fillSelection)
-            Item(R.string.selection_clear, true, actions.clearSelection)
-            Item(R.string.selection_invert, true, actions.invertSelection)
-            Item(R.string.selection_none, true, actions.deselect)
+            Item(R.string.selection_fill, true, actions.fillSelection, Shortcut.FILL_SELECTION)
+            Item(R.string.selection_clear, true, actions.clearSelection, Shortcut.CLEAR_SELECTION)
+            Item(R.string.selection_invert, true, actions.invertSelection, Shortcut.INVERT_SELECTION)
+            Item(R.string.selection_none, true, actions.deselect, Shortcut.DESELECT)
         }
     }
 }
@@ -473,6 +534,7 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
             settings.size,
             { onChange(settings.withSize(it)) },
             Modifier
+                .focusRing()
                 .semantics { contentDescription = name }
                 .graphicsLayer {
                     rotationZ = 270f
@@ -568,5 +630,27 @@ private fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () ->
                 TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.cancel)) }
             }
         },
+    )
+}
+
+@Composable
+private fun ShortcutsDialog(available: List<Shortcut>, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.shortcuts)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for ((group, shortcuts) in available.groupBy { it.group }) {
+                    Text(stringResource(group.label), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+                    for (shortcut in shortcuts) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(stringResource(shortcut.label), Modifier.weight(1f))
+                            Text(shortcut.keys, Modifier.weight(1f).padding(start = 16.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
     )
 }
