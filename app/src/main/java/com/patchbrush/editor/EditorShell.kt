@@ -13,8 +13,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -114,6 +117,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -122,6 +126,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.patchbrush.R
@@ -133,6 +139,9 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
+
+/** A hinge that divides the window into two halves: `before` is the size of the upper or the left one, `after` of the other. */
+class Fold(val isTabletop: Boolean, val before: Dp, val hinge: Dp, val after: Dp)
 
 /** Shows the canvas in a window of its own. */
 typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
@@ -209,9 +218,14 @@ private val Tool.icon: ImageVector
 @Composable
 fun EditorShell(
     ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout: EditorLayout, actions: EditorActions, canvasWindow: CanvasWindow? = null,
+    fold: Fold? = null, isShort: Boolean = false,
 ) {
+    val isTabletop = fold?.isTabletop == true
+    val isBook = fold?.isTabletop == false
+    val hidesStrip = isShort && layout == EditorLayout.COMPACT && fold == null
     var leave by remember { mutableStateOf<(() -> Unit)?>(null) }
     var layersOpen by rememberSaveable { mutableStateOf(false) }
+    var stripOpen by rememberSaveable { mutableStateOf(false) }
     var helpOpen by rememberSaveable { mutableStateOf(false) }
     val canvasFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
@@ -255,34 +269,65 @@ fun EditorShell(
                 scaleY = scaleX
             },
         ) {
-            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED, actions, confirmThen) { helpOpen = true }
+            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen) { helpOpen = true }
             // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
-            Row(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-                if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
-                Column(Modifier.weight(1f)) {
-                    if (canvasWindow == null) {
-                        CanvasArea(
-                            ui, canvas, input, actions, Modifier.weight(1f),
-                            Modifier.focusRequester(canvasFocus).onFocusChanged { canvasFocused = it.isFocused },
-                        )
-                    } else {
-                        // Takes the focus in place of the canvas, so this window still gets keys.
-                        Box(Modifier.weight(1f).fillMaxWidth().focusRequester(canvasFocus).focusable())
+            Box(Modifier.weight(1f)) {
+                Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                    if (if (fold == null) layout != EditorLayout.COMPACT else isBook) SideRail(ui.tool, actions.selectTool)
+                    Column(Modifier.weight(1f)) {
+                        if (canvasWindow == null) {
+                            CanvasArea(
+                                ui, canvas, input, actions, Modifier.weight(1f),
+                                Modifier.focusRequester(canvasFocus).onFocusChanged { canvasFocused = it.isFocused },
+                            )
+                        } else {
+                            // Takes the focus in place of the canvas, so this window still gets keys.
+                            Box(Modifier.weight(1f).fillMaxWidth().focusRequester(canvasFocus).focusable())
+                        }
+                        if (fold == null && layout < EditorLayout.EXPANDED && !hidesStrip) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
                     }
-                    if (layout < EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
+                    if (isBook) {
+                        val insets = WindowInsets.safeDrawing.asPaddingValues()
+                        // A mirrored layout has the pane on the left.
+                        val half = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+                            fold!!.before - insets.calculateLeftPadding(LayoutDirection.Rtl)
+                        } else {
+                            fold!!.after - insets.calculateRightPadding(LayoutDirection.Ltr)
+                        }
+                        Spacer(Modifier.width(fold.hinge))
+                        SidePane(ui, canvas, actions, layers = true, Modifier.width(half))
+                    }
+                    if (fold == null && layout >= EditorLayout.EXPANDED) SidePane(ui, canvas, actions, layers = layout == EditorLayout.EXPANDED)
+                    if (fold == null && (layout == EditorLayout.MEDIUM && layersOpen || layout == EditorLayout.EXTRA_LARGE)) {
+                        LayersPane(ui, canvas, actions, Modifier.width(280.dp))
+                    }
                 }
-                if (layout >= EditorLayout.EXPANDED) SidePane(ui, canvas, actions, layers = layout == EditorLayout.EXPANDED)
-                if (layout == EditorLayout.MEDIUM && layersOpen || layout == EditorLayout.EXTRA_LARGE) {
-                    Surface(Modifier.width(280.dp).fillMaxHeight().testTag("layers-pane"), tonalElevation = 1.dp) {
-                        LayerList(
-                            ui, canvas, actions,
-                            Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
-                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
-                        )
+                if (hidesStrip && stripOpen) {
+                    // Over the canvas, which would have no room left next to it.
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        OptionsStrip(ui, canvas, actions, alwaysOpen = true) { layersOpen = !layersOpen }
                     }
                 }
             }
-            if (layout == EditorLayout.COMPACT) BottomRail(ui.tool, actions.selectTool)
+            if (isTabletop) {
+                Spacer(Modifier.height(fold!!.hinge))
+                Row(Modifier.height(fold.after).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                    val split = layout != EditorLayout.COMPACT
+                    SideRail(ui.tool, actions.selectTool)
+                    SidePane(ui, canvas, actions, layers = !split, Modifier.weight(1f))
+                    if (split) LayersPane(ui, canvas, actions, Modifier.weight(1f))
+                }
+            }
+            if (fold == null && layout == EditorLayout.COMPACT) {
+                BottomRail(ui.tool, actions.selectTool) {
+                    if (hidesStrip) {
+                        TipIconButton(Icons.Outlined.Tune, stringResource(if (stripOpen) R.string.hide_options else R.string.show_options)) { stripOpen = !stripOpen }
+                    }
+                }
+            }
         }
     }
 
@@ -292,7 +337,7 @@ fun EditorShell(
         }
     }
 
-    if (layersOpen && layout == EditorLayout.COMPACT) {
+    if (layersOpen && layout == EditorLayout.COMPACT && fold == null) {
         ModalBottomSheet(onDismissRequest = { layersOpen = false }) {
             LayerList(ui, canvas, actions, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
         }
@@ -449,12 +494,15 @@ private fun SideRail(selected: Tool, onSelect: (Tool) -> Unit) {
 }
 
 @Composable
-private fun BottomRail(selected: Tool, onSelect: (Tool) -> Unit) {
+private fun BottomRail(selected: Tool, onSelect: (Tool) -> Unit, before: @Composable () -> Unit) {
     Surface(Modifier.fillMaxWidth(), tonalElevation = 1.dp) {
         Row(
-            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .horizontalScroll(rememberScrollState()),
-        ) { Tool.entries.forEach { ToolButton(it, it == selected, onSelect) } }
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            before()
+            Row(Modifier.horizontalScroll(rememberScrollState())) { Tool.entries.forEach { ToolButton(it, it == selected, onSelect) } }
+        }
     }
 }
 
@@ -658,18 +706,20 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
 }
 
 @Composable
-private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, onLayers: () -> Unit) {
+private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, alwaysOpen: Boolean = false, onLayers: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth(), tonalElevation = 2.dp) {
         Column {
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(ui.tool.label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 TipIconButton(Icons.Outlined.Layers, stringResource(R.string.layers), onClick = onLayers)
-                val icon = if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess
-                TipIconButton(icon, stringResource(if (open) R.string.hide_options else R.string.show_options)) { open = !open }
+                if (!alwaysOpen) {
+                    val icon = if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess
+                    TipIconButton(icon, stringResource(if (open) R.string.hide_options else R.string.show_options)) { open = !open }
+                }
             }
             ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
-            if (open) {
+            if (open || alwaysOpen) {
                 ToolOptions(
                     ui.tool, ui.settings, actions.changeSettings,
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -680,8 +730,19 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
 }
 
 @Composable
-private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, layers: Boolean) {
-    Surface(Modifier.width(320.dp).fillMaxHeight().testTag("options-pane"), tonalElevation = 1.dp) {
+private fun LayersPane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier) {
+    Surface(modifier.fillMaxHeight().testTag("layers-pane"), tonalElevation = 1.dp) {
+        LayerList(
+            ui, canvas, actions,
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+        )
+    }
+}
+
+@Composable
+private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, layers: Boolean, modifier: Modifier = Modifier.width(320.dp)) {
+    Surface(modifier.fillMaxHeight().testTag("options-pane"), tonalElevation = 1.dp) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
