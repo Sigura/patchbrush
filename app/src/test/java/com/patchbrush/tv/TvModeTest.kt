@@ -34,9 +34,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.patchbrush.editor.CountingInpainter
 import com.patchbrush.editor.EditorImage
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.ImageSource
+import com.patchbrush.editor.RectangleShape
 import com.patchbrush.editor.ShadowRemote
 import com.patchbrush.editor.Tool
 import com.patchbrush.editor.bitmap
@@ -44,7 +46,11 @@ import com.patchbrush.editor.draw
 import com.patchbrush.editor.saveScreenshot
 import com.patchbrush.editor.testImage
 import com.patchbrush.editor.testModel
+import core.LRect
+import core.inpaint.InpaintOptions
+import core.inpaint.Inpainter
 import java.io.File
+import kotlin.math.pow
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,7 +147,15 @@ class TvModeTest {
     private val broken = mutableSetOf<Uri>()
     private var loadGate = CompletableDeferred(Unit)
     private var writeGate = CompletableDeferred(Unit)
+    private var fillGate = CompletableDeferred(Unit)
+    private val inpainter = CountingInpainter(object : Inpainter {
+        override suspend fun fill(rgba: ByteArray, w: Int, h: Int, hole: ByteArray, opts: InpaintOptions, progress: (Float) -> Unit): ByteArray {
+            fillGate.await()
+            return ByteArray(rgba.size) { -1 }
+        }
+    })
     private val model = testModel(
+        inpainter,
         load = { uri ->
             loadGate.await()
             if (uri in broken) throw java.io.IOException("broken")
@@ -157,9 +171,9 @@ class TvModeTest {
     private val ui get() = model.ui.value
     private val size get() = canvas.image!!.document.run { width to height }
 
-    private fun show(allowed: Boolean = true) {
+    private fun show(allowed: Boolean = true, removesAreas: Boolean = false) {
         if (allowed) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
-        rule.setContent { EditorScreen(model, onSaved = {}, onNewWindow = {}, onExit = {}, library = library, reviews = reviews) }
+        rule.setContent { EditorScreen(model, onSaved = {}, onNewWindow = {}, onExit = {}, library = library, reviews = reviews, removesAreas = removesAreas) }
         rule.waitForIdle()
     }
 
@@ -209,8 +223,8 @@ class TvModeTest {
         rule.waitForIdle()
     }
 
-    private fun open() {
-        show()
+    private fun open(removesAreas: Boolean = false) {
+        show(removesAreas = removesAreas)
         ok()
         waitForImage(1)
     }
@@ -218,7 +232,7 @@ class TvModeTest {
     private fun action(name: String) {
         if (rule.onAllNodes(hasText(name)).fetchSemanticsNodes().isEmpty()) ok()
         // To the left end of the row first.
-        repeat(6) { left() }
+        repeat(7) { left() }
         goTo(name, KeyEvent.KEYCODE_DPAD_RIGHT)
         ok()
         waitUntil { !ui.busy && !ui.saving }
@@ -427,6 +441,64 @@ class TvModeTest {
         waitUntil { !ui.saving }
         assertEquals(listOf(FakeLibrary.uri(1)), written)
         assertNull(model.opened.value)
+    }
+
+    private val area get() = (canvas.dragged as RectangleShape).rect
+
+    @Test
+    fun theArrowsPlaceAnAreaAndOkRemovesIt() {
+        open(removesAreas = true)
+        action("Remove area")
+        assertEquals(LRect(170.0, 120.0, 60.0, 60.0), area)
+        screenshot("tv-area")
+        assertReadable()
+        right()
+        up()
+        assertEquals("a quarter of its size", LRect(185.0, 105.0, 60.0, 60.0), area)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 10)
+        assertEquals("a long press does not move it", 215.0, area.x + area.w / 2, 1e-6)
+        assertEquals(60 * 1.05.pow(10), area.w, 1e-6)
+        assertEquals(60.0, area.h, 1e-6)
+        press(KeyEvent.KEYCODE_DPAD_UP, repeats = 3)
+        assertTrue(area.h < 60)
+        ok()
+        waitUntil { ui.dirty && !ui.busy }
+        rule.waitForIdle()
+        assertEquals(1, inpainter.calls)
+        assertEquals("Remove area", focused)
+        assertNull(canvas.dragged)
+        assertNull(canvas.selection)
+        model.undo()
+        waitUntil { !ui.busy }
+        assertFalse("one step", ui.dirty)
+    }
+
+    @Test
+    fun backCancelsTheAreaAndARunningFill() {
+        open(removesAreas = true)
+        action("Remove area")
+        back()
+        assertNull(canvas.dragged)
+        assertEquals("Remove area", focused)
+        assertEquals(0, inpainter.calls)
+        fillGate = CompletableDeferred()
+        ok()
+        ok()
+        waitUntil { inpainter.calls == 1 }
+        back()
+        waitUntil { !ui.busy }
+        rule.waitForIdle()
+        assertEquals("Remove area", focused)
+        assertFalse(ui.dirty)
+        assertNull(canvas.dragged)
+        assertNull(canvas.selection)
+    }
+
+    @Test
+    fun onlyTheDebugActivityRemovesAreas() {
+        open()
+        ok()
+        rule.onNodeWithText("Remove area").assertDoesNotExist()
     }
 
     /** Opens the folder with 5 images and starts its review. */

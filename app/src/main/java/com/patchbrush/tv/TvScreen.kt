@@ -34,7 +34,8 @@ private const val OVERSCAN = 0.05f
  */
 @Composable
 fun TvScreen(
-    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, reviews: ReviewStore, onLeave: (() -> Unit)? = null,
+    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, reviews: ReviewStore,
+    removesAreas: Boolean = false, onLeave: (() -> Unit)? = null,
 ) {
     val opened by model.opened.collectAsStateWithLifecycle()
     var folder by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -80,7 +81,7 @@ fun TvScreen(
                         onReview = { reviewing = it }, onLeave,
                     )
                 } else {
-                    TvViewer(model, ui, actions, library, uri, safeArea) {
+                    TvViewer(model, ui, actions, library, uri, safeArea, removesAreas = removesAreas) {
                         lastViewed = uri
                         model.close()
                     }

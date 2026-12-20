@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Delete
@@ -71,17 +72,22 @@ import com.patchbrush.editor.UnsavedDialog
 import com.patchbrush.editor.cropChanges
 import com.patchbrush.editor.isGalleryItem
 import core.document.Turn
+import core.layer.moveFrame
+import core.layer.scaleFrame
 import core.review.Review
 import core.review.Verdict
 import kotlinx.coroutines.launch
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
-private enum class Mode { VIEW, ACTIONS, CROP }
+private enum class Mode { VIEW, ACTIONS, CROP, AREA }
 
 private enum class Action(val icon: ImageVector, val label: Int) {
     ROTATE_LEFT(Icons.AutoMirrored.Outlined.RotateLeft, R.string.rotate_left),
     ROTATE_RIGHT(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate_right),
     FLIP(Icons.Outlined.Flip, R.string.tv_flip),
     CROP(Icons.Outlined.Crop, R.string.tool_crop),
+    REMOVE_AREA(Icons.Outlined.AutoFixHigh, R.string.tv_remove_area),
     COMPARE(Icons.Outlined.Compare, R.string.tv_compare),
     SAVE(Icons.Outlined.Save, R.string.save),
     DELETE(Icons.Outlined.Delete, R.string.tv_delete),
@@ -119,12 +125,20 @@ class ReviewSteps(val review: Review, val onStep: (Review) -> Unit)
 /** How far one press moves the crop frame, as a share of the image. */
 private const val CROP_STEP = 0.02
 
+/** How far one press moves the area to remove, as a share of the area. */
+private const val AREA_STEP = 0.25
+
+/** How much one repeat of a held key changes a side of the area. */
+private const val AREA_GROWTH = 1.05
+
+private val ARROWS = mapOf(Key.DirectionLeft to (-1 to 0), Key.DirectionRight to (1 to 0), Key.DirectionUp to (0 to -1), Key.DirectionDown to (0 to 1))
+
 /** Shows `uri`, steps through its folder or a review of it, and offers the edits that need no pointer. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvViewer(
     model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, uri: Uri, safeArea: PaddingValues,
-    reviewing: ReviewSteps? = null, onClose: () -> Unit,
+    reviewing: ReviewSteps? = null, removesAreas: Boolean = false, onClose: () -> Unit,
 ) {
     val canvas = model.canvas
     var mode by remember { mutableStateOf(Mode.VIEW) }
@@ -177,6 +191,10 @@ fun TvViewer(
                 actions.selectTool(Tool.CROP)
                 mode = Mode.CROP
             }
+            Action.REMOVE_AREA -> {
+                model.startArea()
+                mode = Mode.AREA
+            }
             Action.COMPARE -> canvas.comparing = !canvas.comparing
             Action.SAVE -> if (ui.dirty) actions.save()
             Action.DELETE -> if (isGalleryItem(uri)) {
@@ -199,6 +217,10 @@ fun TvViewer(
     BackHandler {
         when {
             mode == Mode.CROP -> endCrop()
+            mode == Mode.AREA -> {
+                model.cancelArea()
+                mode = Mode.ACTIONS
+            }
             mode == Mode.ACTIONS -> {
                 canvas.comparing = false
                 mode = Mode.VIEW
@@ -276,7 +298,15 @@ fun TvViewer(
         }
         when (mode) {
             Mode.VIEW -> Unit
-            Mode.ACTIONS -> ActionRow(Action.entries.filter { reviewing == null || it != Action.DELETE }, lastAction, { it.isAvailable(ready, ui.dirty, uri) }, { run(it) })
+            Mode.ACTIONS -> ActionRow(
+                Action.entries.filter { (reviewing == null || it != Action.DELETE) && (removesAreas || it != Action.REMOVE_AREA) }, lastAction, { it.isAvailable(ready, ui.dirty, uri) }, { run(it) },
+            )
+            Mode.AREA -> AreaRow(
+                ui.progress,
+                onMove = { dx, dy -> model.changeArea { r, w, h -> moveFrame(r, dx * r.w * AREA_STEP, dy * r.h * AREA_STEP, w, h) } },
+                onResize = { dx, dy -> model.changeArea { r, w, h -> scaleFrame(r, AREA_GROWTH.pow(dx), AREA_GROWTH.pow(dy), w, h) } },
+                onFill = { model.fillArea { mode = Mode.ACTIONS } },
+            )
             Mode.CROP -> CropRow(
                 ui.settings.cropRatio,
                 onRatio = { actions.changeSettings(ui.settings.copy(cropRatio = it)) },
@@ -356,6 +386,39 @@ private fun CropRow(selected: CropRatio, onRatio: (CropRatio) -> Unit, onMove: (
             }
         }
         Text(stringResource(R.string.tv_crop_hint), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A short press of an arrow moves the area, a long one changes its size. */
+@Composable
+private fun AreaRow(progress: Float?, onMove: (Int, Int) -> Unit, onResize: (Int, Int) -> Unit, onFill: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    var resized by remember { mutableStateOf(false) }
+    var okDown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Box(
+        Modifier.fillMaxWidth().testTag("tv-area").focusRequester(focus).onKeyEvent { event ->
+            val isDown = event.type == KeyEventType.KeyDown
+            val arrow = ARROWS[event.key]
+            if (arrow == null && event.key !in OK_KEYS) return@onKeyEvent false
+            if (arrow == null) {
+                if (!isDown && okDown) onFill()
+                okDown = isDown
+            } else if (!isDown) {
+                if (!resized) onMove(arrow.first, arrow.second)
+                resized = false
+            } else if (event.nativeKeyEvent.repeatCount > 0) {
+                resized = true
+                onResize(arrow.first, arrow.second)
+            }
+            true
+        }.focusable(),
+        Alignment.Center,
+    ) {
+        Text(
+            if (progress == null) stringResource(R.string.tv_area_hint) else stringResource(R.string.filling, (progress * 100).roundToInt()),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

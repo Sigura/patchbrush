@@ -47,6 +47,9 @@ open class MainActivity : ComponentActivity() {
     /** Null keeps the canvas in this window. */
     protected open val canvasWindow: CanvasWindow? get() = null
 
+    /** Offers Smart Patch in TV mode. Only a debug activity does, until it is known to be usable. */
+    protected open val removesAreas: Boolean get() = false
+
     private val model by viewModels<EditorViewModel> {
         viewModelFactory {
             initializer {
@@ -74,7 +77,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) imageOf(intent)?.let(model::open)
         enableEdgeToEdge()
-        setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish, canvasWindow) }
+        setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish, canvasWindow, removesAreas = removesAreas) }
     }
 
     override fun onNewIntent(intent: Intent) {

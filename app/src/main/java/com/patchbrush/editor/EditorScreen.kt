@@ -45,7 +45,7 @@ import com.patchbrush.tv.rememberTvMode
 @Composable
 fun EditorScreen(
     model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (Uri) -> Unit, onExit: () -> Unit, canvasWindow: CanvasWindow? = null,
-    library: TvLibrary = rememberMediaLibrary(), reviews: ReviewStore = rememberReviewStore(),
+    library: TvLibrary = rememberMediaLibrary(), reviews: ReviewStore = rememberReviewStore(), removesAreas: Boolean = false,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
@@ -160,7 +160,7 @@ fun EditorScreen(
         exit = onExit,
     )
     when {
-        rememberTvMode() -> TvScreen(model, ui, actions, library, reviews)
+        rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)
         browsing -> TvScreen(model, ui, actions, library, reviews, onLeave = { browsing = false })
         else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
     }

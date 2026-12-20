@@ -36,6 +36,7 @@ import core.inpaint.maskRegion
 import core.layer.Corner
 import core.layer.cropResult
 import core.layer.fitRatio
+import core.layer.middleFrame
 import core.layer.handleAt
 import core.layer.moveFrame
 import core.layer.pastedPlace
@@ -92,6 +93,7 @@ class EditorViewModel(
     private var openJob: Job? = null
     private var fillJob: Job? = null
     private var selectJob: Job? = null
+    private var areaJob: Job? = null
     private val selecting = SupervisorJob(viewModelScope.coroutineContext[Job])
     private var afterSave: (() -> Unit)? = null
     private var asNewFile = false
@@ -746,6 +748,39 @@ class EditorViewModel(
             listOfNotNull(maskRegion(cropMask(selection.mask, image.document.width, box), box.w, box.h, margin))
         }
         startFill(regions, InpaintOptions().seed + selection.fills) { applied -> if (applied) selection.fills++ }
+    }
+
+    /** Shows a rectangle that [changeArea] changes and [fillArea] fills. */
+    fun startArea() {
+        val image = canvas.image ?: return
+        canvas.dragged = RectangleShape(middleFrame(image.width.toDouble(), image.height.toDouble()))
+    }
+
+    fun changeArea(change: (LRect, w: Double, h: Double) -> LRect) {
+        val image = canvas.image ?: return
+        val area = canvas.dragged as? RectangleShape ?: return
+        canvas.dragged = RectangleShape(change(area.rect, image.width.toDouble(), image.height.toDouble()))
+    }
+
+    /** Calls `onFilled` after a fill. After a failed one, the area is still there. */
+    fun fillArea(onFilled: () -> Unit) {
+        val area = canvas.dragged as? RectangleShape ?: return
+        if (ui.value.busy) return
+        changeSelection(keepsOld = false) { image, _ -> area.mask(image) }
+        areaJob = viewModelScope.launch {
+            selectJob?.join()
+            val selection = canvas.selection
+            fillSelection()
+            fillJob?.join()
+            deselect()
+            if (selection != null && selection.fills > 0) onFilled() else canvas.dragged = area
+        }
+    }
+
+    fun cancelArea() {
+        areaJob?.cancel()
+        cancelFill()
+        deselect()
     }
 
     private fun startFill(findRegions: (EditorImage, IntRect, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {

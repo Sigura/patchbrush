@@ -56,6 +56,16 @@ class CropTest {
     }
 
     @Test
+    fun aFrameStartsInTheMiddleAndScalesAroundItsCentre() {
+        val middle = middleFrame(400.0, 300.0)
+        assertEquals(LRect(170.0, 120.0, 60.0, 60.0), middle)
+        assertEquals(LRect(155.0, 120.0, 90.0, 60.0), scaleFrame(middle, 1.5, 1.0, 400.0, 300.0))
+        assertEquals("not larger than the document", LRect(170.0, 0.0, 60.0, 300.0), scaleFrame(middle, 1.0, 100.0, 400.0, 300.0))
+        assertEquals("not smaller than 1%", LRect(198.5, 120.0, 3.0, 60.0), scaleFrame(middle, 0.0, 1.0, 400.0, 300.0))
+        assertEquals("moved back inside", LRect(0.0, 0.0, 80.0, 40.0), scaleFrame(LRect(0.0, 0.0, 40.0, 40.0), 2.0, 1.0, 400.0, 300.0))
+    }
+
+    @Test
     fun theNearestHandleWins() {
         assertEquals(CropHandle.NW, handleAt(start, Point(21.0, 22.0), 24.0))
         assertEquals(CropHandle.N, handleAt(start, Point(38.0, 18.0), 24.0))
