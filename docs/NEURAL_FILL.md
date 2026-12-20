@@ -153,7 +153,9 @@ The owner approves the gate of the prototype together with the model.
 
 Starts after stage 8.2, and only if its results do not stop M8. It uses the crop and feather code that stage 8.2 adds to `core`. The branch starts from master.
 
-The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting. The APK grows by the 16.3 MB of the model, plus LiteRT (see "Runtime").
+The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting.
+
+The APK has the LiteRT libraries for arm64, armv7 and x86_64, decided by the owner on 2026-12-20. With arm64 alone it would not install on 32-bit devices, which include many Android TV boxes. Measured in stage 8.2, the release APK grows from 2.4 MB to 50.6 MB: 16.3 MB for the model and 31.8 MB for LiteRT.
 
 Scope:
 
