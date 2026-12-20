@@ -289,7 +289,7 @@ class HealPaintingTest {
         node().performTouchInput { moveTo(at(200.0, 100.0)); up() }
         waitUntil { inpainter.calls == 1 }
         val hole = maskBounds(inpainter.hole, inpainter.width, inpainter.hole.size / inpainter.width)!!
-        val diameter = 60 / oldView.scale
+        val diameter = model.ui.value.settings.sizeScreen / oldView.scale
         assertEquals(100 + diameter, hole.w.toDouble(), 3.0)
         assertEquals(diameter, hole.h.toDouble(), 3.0)
         model.cancelFill()
@@ -338,7 +338,7 @@ class HealPaintingTest {
         val anchor = canvas.toImage(pointer.x, pointer.y)
         node().performMultiModalInput {
             key { keyDown(Key.CtrlLeft) }
-            mouse { moveTo(pointer); scroll(-3f) }
+            mouse { moveTo(pointer); repeat(3) { advanceEventTime(100); scroll(-1f) } }
             key { keyUp(Key.CtrlLeft) }
         }
         assertEquals(start.scale * 1.15 * 1.15 * 1.15, canvas.view.scale, 1e-3)

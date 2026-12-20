@@ -1,5 +1,7 @@
 package com.patchbrush
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -7,55 +9,103 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
+import android.view.InputDevice
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.patchbrush.editor.CLIPBOARD_FOLDER
+import com.patchbrush.editor.CanvasWindow
+import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.saveImage
+import com.patchbrush.editor.severalWindows
 import com.patchbrush.editor.shareImage
+import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    /** Null keeps the canvas in this window. */
+    protected open val canvasWindow: CanvasWindow? get() = null
+
     private val model by viewModels<EditorViewModel> {
         viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 EditorViewModel(
-                    createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData), PatchMatchInpainter(),
+                    createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
                     load = {
                         app.contentResolver.keepAccess(it)
                         loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits())
                     },
                     write = { image, uri -> saveImage(app.contentResolver, app.cacheDir, image, uri) },
                     share = { shareImage(app, it) },
+                    toClipboard = {
+                        val clip = ClipData.newUri(app.contentResolver, app.getString(R.string.app_name), shareImage(app, it, CLIPBOARD_FOLDER))
+                        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    },
                 )
             }
         }
     }
 
+    private val rightClickGuard by lazy { RightClickGuard(onBackPressedDispatcher) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) imageOf(intent)?.let(model::open)
         enableEdgeToEdge()
-        setContent { EditorScreen(model, onSaved = ::returnResult, onExit = ::finish) }
+        setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish, canvasWindow) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         imageOf(intent)?.let(model::offer)
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            event.isButtonPressed(MotionEvent.BUTTON_SECONDARY)
+        ) {
+            rightClickGuard.rightPressed()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && event.actionButton == MotionEvent.BUTTON_SECONDARY) {
+            rightClickGuard.rightPressed()
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data += shortcutGroups(resources, severalWindows(Desktop.isDesktop(this), editorLayout(resources.configuration.screenWidthDp.dp)))
+    }
+
+    /** The grant of a picked image ends with this window, so the new one gets its own. */
+    private fun openInNewWindow(uri: Uri) = startActivity(
+        Intent(Intent.ACTION_VIEW, uri, this, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        ),
+    )
 
     /** An app that asked for an edit gets the file it was saved to. */
     private fun returnResult(saved: Uri) {

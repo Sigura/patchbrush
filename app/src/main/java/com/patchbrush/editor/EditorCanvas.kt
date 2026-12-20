@@ -81,18 +81,23 @@ private const val MAX_OUTLINE_SEGMENTS = 10_000
 
 /** Shows the image with zoom and pan, the painted mask and the brush outline. */
 @Composable
-fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: Boolean, input: ToolInput, modifier: Modifier = Modifier) {
+fun EditorCanvas(
+    canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: Boolean, oneTap: Boolean, input: ToolInput, onMenu: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.surfaceDim
     val description = stringResource(R.string.canvas)
     val focus = remember { FocusRequester() }
+    val remote = remember(canvas, input) { RemoteKeys(canvas, input) }
     var spaceHeld by remember { mutableStateOf(false) }
     val currentTool by rememberUpdatedState(tool)
     val hiddenIcon = remember(context) {
         PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL))
     }
 
-    canvas.handleReach = with(LocalDensity.current) { 24.dp.toPx() }
+    canvas.density = LocalDensity.current.density
+    canvas.handleReach = 24 * canvas.density
     val phase = rememberDashPhase(canvas)
     val outline = remember { VisibleOutline() }
 
@@ -104,11 +109,15 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
             .semantics { contentDescription = description }
             .onSizeChanged(canvas::resize)
             .onKeyEvent {
-                if (it.key != Key.Spacebar) return@onKeyEvent false
+                if (it.key != Key.Spacebar) return@onKeyEvent remote.onKey(it, tool, oneTap, busy, onMenu)
                 spaceHeld = it.type == KeyEventType.KeyDown
                 true
             }
-            .onFocusChanged { if (!it.isFocused) spaceHeld = false }
+            .onFocusChanged {
+                if (it.isFocused) return@onFocusChanged
+                spaceHeld = false
+                remote.leave()
+            }
             .focusRequester(focus)
             .focusable()
             .pointerInput(Unit) {
@@ -116,12 +125,13 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
                 awaitPointerEventScope {
                     while (true) {
                         val type = awaitPointerEvent(PointerEventPass.Initial).type
+                        if (type == PointerEventType.Press) remote.leave()
                         if (type == PointerEventType.Enter || type == PointerEventType.Press) focus.requestFocus()
                     }
                 }
             }
-            .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else PointerIcon.Default)
-            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }),
+            .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else if (tool.selects) PointerIcon.Crosshair else PointerIcon.Default)
+            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }, onMenu),
     ) {
         val image = canvas.image ?: return@Canvas
         // The bitmap is edited in place: reading the revision draws it again after a change.
@@ -143,12 +153,14 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         }
         val source = canvas.cloneSource
         if (tool == Tool.CLONE && source != null && !canvas.comparing) {
-            canvas.view.toScreen(source).let { drawCloneSource(Offset(it.x.toFloat(), it.y.toFloat())) }
+            canvas.view.toScreen(source).let { drawCross(Offset(it.x.toFloat(), it.y.toFloat())) }
         }
-        val cursor = canvas.cursor
+        val pointer = canvas.pointer
+        if (pointer != null && tool != Tool.PAN && !tool.hasBrushSize) drawCross(pointer)
+        val cursor = if (pointer == null) canvas.cursor else BrushCursor(pointer.x, pointer.y, touch = false)
         if (!tool.hasBrushSize || cursor == null) return@Canvas
         val position = Offset(cursor.x, cursor.y)
-        val radius = max(1f, (settings.diameterInImage(canvas.view.scale) * canvas.view.scale / 2).toFloat())
+        val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
         if (cursor.touch) drawLoupe(position, radius, background) { zoom -> drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom) }
     }
@@ -303,7 +315,7 @@ private fun DrawScope.drawCrop(view: ViewTransform, image: EditorImage, frame: L
     CropHandle.entries.forEach { drawHandle(screenPoint(view, image, it.on(frame))) }
 }
 
-private fun DrawScope.drawCloneSource(at: Offset) {
+private fun DrawScope.drawCross(at: Offset) {
     val arm = 10.dp.toPx()
     for ((color, width) in listOf(Color(0x99000000) to 4.dp, Color.White to 1.5.dp)) {
         drawLine(color, at - Offset(arm, 0f), at + Offset(arm, 0f), width.toPx())

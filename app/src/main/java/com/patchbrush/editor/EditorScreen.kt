@@ -8,7 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -17,27 +19,29 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowSize
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.window.core.layout.WindowWidthSizeClass
 import com.patchbrush.R
 
 @Composable
-fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> Unit) {
+fun EditorScreen(
+    model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (Uri) -> Unit, onExit: () -> Unit, canvasWindow: CanvasWindow? = null,
+) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
-    val layout = when (currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass) {
-        WindowWidthSizeClass.COMPACT -> EditorLayout.COMPACT
-        WindowWidthSizeClass.MEDIUM -> EditorLayout.MEDIUM
-        else -> EditorLayout.EXPANDED
-    }
+    val newWindow = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) onNewWindow(it) }
+    val layout = editorLayout(with(LocalDensity.current) { currentWindowSize().width.toDp() })
+    val severalWindows = severalWindows(rememberIsDesktop(), layout)
     val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.open(it) }
     val image = model.canvas.image
     val saveAs = rememberLauncherForActivityResult(CreateDocument((image?.format ?: ImageFormat.PNG).mimeType)) { if (it != null) model.save(it) else model.cancelSave() }
@@ -45,6 +49,7 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> U
         if (it.resultCode == Activity.RESULT_OK) model.accessGranted() else model.requestSave(asNewFile = true)
     }
     val context = LocalContext.current
+    val activity = LocalActivity.current
     LaunchedEffect(ui.saveStep) {
         val source = image?.source
         when (ui.saveStep) {
@@ -74,16 +79,16 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> U
         send.clipData = ClipData.newRawUri(null, uri)
         context.startActivity(Intent.createChooser(send, null))
     }
+    fun pickImage(launcher: ActivityResultLauncher<PickVisualMediaRequest>) = try {
+        launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    } catch (_: ActivityNotFoundException) {
+        model.showMessage(R.string.no_picker)
+    }
     val actions = EditorActions(
         selectTool = model::selectTool,
         changeSettings = model::changeSettings,
-        openImage = {
-            try {
-                picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-            } catch (_: ActivityNotFoundException) {
-                model.showMessage(R.string.no_picker)
-            }
-        },
+        openImage = { pickImage(picker) },
+        openInNewWindow = if (severalWindows) ({ pickImage(newWindow) }) else null,
         undo = model::undo,
         redo = model::redo,
         openFile = {
@@ -119,24 +124,49 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> U
         moveLayer = model::moveLayer,
         mergeLayerDown = model::mergeLayerDown,
         removeLayer = model::removeLayer,
+        nudgeLayer = model::nudgeLayer,
+        endNudge = model::endNudge,
         pasteLayer = {
-            val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
-            val uri = clip?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
+            val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.pasteLayer(uri) else model.showMessage(R.string.paste_failed)
+        },
+        copy = model::copy,
+        cut = model::cut,
+        exportLayer = model::exportLayer,
+        dropImage = { event, at ->
+            val uri = event.clipData?.contentUri
+            if (uri == null || ui.busy) {
+                false
+            } else {
+                val access = activity?.requestDragAndDropPermissions(event)
+                val release = { access?.release() ?: Unit }
+                if (model.canvas.image == null) model.openDropped(uri, release) else model.pasteLayer(uri, at, release)
+                true
+            }
         },
         messageShown = model::messageShown,
         exit = onExit,
     )
-    EditorTheme { EditorShell(ui, model.canvas, model, layout, actions) }
+    EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
 }
+
+/** The resolved androidx.window has no width class above 840 dp. */
+fun editorLayout(width: Dp): EditorLayout = when {
+    width < 600.dp -> EditorLayout.COMPACT
+    width < 840.dp -> EditorLayout.MEDIUM
+    width < 1600.dp -> EditorLayout.EXPANDED
+    else -> EditorLayout.EXTRA_LARGE
+}
+
+fun severalWindows(isDesktop: Boolean, layout: EditorLayout) = isDesktop || layout != EditorLayout.COMPACT
 
 @Composable
 fun EditorTheme(content: @Composable () -> Unit) =
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
 
 private object NoInput : ToolInput {
-    override fun down(x: Float, y: Float, keys: HeldKeys) = Unit
-    override fun move(x: Float, y: Float) = Unit
+    override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) = Unit
+    override fun move(x: Float, y: Float, pressure: Float) = Unit
     override fun up(x: Float, y: Float) = Unit
     override fun cancel() = Unit
 }
@@ -156,3 +186,7 @@ private fun MediumPreview() = PreviewShell(EditorLayout.MEDIUM)
 @Preview(name = "Expanded", widthDp = 1280, heightDp = 800)
 @Composable
 private fun ExpandedPreview() = PreviewShell(EditorLayout.EXPANDED)
+
+@Preview(name = "Extra-large", widthDp = 1800, heightDp = 1000)
+@Composable
+private fun ExtraLargePreview() = PreviewShell(EditorLayout.EXTRA_LARGE)

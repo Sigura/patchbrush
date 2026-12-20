@@ -32,11 +32,33 @@ class EditDocumentTest {
     )
 
     @Test
+    fun aCopyTakesTheSelectedPartOfOneLayerAndIsTransparentElsewhere() {
+        val doc = document()
+        val top = opaque(4, 4, 11)
+        doc.addLayer("Top", top, LRect(7.0, 1.0, 4.0, 4.0))
+        assertEquals("also what is outside the document", IntRect(7, 1, 4, 4), doc.copyArea(1, null))
+        assertEquals(top.data.toList(), doc.copyLayer(1, IntRect(7, 1, 4, 4), null).data.toList())
+
+        val mask = ByteArray(80).also { for (i in listOf(8 + 2 * 10, 9 + 3 * 10, 0)) it[i] = 1 }
+        val area = doc.copyArea(1, mask)!!
+        assertEquals(IntRect(7, 1, 3, 3), area)
+        val copy = doc.copyLayer(1, area, mask)
+        for (y in 0 until 3) for (x in 0 until 3) {
+            val selected = x == 1 && y == 1 || x == 2 && y == 2
+            val expected = if (selected) top.read(IntRect(x, y, 1, 1)).toList() else List<Byte>(4) { 0 }
+            assertEquals("$x, $y", expected, copy.read(IntRect(x, y, 1, 1)).toList())
+        }
+        assertEquals(null, doc.copyArea(1, ByteArray(80).also { it[0] = 1 }))
+        assertEquals(null, doc.copyArea(1, ByteArray(80)))
+    }
+
+    @Test
     fun undoAndRedoOfEveryOperationRestoreTheSameDocument() {
         val operations = listOf<Pair<String, EditDocument<ArraySurface>.() -> Unit>>(
             "pixels" to { edit(listOf(change(1, 1, 3, 2, 90), change(3, 3, 2, 2, 200))) },
             "add" to { addLayer("New", opaque(3, 3, 11), LRect(1.0, 1.0, 3.0, 3.0)) },
             "remove" to { removeLayer(1) },
+            "clear" to { clearActive() },
             "reorder" to { moveLayer(0, 2) },
             "hide" to { setVisible(1, false) },
             "place" to { setPlace(1, LRect(-2.0, 3.5, 8.0, 4.0)) },

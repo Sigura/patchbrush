@@ -9,16 +9,23 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 val Context.toolSettingsData: DataStore<Preferences> by preferencesDataStore("tool_settings")
 
-class ToolSettingsStore(private val data: DataStore<Preferences>) {
-    suspend fun load(): ToolSettings {
-        val p = data.data.first()
+/** `density` converts a brush size stored in pixels by earlier versions. */
+class ToolSettingsStore(private val data: DataStore<Preferences>, private val density: Float) {
+    /** Changes whenever any window saves. */
+    val settings: Flow<ToolSettings> = data.data.map(::read)
+
+    suspend fun load(): ToolSettings = settings.first()
+
+    private fun read(p: Preferences): ToolSettings {
         val d = ToolSettings()
         return ToolSettings(
-            sizeScreen = p[SIZE_SCREEN] ?: d.sizeScreen,
+            sizeScreen = p[SIZE_SCREEN_DP] ?: p[SIZE_SCREEN_PX]?.let { (it / density).coerceIn(SCREEN_SIZES) } ?: d.sizeScreen,
             sizeImage = p[SIZE_IMAGE] ?: d.sizeImage,
             sizeMode = SizeMode.entries.find { it.name == p[SIZE_MODE] } ?: d.sizeMode,
             hardness = p[HARDNESS] ?: d.hardness,
@@ -47,7 +54,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
 
     suspend fun save(s: ToolSettings) {
         data.edit {
-            it[SIZE_SCREEN] = s.sizeScreen
+            it[SIZE_SCREEN_DP] = s.sizeScreen
             it[SIZE_IMAGE] = s.sizeImage
             it[SIZE_MODE] = s.sizeMode.name
             it[HARDNESS] = s.hardness
@@ -75,7 +82,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
     }
 
     private companion object {
-        val SIZE_SCREEN = floatPreferencesKey("size_screen")
+        val SIZE_SCREEN_PX = floatPreferencesKey("size_screen")
+        val SIZE_SCREEN_DP = floatPreferencesKey("size_screen_dp")
         val SIZE_IMAGE = floatPreferencesKey("size_image")
         val SIZE_MODE = stringPreferencesKey("size_mode")
         val HARDNESS = floatPreferencesKey("hardness")

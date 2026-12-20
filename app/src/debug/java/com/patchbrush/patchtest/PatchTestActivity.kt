@@ -82,7 +82,7 @@ class PatchTestModel(private val app: Application) : AndroidViewModel(app) {
         results.clear()
         viewModelScope.launch {
             try {
-                val settings = ToolSettingsStore(app.toolSettingsData).load()
+                val settings = ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density).load()
                 val options = "search ${settings.searchArea.name.lowercase()}, patch radius ${settings.patchRadius}"
                 status = "Reading the folder"
                 val previews = File(app.cacheDir, "patchtest")

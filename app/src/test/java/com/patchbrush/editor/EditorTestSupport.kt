@@ -69,7 +69,7 @@ fun EditorImage.pixels() = IntArray(bitmap.width * bitmap.height).also {
 
 fun testStore(): ToolSettingsStore {
     val file = File.createTempFile("settings", ".preferences_pb").apply { delete() }
-    return ToolSettingsStore(PreferenceDataStoreFactory.create { file })
+    return ToolSettingsStore(PreferenceDataStoreFactory.create { file }, density = 1f)
 }
 
 fun testModel(
@@ -79,7 +79,8 @@ fun testModel(
     load: suspend (Uri) -> EditorImage = { testImage() },
     write: suspend (Rendering, Uri) -> Unit = { _, _ -> },
     share: suspend (Rendering) -> Uri = { Uri.parse("content://test/shared") },
-) = EditorViewModel(saved, store, inpainter, load, write, share)
+    toClipboard: suspend (Rendering) -> Unit = {},
+) = EditorViewModel(saved, store, inpainter, load, write, share, toClipboard)
 
 /** Draws what a node shows. captureToImage() waits for a hardware frame, which Robolectric never reports. */
 fun ComponentActivity.draw(node: SemanticsNodeInteraction): Bitmap {

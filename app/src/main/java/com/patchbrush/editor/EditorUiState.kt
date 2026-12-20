@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import com.patchbrush.R
 import core.mask.MaskOp
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
     PAN(R.string.tool_pan),
@@ -56,8 +61,8 @@ enum class CropRatio(val label: String?, val ratio: Double?) {
 
 /** Options of all tools; shares run from 0 to 1. */
 data class ToolSettings(
-    /** Diameter in screen pixels, used in [SizeMode.SCREEN]. */
-    val sizeScreen: Float = 60f,
+    /** Diameter in dp, used in [SizeMode.SCREEN]. */
+    val sizeScreen: Float = 24f,
     /** Diameter in image pixels, used in [SizeMode.IMAGE]. */
     val sizeImage: Float = 60f,
     val sizeMode: SizeMode = SizeMode.SCREEN,
@@ -90,18 +95,27 @@ data class ToolSettings(
     val hdrNoticeSeen: Boolean = false,
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
+    val sizes: ClosedFloatingPointRange<Float> get() = if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else IMAGE_SIZES
 
     fun withColor(color: Int) = copy(color = color, recentColors = (listOf(color) + (recentColors - color)).take(RECENT_COLORS))
 
     fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
 
-    /** Brush diameter in image pixels at a zoom of `scale`. */
-    fun diameterInImage(scale: Double): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen / scale else sizeImage.toDouble()
+    /** One step of about 15%, and at least one whole unit. */
+    fun resized(larger: Boolean): ToolSettings {
+        val next = if (larger) max((size * 1.15f).roundToInt(), floor(size).toInt() + 1) else min((size / 1.15f).roundToInt(), ceil(size).toInt() - 1)
+        return withSize(next.toFloat().coerceIn(sizes))
+    }
+
+    /** Brush diameter in image pixels at a zoom of `scale` on a screen with `density` pixels per dp. */
+    fun diameterInImage(scale: Double, density: Float): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen * density / scale else sizeImage.toDouble()
 }
 
 private const val RECENT_COLORS = 8
 
-val BRUSH_SIZES = 1f..500f
+val SCREEN_SIZES = 1f..200f
+
+val IMAGE_SIZES = 1f..500f
 
 val PATCH_RADII = 2f..8f
 
