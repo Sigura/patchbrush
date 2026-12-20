@@ -69,6 +69,10 @@ data class ToolSettings(
     /** Fill on release; otherwise strokes collect until the user applies them. */
     val autoApply: Boolean = true,
     val showMask: Boolean = true,
+    /** Quality of JPEG and WebP files, up to 100. */
+    val quality: Int = 95,
+    /** The user knows that edited Ultra HDR photos are saved in standard range. */
+    val hdrNoticeSeen: Boolean = false,
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
 
@@ -82,6 +86,11 @@ val BRUSH_SIZES = 1f..500f
 
 val PATCH_RADII = 2f..8f
 
+val QUALITIES = 10f..100f
+
+/** What has to be settled with the user before an image can be saved. */
+enum class SaveStep { HDR_NOTICE, REDUCED_SIZE, ASK_ACCESS, CHOOSE_FILE }
+
 /** Not a data class: the same text shown again is a new message. */
 class Message(@StringRes val text: Int, val offersUndo: Boolean = false)
 
@@ -93,6 +102,11 @@ data class EditorUiState(
     /** Finished share of the running fill; null when none runs. */
     val progress: Float? = null,
     val saving: Boolean = false,
+    val saveStep: SaveStep? = null,
+    /** The file of the last successful save. */
+    val savedTo: Uri? = null,
+    /** An image that is ready to be handed to another app. */
+    val shared: Uri? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val dirty: Boolean = false,

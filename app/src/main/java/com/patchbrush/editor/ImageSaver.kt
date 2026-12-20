@@ -1,17 +1,22 @@
 package com.patchbrush.editor
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PorterDuff
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-
-private const val QUALITY = 95
 
 enum class ImageFormat(val mimeType: String, val extension: String) {
     PNG("image/png", "png"),
@@ -20,37 +25,72 @@ enum class ImageFormat(val mimeType: String, val extension: String) {
 }
 
 /**
- * Where an image came from. `writable` is true when the app may replace the file. `exif` is read on
- * opening, because the file can be gone by the time of saving.
+ * Where an image came from. `writable` is true when the app may replace the file, `mayAsk` when
+ * Android can ask the user to allow it. `exif` is read on opening, because the file can be gone by
+ * the time of saving.
  */
 class ImageSource(
     val uri: Uri,
     val name: String,
     val mimeType: String?,
-    val writable: Boolean,
+    @Volatile var writable: Boolean,
     val exif: Map<String, String> = emptyMap(),
+    val mayAsk: Boolean = false,
 )
+
+/** True for gallery items that [MediaStore.createWriteRequest] accepts. Photo Picker items are read-only. */
+fun canRequestWrite(uri: Uri): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+    uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull()?.startsWith("picker") == false
+
+private val EditorImage.isOpaque: Boolean
+    get() = document.layers.any {
+        it.visible && !it.surface.bitmap.hasAlpha() && it.place.x <= 0 && it.place.y <= 0 &&
+            it.place.x + it.place.w >= document.width && it.place.y + it.place.h >= document.height
+    }
 
 /** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
 val EditorImage.format: ImageFormat
     get() = ImageFormat.entries.find { it.mimeType == source?.mimeType }
-        ?: if (bitmap.hasAlpha()) ImageFormat.PNG else ImageFormat.JPEG
+        ?: if (isOpaque) ImageFormat.JPEG else ImageFormat.PNG
+
+private val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeType == format.mimeType
 
 /** False when saving would replace the file with another format or with a smaller image. */
-val EditorImage.canReplaceSource: Boolean
-    get() = source != null && source.writable && source.mimeType == format.mimeType && bitmap.width == width && bitmap.height == height
+val EditorImage.canReplaceSource: Boolean get() = keepsFormat && source?.writable == true
+
+/** Like [canReplaceSource], once the user has allowed it. */
+val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && source?.mayAsk == true
 
 val EditorImage.copyName: String
     get() = "${source?.name?.substringBeforeLast('.') ?: "image"}-edited.${format.extension}"
 
+/** An image ready for encoding, separate from the document, so editing can go on. */
+class Rendering(val bitmap: Bitmap, val name: String, val format: ImageFormat, val quality: Int, val source: ImageSource?)
+
+fun EditorImage.render(quality: Int): Rendering {
+    val copy = document.snapshot().bitmap
+    // JPEG has no transparency and would show it as black.
+    if (format == ImageFormat.JPEG && copy.hasAlpha()) Canvas(copy).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
+    return Rendering(copy, copyName, format, quality, source)
+}
+
+private fun Rendering.encode(file: File) {
+    val written = file.outputStream().use { bitmap.compress(format.encoder, quality, it) }
+    if (!written) throw IOException("The image could not be encoded")
+    val tags = source?.exif.orEmpty()
+    // Before Android 11 only JPEG files can take tags.
+    if (tags.isNotEmpty() && (format == ImageFormat.JPEG || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)) writeExif(tags, file)
+    val check = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, check)
+    if (check.outWidth != bitmap.width || check.outHeight != bitmap.height) throw IOException("The encoded image is damaged")
+}
+
 /** Encodes into a temporary file first, and puts the original back when writing over it fails. */
-suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: EditorImage, target: Uri) = withContext(Dispatchers.IO) {
+suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: Rendering, target: Uri) = withContext(Dispatchers.IO) {
     val file = File.createTempFile("save", null, cacheDir)
     val backup = File.createTempFile("backup", null, cacheDir)
     try {
-        val written = file.outputStream().use { image.document.flatten().bitmap.compress(image.format.encoder, QUALITY, it) }
-        if (!written) throw IOException("The image could not be encoded")
-        if (image.format == ImageFormat.JPEG && image.source != null) writeExif(image.source.exif, file)
+        image.encode(file)
         // A half-written photo is worse than a late cancel.
         withContext(NonCancellable) {
             val replaces = target == image.source?.uri
@@ -66,6 +106,18 @@ suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: EditorIm
         file.delete()
         backup.delete()
     }
+}
+
+private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+/** Writes the image to a file other apps can read through [FileProvider]. */
+suspend fun shareImage(context: Context, image: Rendering): Uri = withContext(Dispatchers.IO) {
+    // res/xml/shared_files.xml names the same folder.
+    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+    folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.delete() }
+    val file = File(folder, image.name.replace('/', '_'))
+    image.encode(file)
+    FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 
 private fun ContentResolver.replace(target: Uri, content: File) {

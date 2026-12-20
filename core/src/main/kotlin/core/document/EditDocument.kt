@@ -125,6 +125,12 @@ class EditDocument<S : PixelSurface>(background: S, name: String, private val su
         return render(s.layers, IntRect(0, 0, s.width, s.height))
     }
 
+    /** Like [flatten], but never a surface that later edits change. */
+    fun snapshot(): S {
+        val flat = flatten()
+        return if (layers.any { it.surface === flat }) surfaces.copy(flat) else flat
+    }
+
     private fun render(layers: List<Layer<S>>, area: IntRect): S {
         val out = surfaces.create(area.w, area.h)
         for (y in 0 until area.h step STRIP) {

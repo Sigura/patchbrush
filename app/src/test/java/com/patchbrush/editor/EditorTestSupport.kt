@@ -74,8 +74,9 @@ fun testModel(
     saved: SavedStateHandle = SavedStateHandle(),
     store: ToolSettingsStore = testStore(),
     load: suspend (Uri) -> EditorImage = { testImage() },
-    write: suspend (EditorImage, Uri) -> Unit = { _, _ -> },
-) = EditorViewModel(saved, store, inpainter, load, write)
+    write: suspend (Rendering, Uri) -> Unit = { _, _ -> },
+    share: suspend (Rendering) -> Uri = { Uri.parse("content://test/shared") },
+) = EditorViewModel(saved, store, inpainter, load, write, share)
 
 /** Draws what a node shows. captureToImage() waits for a hardware frame, which Robolectric never reports. */
 fun ComponentActivity.draw(node: SemanticsNodeInteraction): Bitmap {

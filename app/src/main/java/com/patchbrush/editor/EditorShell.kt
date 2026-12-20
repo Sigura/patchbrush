@@ -104,10 +104,14 @@ class EditorActions(
     val selectTool: (Tool) -> Unit = {},
     val changeSettings: (ToolSettings) -> Unit = {},
     val openImage: () -> Unit = {},
+    val openFile: () -> Unit = {},
     val undo: () -> Unit = {},
     val redo: () -> Unit = {},
     val save: () -> Unit = {},
-    val saveCopy: () -> Unit = {},
+    val saveAs: () -> Unit = {},
+    val share: () -> Unit = {},
+    val confirmSaveStep: () -> Unit = {},
+    val cancelSave: () -> Unit = {},
     val cancelFill: () -> Unit = {},
     val applyMask: () -> Unit = {},
     val clearMask: () -> Unit = {},
@@ -179,9 +183,11 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
     if (layersOpen && layout != EditorLayout.EXPANDED) {
         ModalBottomSheet(onDismissRequest = { layersOpen = false }) { LayerList(canvas, Modifier.padding(16.dp)) }
     }
-    leave?.let { UnsavedDialog(!ui.busy, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
+    SaveStepDialog(ui.saveStep, canvas.image, actions)
+    val canSave = !ui.busy && !ui.saving
+    leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
     ui.offered?.let {
-        UnsavedDialog(!ui.busy, { actions.saveThenOpen(it) }, { actions.openOffered(it) }, actions.declineOffer)
+        UnsavedDialog(canSave, { actions.saveThenOpen(it) }, { actions.openOffered(it) }, actions.declineOffer)
     }
 }
 
@@ -202,10 +208,21 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
             Box {
                 BarButton(Icons.Outlined.Save, R.string.save_menu, labels) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                    MenuItem(R.string.save, ui.dirty && !ui.busy) { menuOpen = false; actions.save() }
-                    MenuItem(R.string.save_copy, ui.dirty && !ui.busy) { menuOpen = false; actions.saveCopy() }
+                    val ready = !ui.busy && !ui.saving
+                    MenuItem(R.string.save, ui.dirty && ready) { menuOpen = false; actions.save() }
+                    MenuItem(R.string.save_as, ui.dirty && ready) { menuOpen = false; actions.saveAs() }
+                    MenuItem(R.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
+                    if (canvas.image != null && canvas.image?.format != ImageFormat.PNG) {
+                        val quality = ui.settings.quality
+                        Box(Modifier.width(300.dp).padding(horizontal = 12.dp)) {
+                            ValueSlider(R.string.quality, quality.toFloat(), QUALITIES, quality.toString()) {
+                                actions.changeSettings(ui.settings.copy(quality = it.roundToInt()))
+                            }
+                        }
+                    }
                     HorizontalDivider()
                     MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
+                    MenuItem(R.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
                 }
             }
         },
@@ -419,6 +436,32 @@ private fun LayerList(canvas: CanvasState, modifier: Modifier) {
             Modifier.padding(vertical = 16.dp),
         )
     }
+}
+
+@Composable
+private fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: EditorActions) {
+    if (image == null || step != SaveStep.HDR_NOTICE && step != SaveStep.REDUCED_SIZE) return
+    val reduced = step == SaveStep.REDUCED_SIZE
+    val document = image.document
+    AlertDialog(
+        onDismissRequest = actions.cancelSave,
+        title = { Text(stringResource(if (reduced) R.string.reduced_title else R.string.hdr_title)) },
+        text = {
+            Text(
+                if (reduced) {
+                    stringResource(R.string.reduced_text, document.width, document.height, image.width, image.height)
+                } else {
+                    stringResource(R.string.hdr_text)
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(actions.confirmSaveStep) {
+                Text(if (reduced) stringResource(R.string.save_as_size, document.width, document.height) else stringResource(R.string.save))
+            }
+        },
+        dismissButton = { TextButton(actions.cancelSave) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

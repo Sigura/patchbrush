@@ -39,6 +39,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             patchRadius = p[PATCH_RADIUS] ?: d.patchRadius,
             autoApply = p[AUTO_APPLY] ?: d.autoApply,
             showMask = p[SHOW_MASK] ?: d.showMask,
+            quality = p[QUALITY] ?: d.quality,
+            hdrNoticeSeen = p[HDR_NOTICE_SEEN] ?: d.hdrNoticeSeen,
         )
     }
 
@@ -65,6 +67,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
             it[PATCH_RADIUS] = s.patchRadius
             it[AUTO_APPLY] = s.autoApply
             it[SHOW_MASK] = s.showMask
+            it[QUALITY] = s.quality
+            it[HDR_NOTICE_SEEN] = s.hdrNoticeSeen
         }
     }
 
@@ -90,5 +94,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>) {
         val PATCH_RADIUS = intPreferencesKey("patch_radius")
         val AUTO_APPLY = booleanPreferencesKey("auto_apply")
         val SHOW_MASK = booleanPreferencesKey("show_mask")
+        val QUALITY = intPreferencesKey("quality")
+        val HDR_NOTICE_SEEN = booleanPreferencesKey("hdr_notice_seen")
     }
 }

@@ -2,6 +2,7 @@ package com.patchbrush.editor
 
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import android.os.Build
 import android.os.Bundle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -28,6 +29,12 @@ class EditorImage(background: Bitmap, val width: Int, val height: Int, val sourc
 
     /** The pixels of the active layer. */
     val bitmap: Bitmap get() = document.active.surface.bitmap
+
+    /** The device could not draw the image at its real size, so some detail is missing. */
+    val isReduced = background.width != width || background.height != height
+
+    /** The photo had a gain map, which an edit removes. */
+    val isUltraHdr = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && background.hasGainmap()
 
     /** The history state that is in a file. */
     @Volatile

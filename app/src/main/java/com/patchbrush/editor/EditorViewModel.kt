@@ -40,7 +40,8 @@ class EditorViewModel(
     private val store: ToolSettingsStore,
     private val inpainter: Inpainter,
     private val load: suspend (Uri) -> EditorImage,
-    private val write: suspend (EditorImage, Uri) -> Unit,
+    private val write: suspend (Rendering, Uri) -> Unit,
+    private val share: suspend (Rendering) -> Uri,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
@@ -53,6 +54,7 @@ class EditorViewModel(
     private var fillJob: Job? = null
     private var selectJob: Job? = null
     private var afterSave: Uri? = null
+    private var asNewFile = false
 
     /** Where the selection drag started. */
     private var anchor = Point(0.0, 0.0)
@@ -94,10 +96,6 @@ class EditorViewModel(
     /** Opens `uri` once the next save succeeds. */
     fun openAfterSave(uri: Uri) {
         afterSave = uri
-    }
-
-    fun saveAborted() {
-        afterSave = null
     }
 
     fun declineOffer() = state.update { it.copy(offered = null) }
@@ -282,27 +280,99 @@ class EditorViewModel(
         }
     }
 
-    /** Writes the image to `target`, or over the file it came from. */
+    /** Saves over the original when that loses nothing and is allowed, otherwise as a new file. */
+    fun requestSave(asNewFile: Boolean = false) {
+        val image = canvas.image ?: return
+        this.asNewFile = asNewFile
+        val step = when {
+            image.isUltraHdr && !ui.value.settings.hdrNoticeSeen -> SaveStep.HDR_NOTICE
+            asNewFile -> SaveStep.CHOOSE_FILE
+            image.isReduced -> SaveStep.REDUCED_SIZE
+            image.canReplaceSource -> null
+            image.canAskToReplaceSource -> SaveStep.ASK_ACCESS
+            else -> SaveStep.CHOOSE_FILE
+        }
+        state.update { it.copy(saveStep = step) }
+        if (step == null) save()
+    }
+
+    /** The user agreed to what the current step asked. */
+    fun confirmSaveStep() {
+        when (ui.value.saveStep) {
+            SaveStep.HDR_NOTICE -> {
+                changeSettings(ui.value.settings.copy(hdrNoticeSeen = true))
+                requestSave(asNewFile)
+            }
+            SaveStep.REDUCED_SIZE -> requestSave(asNewFile = true)
+            else -> Unit
+        }
+    }
+
+    fun accessGranted() {
+        canvas.image?.source?.writable = true
+        requestSave()
+    }
+
+    /** The system dialog of the current step is on the screen, or could not be shown. */
+    fun saveStepShown() = state.update { it.copy(saveStep = null) }
+
+    fun cancelSave() {
+        afterSave = null
+        saveStepShown()
+    }
+
+    /** Writes the image to `target`, or over the file it came from. Editing goes on meanwhile. */
     fun save(target: Uri? = null) {
         val image = canvas.image ?: return
         val uri = target ?: image.source?.uri ?: return
-        if (ui.value.busy) return
+        export(image, R.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
+            write(rendering, uri)
+            image.savedMark = mark
+            showHistory(image)
+            state.update { it.copy(savedTo = uri, message = Message(R.string.saved)) }
+            // Edits made during the save are not in the file, so this can ask again.
+            afterSave?.let(::offer)
+            afterSave = null
+        }
+    }
+
+    fun share() {
+        val image = canvas.image ?: return
+        export(image, R.string.share_failed) { rendering, _ ->
+            val uri = share(rendering)
+            state.update { it.copy(shared = uri) }
+        }
+    }
+
+    fun shareShown() = state.update { it.copy(shared = null) }
+
+    private fun export(image: EditorImage, failed: Int, onDenied: () -> Unit = {}, use: suspend (Rendering, Int) -> Unit) {
+        if (ui.value.busy || ui.value.saving) return
         state.update { it.copy(busy = true, saving = true, message = null) }
         viewModelScope.launch {
+            var denied = false
             try {
-                write(image, uri)
-                image.savedMark = image.document.historyMark()
-                showHistory(image)
-                showMessage(R.string.saved)
-                afterSave?.let(::open)
+                val mark = image.document.historyMark()
+                val quality = ui.value.settings.quality
+                val rendering = try {
+                    withContext(Dispatchers.Default) { image.render(quality) }
+                } finally {
+                    state.update { it.copy(busy = false) }
+                }
+                use(rendering, mark)
             } catch (_: IOException) {
-                showMessage(R.string.save_failed)
-            } catch (_: SecurityException) {
-                showMessage(R.string.save_failed)
-            } finally {
                 afterSave = null
-                state.update { it.copy(busy = false, saving = false) }
+                showMessage(failed)
+            } catch (_: SecurityException) {
+                denied = true
+                showMessage(failed)
+            } catch (_: OutOfMemoryError) {
+                afterSave = null
+                showMessage(R.string.save_out_of_memory)
+            } finally {
+                state.update { it.copy(saving = false) }
             }
+            if (denied) onDenied()
         }
     }
 

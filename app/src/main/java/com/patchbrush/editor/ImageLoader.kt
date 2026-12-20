@@ -28,7 +28,12 @@ private fun maxBitmapSide(): Int {
 }
 
 /** Decodes the image upright, scaled down only when the device could not draw it at full size. */
-suspend fun loadImage(resolver: ContentResolver, uri: Uri, writable: Boolean = false): EditorImage = withContext(Dispatchers.IO) {
+suspend fun loadImage(
+    resolver: ContentResolver,
+    uri: Uri,
+    writable: Boolean = false,
+    mayAsk: Boolean = false,
+): EditorImage = withContext(Dispatchers.IO) {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.open(uri) { BitmapFactory.decodeStream(it, null, options) }
     val width = options.outWidth
@@ -42,8 +47,10 @@ suspend fun loadImage(resolver: ContentResolver, uri: Uri, writable: Boolean = f
     val exif = resolver.open(uri) { ExifInterface(it) }
     val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
     // Only one frame of an animation is decoded, so the file must not be replaced with it.
-    val replaceable = writable && !resolver.open(uri, ::isAnimated)
-    val source = ImageSource(uri, displayName(resolver, uri), options.outMimeType, replaceable, exif.keptTags())
+    val replaceable = (writable || mayAsk) && !resolver.open(uri, ::isAnimated)
+    val source = ImageSource(
+        uri, displayName(resolver, uri), options.outMimeType, writable && replaceable, exif.keptTags(), mayAsk && replaceable,
+    )
     val matrix = orientationMatrix(orientation)
     val bitmap = if (matrix.isIdentity) {
         decoded

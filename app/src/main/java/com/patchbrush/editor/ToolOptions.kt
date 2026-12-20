@@ -144,7 +144,7 @@ private fun Percent(label: Int, value: Float, min: Float, onChange: (Float) -> U
     ValueSlider(label, value, min..1f, stringResource(R.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
 
 @Composable
-private fun ValueSlider(
+internal fun ValueSlider(
     label: Int,
     value: Float,
     range: ClosedFloatingPointRange<Float>,

@@ -2,7 +2,11 @@ package com.patchbrush.editor
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorSpace
+import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Looper
@@ -10,6 +14,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import com.patchbrush.R
 import core.IntRect
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -27,6 +32,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class SaveTest {
@@ -51,7 +57,7 @@ class SaveTest {
 
     private fun load(file: File) = runBlocking { loadImage(app.contentResolver, Uri.fromFile(file), writable = true) }
 
-    private fun save(image: EditorImage, file: File) = runBlocking { saveImage(app.contentResolver, app.cacheDir, image, Uri.fromFile(file)) }
+    private fun save(image: EditorImage, file: File) = runBlocking { saveImage(app.contentResolver, app.cacheDir, image.render(95), Uri.fromFile(file)) }
 
     private fun EditorViewModel.heal() {
         selectTool(Tool.HEAL)
@@ -60,7 +66,7 @@ class SaveTest {
         waitFor("fill") { ui.value.dirty && !ui.value.busy }
     }
 
-    private fun modelWith(image: EditorImage, write: suspend (EditorImage, Uri) -> Unit) =
+    private fun modelWith(image: EditorImage, write: suspend (Rendering, Uri) -> Unit) =
         testModel(PatchMatchInpainter(), load = { image }, write = write).also {
             it.canvas.resize(IntSize(400, 300))
             it.open(Uri.parse("content://test/1"))
@@ -155,7 +161,7 @@ class SaveTest {
             }
         }
         val image = EditorImage(testImage().bitmap, 400, 300, ImageSource(uri, "a.png", "image/png", writable = true))
-        assertThrows(IOException::class.java) { runBlocking { saveImage(app.contentResolver, app.cacheDir, image, uri) } }
+        assertThrows(IOException::class.java) { runBlocking { saveImage(app.contentResolver, app.cacheDir, image.render(95), uri) } }
         assertEquals(2, opened)
         assertArrayEquals(original, stored)
     }
@@ -182,7 +188,7 @@ class SaveTest {
         model.heal()
         val healed = image.pixels()
         model.save(target)
-        waitFor("save") { !model.ui.value.busy }
+        waitFor("save") { !model.ui.value.saving }
         assertEquals(listOf(target), targets)
         assertFalse(model.ui.value.dirty)
         assertEquals(R.string.saved, model.ui.value.message?.text)
@@ -203,7 +209,7 @@ class SaveTest {
             val model = modelWith(testImage()) { _, _ -> throw error }
             model.heal()
             model.save(Uri.parse("content://test/copy"))
-            waitFor("save") { !model.ui.value.busy }
+            waitFor("save") { !model.ui.value.saving }
             assertEquals(R.string.save_failed, model.ui.value.message?.text)
             assertTrue(model.ui.value.dirty)
         }
@@ -240,9 +246,172 @@ class SaveTest {
             model.heal()
             model.openAfterSave(sent)
             model.save(Uri.parse("content://test/copy"))
-            waitFor("save") { !model.ui.value.busy && (!works || model.canvas.image !== first) }
+            waitFor("save") { !model.ui.value.saving && (!works || model.canvas.image !== first) }
             assertEquals(works, sent in opened)
             assertEquals(!works, model.ui.value.dirty)
         }
+    }
+
+    /** Smooth colours: JPEG and WebP blur hard colour edges at any quality. */
+    private fun gradient(colorSpace: ColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)): Bitmap {
+        val bitmap = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888, false, colorSpace)
+        val raw = ByteArray(160 * 120 * 4) {
+            val x = it / 4 % 160
+            val y = it / 4 / 160
+            when (it % 4) { 0 -> 40 + x; 1 -> 60 + y; 2 -> 220 - x; else -> 255 }.toByte()
+        }
+        return bitmap.apply { copyPixelsFromBuffer(ByteBuffer.wrap(raw)) }
+    }
+
+    private fun roundTrip(bitmap: Bitmap, mimeType: String): EditorImage {
+        val source = ImageSource(Uri.parse("content://test/1"), "a", mimeType, writable = false)
+        val file = folder.newFile()
+        save(EditorImage(bitmap, bitmap.width, bitmap.height, source), file)
+        return load(file)
+    }
+
+    @Test
+    fun jpegAndWebpStayWithinEightLevelsAndTwoOnAverage() {
+        for (type in listOf("image/jpeg", "image/webp")) {
+            val start = gradient()
+            val saved = roundTrip(start, type)
+            assertEquals(type, saved.source?.mimeType)
+            val difference = start.raw().zip(saved.bitmap.raw()) { a, b -> abs((a.toInt() and 255) - (b.toInt() and 255)) }
+            assertTrue("$type: worst ${difference.max()}", difference.max() <= 8)
+            assertTrue("$type: average ${difference.average()}", difference.average() <= 2)
+        }
+    }
+
+    @Test
+    fun aDisplayP3ImageKeepsItsColourSpaceAndValues() {
+        val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        for (type in listOf("image/png", "image/jpeg", "image/webp")) {
+            val start = gradient(p3)
+            val saved = roundTrip(start, type).bitmap
+            assertEquals(type, p3, saved.colorSpace)
+            if (type == "image/png") assertArrayEquals(start.raw(), saved.raw())
+        }
+    }
+
+    @Test
+    fun transparentPixelsBecomeWhiteInAJpeg() {
+        val clear = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        assertEquals(0xFFFFFFFF.toInt(), roundTrip(clear, "image/jpeg").bitmap.getPixel(8, 8))
+    }
+
+    @Test
+    fun aRotatedPhotoIsSavedUpright() {
+        val file = folder.newFile("rotated.jpg")
+        val bitmap = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).apply {
+            drawColor(Color.BLUE)
+            drawRect(0f, 0f, 32f, 32f, Paint().apply { color = Color.RED })
+        }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        ExifInterface(file.path).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            saveAttributes()
+        }
+        save(load(file), file)
+        val stored = BitmapFactory.decodeFile(file.path)
+        assertEquals(32 to 64, stored.width to stored.height)
+        assertTrue("the left half is on top", Color.red(stored.getPixel(16, 8)) > 200)
+        assertTrue(Color.blue(stored.getPixel(16, 56)) > 200)
+    }
+
+    @Test
+    fun aWebpKeepsItsDateAndItsPixels() {
+        val source = ImageSource(Uri.parse("content://test/1"), "a", "image/webp", false, mapOf(ExifInterface.TAG_DATETIME_ORIGINAL to "2026:01:02 03:04:05"))
+        val file = folder.newFile("a.webp")
+        save(EditorImage(gradient(), 160, 120, source), file)
+        assertEquals("2026:01:02 03:04:05", ExifInterface(file.path).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        assertEquals(160, load(file).width)
+    }
+
+    private fun imageFrom(
+        writable: Boolean = false, mayAsk: Boolean = false, width: Int = 400, uri: String = "content://test/1",
+    ) = EditorImage(testImage().bitmap, width, width * 3 / 4, ImageSource(Uri.parse(uri), "a.png", "image/png", writable, mayAsk = mayAsk))
+
+    @Test
+    fun saveOverwritesAsksForAccessOrGoesToANewFile() {
+        val targets = mutableListOf<Uri>()
+        fun requested(image: EditorImage) = modelWith(image) { _, uri -> targets.add(uri) }.apply { requestSave() }
+        val original = Uri.parse("content://test/1")
+
+        val writable = requested(imageFrom(writable = true))
+        waitFor("save") { !writable.ui.value.saving }
+        assertEquals(listOf(original), targets)
+        assertEquals(original, writable.ui.value.savedTo)
+
+        val gallery = requested(imageFrom(mayAsk = true))
+        assertEquals(SaveStep.ASK_ACCESS, gallery.ui.value.saveStep)
+        assertEquals(1, targets.size)
+        gallery.accessGranted()
+        waitFor("save") { !gallery.ui.value.saving }
+        assertEquals(listOf(original, original), targets)
+
+        assertEquals(SaveStep.CHOOSE_FILE, requested(imageFrom()).ui.value.saveStep)
+        assertEquals(2, targets.size)
+    }
+
+    @Test
+    fun saveIsRefusedForAReducedImageAndOffersANewFile() {
+        val targets = mutableListOf<Uri>()
+        val model = modelWith(imageFrom(writable = true, width = 800)) { _, uri -> targets.add(uri) }
+        model.requestSave()
+        assertEquals(SaveStep.REDUCED_SIZE, model.ui.value.saveStep)
+        model.confirmSaveStep()
+        assertEquals(SaveStep.CHOOSE_FILE, model.ui.value.saveStep)
+        assertTrue(targets.isEmpty())
+    }
+
+    @Test
+    fun aDeniedOverwriteGoesToANewFile() {
+        val model = modelWith(imageFrom(writable = true)) { _, _ -> throw SecurityException("read-only") }
+        model.requestSave()
+        waitFor("save") { !model.ui.value.saving }
+        assertEquals(SaveStep.CHOOSE_FILE, model.ui.value.saveStep)
+    }
+
+    @Test
+    fun onlyGalleryItemsCanBeAskedFor() {
+        assertTrue(canRequestWrite(Uri.parse("content://media/external/images/media/12")))
+        assertFalse(canRequestWrite(Uri.parse("content://media/picker/0/com.android.providers.media.photopicker/media/12")))
+        assertFalse(canRequestWrite(Uri.parse("content://com.android.providers.media.documents/document/image%3A12")))
+    }
+
+    @Test
+    fun editsMadeDuringASaveStayUnsavedAndOutOfTheFile() {
+        val release = CompletableDeferred<Unit>()
+        var written: IntArray? = null
+        val image = testImage()
+        val model = modelWith(image) { rendering, _ ->
+            release.await()
+            written = IntArray(400 * 300).also { rendering.bitmap.getPixels(it, 0, 400, 0, 0, 400, 300) }
+        }
+        model.heal()
+        val healed = image.pixels()
+        model.save(Uri.parse("content://test/copy"))
+        waitFor("snapshot") { !model.ui.value.busy }
+        assertTrue(model.ui.value.saving)
+        model.undo()
+        waitFor("undo") { !model.ui.value.busy }
+        release.complete(Unit)
+        waitFor("save") { !model.ui.value.saving }
+        assertArrayEquals(healed, written)
+        assertTrue("the undo is not in the file", model.ui.value.dirty)
+        model.redo()
+        waitFor("redo") { !model.ui.value.busy }
+        assertFalse(model.ui.value.dirty)
+    }
+
+    @Test
+    fun aSharedImageCanBeReadThroughItsUri() {
+        val image = imageFrom()
+        val uri = runBlocking { shareImage(app, image.render(95)) }
+        assertEquals("content", uri.scheme)
+        assertEquals("image/png", app.contentResolver.getType(uri))
+        val shared = runBlocking { loadImage(app.contentResolver, uri) }
+        assertArrayEquals(image.pixels(), shared.pixels())
     }
 }

@@ -21,12 +21,12 @@ class EditDocumentTest {
     private fun change(x: Int, y: Int, w: Int, h: Int, value: Int) =
         PixelChange(IntRect(x, y, w, h), ByteArray(w * h * 4) { value.toByte() })
 
-    private data class Snapshot(
+    private data class Content(
         val width: Int, val height: Int, val active: Int,
         val layers: List<Triple<String, LRect, Boolean>>, val pixels: List<List<Byte>>, val shown: List<Byte>,
     )
 
-    private fun EditDocument<ArraySurface>.snapshot() = Snapshot(
+    private fun EditDocument<ArraySurface>.content() = Content(
         width, height, activeIndex, layers.map { Triple(it.name, it.place, it.visible) },
         layers.map { it.surface.data.toList() }, flatten().data.toList(),
     )
@@ -46,17 +46,17 @@ class EditDocumentTest {
             val doc = document()
             doc.addLayer("Middle", opaque(4, 4, 3), LRect(2.0, 2.0, 4.0, 4.0))
             doc.addLayer("Top", solid(5, 5, 60, 0, 0, 120), LRect(4.0, 1.0, 5.0, 5.0))
-            val before = doc.snapshot()
+            val before = doc.content()
             val mark = doc.historyMark()
             doc.operation()
-            val after = doc.snapshot()
+            val after = doc.content()
             assertNotEquals(name, before, after)
             repeat(2) {
                 doc.undo()
-                assertEquals("undo $name", before, doc.snapshot())
+                assertEquals("undo $name", before, doc.content())
                 assertEquals(mark, doc.historyMark())
                 doc.redo()
-                assertEquals("redo $name", after, doc.snapshot())
+                assertEquals("redo $name", after, doc.content())
                 assertNotEquals(mark, doc.historyMark())
             }
         }
@@ -65,7 +65,7 @@ class EditDocumentTest {
     @Test
     fun pixelEditsAndLayerOperationsUndoInOrder() {
         val doc = document()
-        val states = mutableListOf(doc.snapshot())
+        val states = mutableListOf(doc.content())
         val steps = listOf<EditDocument<ArraySurface>.() -> Unit>(
             { edit(listOf(change(0, 0, 4, 4, 255))) },
             { addLayer("A", opaque(4, 4, 3)) },
@@ -75,16 +75,16 @@ class EditDocumentTest {
         )
         for (step in steps) {
             doc.step()
-            states.add(doc.snapshot())
+            states.add(doc.content())
         }
         for (i in steps.indices.reversed()) {
             doc.undo()
-            assertEquals(states[i], doc.snapshot())
+            assertEquals(states[i], doc.content())
         }
         assertFalse(doc.canUndo)
         for (i in steps.indices) {
             doc.redo()
-            assertEquals(states[i + 1], doc.snapshot())
+            assertEquals(states[i + 1], doc.content())
         }
     }
 
@@ -146,13 +146,13 @@ class EditDocumentTest {
         doc.addLayer("A", opaque(4, 4, 1))
         doc.addLayer("B", opaque(4, 4, 2))
         doc.setVisible(2, false)
-        val oldest = doc.snapshot()
+        val oldest = doc.content()
         doc.undo()
         doc.undo()
         doc.undo()
         assertFalse("nothing was dropped yet", doc.canUndo)
         repeat(3) { doc.redo() }
-        assertEquals(oldest, doc.snapshot())
+        assertEquals(oldest, doc.content())
 
         doc.addLayer("C", opaque(4, 4, 3))
         while (doc.canUndo) doc.undo()
