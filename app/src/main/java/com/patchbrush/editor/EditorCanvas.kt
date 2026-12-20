@@ -65,6 +65,7 @@ import core.layer.CropHandle
 import core.layer.cropResult
 import core.mask.visibleOutline
 import core.view.ViewTransform
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -92,6 +93,7 @@ fun EditorCanvas(
     val remote = remember(canvas, input) { RemoteKeys(canvas, input) }
     var spaceHeld by remember { mutableStateOf(false) }
     val currentTool by rememberUpdatedState(tool)
+    val penOnly by rememberUpdatedState(settings.penOnly)
     val hiddenIcon = remember(context) {
         PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL))
     }
@@ -131,7 +133,7 @@ fun EditorCanvas(
                 }
             }
             .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else if (tool.selects) PointerIcon.Crosshair else PointerIcon.Default)
-            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }, onMenu),
+            .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }, { penOnly }, onMenu),
     ) {
         val image = canvas.image ?: return@Canvas
         // The bitmap is edited in place: reading the revision draws it again after a change.
@@ -203,6 +205,7 @@ private fun DrawScope.drawScene(
 
 private fun DrawScope.drawStroke(stroke: HealStroke, color: Color) {
     val points = stroke.points
+    if (stroke.shares != null) return drawPath(varyingPath(points, stroke.shares.map { it * stroke.diameter / 2 }), color)
     val first = Offset(points[0].x.toFloat(), points[0].y.toFloat())
     if (points.all { it == points[0] }) {
         drawCircle(color, (stroke.diameter / 2).toFloat(), first)
@@ -212,6 +215,30 @@ private fun DrawScope.drawStroke(stroke: HealStroke, color: Color) {
             for (i in 1 until points.size) lineTo(points[i].x.toFloat(), points[i].y.toFloat())
         }
         drawPath(path, color, style = Stroke(stroke.diameter.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/**
+ * One path, so that the see-through parts do not add up where they overlap. For that, the discs and
+ * the pieces between them all have to run clockwise.
+ */
+private fun varyingPath(points: List<Point>, radii: List<Double>) = Path().apply {
+    for (i in points.indices) {
+        val b = points[i]
+        val rb = radii[i]
+        addOval(Rect(Offset(b.x.toFloat(), b.y.toFloat()), rb.toFloat()), Path.Direction.Clockwise)
+        if (i == 0) continue
+        val a = points[i - 1]
+        val ra = radii[i - 1]
+        val length = hypot(b.x - a.x, b.y - a.y)
+        if (length == 0.0) continue
+        val nx = -(b.y - a.y) / length
+        val ny = (b.x - a.x) / length
+        moveTo((a.x - nx * ra).toFloat(), (a.y - ny * ra).toFloat())
+        lineTo((b.x - nx * rb).toFloat(), (b.y - ny * rb).toFloat())
+        lineTo((b.x + nx * rb).toFloat(), (b.y + ny * rb).toFloat())
+        lineTo((a.x + nx * ra).toFloat(), (a.y + ny * ra).toFloat())
+        close()
     }
 }
 

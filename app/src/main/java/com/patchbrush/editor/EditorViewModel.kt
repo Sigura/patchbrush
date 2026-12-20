@@ -383,7 +383,9 @@ class EditorViewModel(
         val p = canvas.toImage(x, y)
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
-            Tool.HEAL -> canvas.stroke = HealStroke(ui.value.settings.diameterInImage(canvas.view.scale, canvas.density)).apply { points.add(p) }
+            Tool.HEAL -> ui.value.settings.let { s ->
+                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density), s.pressureMask).apply { add(p, pressure.toDouble()) }
+            }
             Tool.RECTANGLE -> {
                 anchor = p
                 drawn = RectangleShape(LRect(p.x, p.y, 0.0, 0.0))
@@ -412,7 +414,7 @@ class EditorViewModel(
         val stroke = canvas.stroke ?: return
         val last = stroke.points.last()
         // Closer points would not change the shape, only make the mask slower to draw.
-        if (hypot(p.x - last.x, p.y - last.y) >= stroke.diameter / 32) stroke.points.add(p)
+        if (hypot(p.x - last.x, p.y - last.y) >= stroke.diameter / 32) stroke.add(p, pressure.toDouble()) else stroke.widen(pressure.toDouble())
     }
 
     override fun up(x: Float, y: Float) {
@@ -436,7 +438,7 @@ class EditorViewModel(
         val stroke = canvas.stroke ?: return
         canvas.stroke = null
         if (ui.value.busy) return
-        stroke.points.add(p)
+        stroke.add(p, stroke.shares?.last() ?: 1.0)
         canvas.mask.add(stroke)
         if (ui.value.settings.autoApply) fillMask(dropOnFailure = stroke)
     }
@@ -735,7 +737,7 @@ class EditorViewModel(
     fun applyMask() = fillMask(dropOnFailure = null)
 
     private fun fillMask(dropOnFailure: HealStroke?) {
-        val strokes = canvas.mask.map { Stroke(it.points.toList(), it.diameter) }
+        val strokes = canvas.mask.map { Stroke(it.points.toList(), it.diameter, it.shares?.toList()) }
         startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }) { applied ->
             if (applied) canvas.mask.clear() else canvas.mask.remove(dropOnFailure)
         }

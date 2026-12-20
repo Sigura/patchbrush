@@ -69,9 +69,20 @@ class EditorImage(
     var savedMark = document.historyMark()
 }
 
-/** A painted path in image coordinates. */
-class HealStroke(val diameter: Double) {
+/** A painted path in image coordinates. With `varies`, each point has its own share of the diameter. */
+class HealStroke(val diameter: Double, varies: Boolean = false) {
     val points = mutableStateListOf<Point>()
+    val shares = if (varies) mutableStateListOf<Double>() else null
+
+    fun add(p: Point, share: Double) {
+        points.add(p)
+        shares?.add(share)
+    }
+
+    /** A pen that is pressed harder in place makes the last point wider. */
+    fun widen(share: Double) {
+        if (shares != null && share > shares.last()) shares[shares.lastIndex] = share
+    }
 }
 
 /**
@@ -162,6 +173,9 @@ class CanvasState {
 
     /** The crop frame in document pixels, while the crop tool is in use. */
     var crop by mutableStateOf<LRect?>(null)
+
+    /** A pen touched or hovered over the canvas since the app was started. */
+    var penSeen = false
 
     /** Where the active layer is shown while it is dragged, in document pixels. */
     var movedTo by mutableStateOf<LRect?>(null)

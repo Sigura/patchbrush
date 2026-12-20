@@ -73,6 +73,10 @@ data class ToolSettings(
     val spacing: Float = 0.15f,
     val pressureSize: Boolean = true,
     val pressureFlow: Boolean = false,
+    /** Pressure sets the width of the Heal mask. */
+    val pressureMask: Boolean = false,
+    /** Fingers move the image instead of using the tool, once a pen was seen. */
+    val penOnly: Boolean = false,
     val wetness: Float = 0.5f,
     val mix: Float = 0.5f,
     val cloneMerged: Boolean = false,

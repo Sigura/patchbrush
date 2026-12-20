@@ -101,11 +101,13 @@ fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, m
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Toggle(R.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
                     Toggle(R.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
+                    Toggle(R.string.option_pressure_mask, s.pressureMask) { onChange(s.copy(pressureMask = it)) }
                 }
             }
             Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
             else -> Unit
         }
+        if (tool.hasBrushSize || tool.selects) Toggle(R.string.option_pen_only, s.penOnly) { onChange(s.copy(penOnly = it)) }
         if (tool.usesColor) {
             var picking by rememberSaveable { mutableStateOf(false) }
             FlowRow { COLORS.forEach { Swatch(R.string.option_color, it, it == s.color) { onChange(s.withColor(it)) } } }
