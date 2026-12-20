@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -206,9 +207,11 @@ class EditorStateTest {
         model.down(10f, 10f)
         model.up(50f, 50f)
         waitFor("selection") { model.ui.value.selectionPresent }
+        val old = model.canvas.selection
         model.down(100f, 100f)
         model.up(200f, 200f)
-        assertFalse(model.ui.value.selectionPresent)
+        // The new one can be ready already.
+        assertNotSame(old, model.canvas.selection)
         waitFor("new selection") { model.ui.value.selectionPresent }
         assertEquals(0, model.canvas.selection!!.mask[20 * 400 + 20].toInt())
         assertEquals(1, model.canvas.selection!!.mask[150 * 400 + 150].toInt())
