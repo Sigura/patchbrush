@@ -50,13 +50,19 @@ class ImageLimits(val bitmap: SizeLimit = SizeLimit(maxBitmapSide(), MAX_PIXELS)
  *
  * A selection is one byte per pixel on the Java heap, and changing it needs the old and the new one.
  * They may take half of the heap, because undo steps take another quarter.
+ *
+ * All windows run in one process and share this budget: a new image gets what is left after
+ * `heldPixels`, the sizes at which the images of the other windows were opened. One bitmap is always
+ * allowed, so many windows together can go over the budget. An image that another window is still
+ * decoding is not counted.
  */
-fun memoryPixels(deviceBytes: Long, heapBytes: Long): Long = max(MAX_PIXELS, min(deviceBytes / 3 / 20, heapBytes / 2 / 2))
+fun memoryPixels(deviceBytes: Long, heapBytes: Long, heldPixels: Long = 0): Long =
+    max(MAX_PIXELS, min(deviceBytes / 3 / 20, heapBytes / 2 / 2) - heldPixels)
 
-fun Context.imageLimits(): ImageLimits {
+fun Context.imageLimits(heldPixels: Long = 0): ImageLimits {
     val memory = ActivityManager.MemoryInfo()
     getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-    return ImageLimits(pixels = memoryPixels(memory.totalMem, Runtime.getRuntime().maxMemory()))
+    return ImageLimits(pixels = memoryPixels(memory.totalMem, Runtime.getRuntime().maxMemory(), heldPixels))
 }
 
 val Bitmap.isUltraHdr: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && hasGainmap()

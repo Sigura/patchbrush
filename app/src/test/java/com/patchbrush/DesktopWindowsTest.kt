@@ -1,5 +1,6 @@
 package com.patchbrush
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -230,6 +231,21 @@ class DesktopWindowsTest {
         assertEquals(picked, started.data)
         val flags = Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
         assertEquals(flags, started.flags and flags)
+    }
+
+    @Test
+    fun windowsShareOneMemoryBudget() {
+        val memory = ActivityManager.MemoryInfo().apply { totalMem = 16L shl 30 }
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryInfo(memory)
+        val first = window()
+        val alone = first.model.canvas.image!!.limits.pixels
+        val second = window()
+        assertEquals("less the image of the first window", alone - 400 * 300, second.model.canvas.image!!.limits.pixels)
+        first.get().finish()
+        first.pause().stop().destroy()
+        second.get().finish()
+        second.pause().stop().destroy()
+        assertEquals("closed windows hold nothing", alone, window().model.canvas.image!!.limits.pixels)
     }
 
     @Test

@@ -188,6 +188,19 @@ class KeyboardTest {
     }
 
     @Test
+    fun tabReachesUndoInTheMessageAfterAFillAndEnterPressesIt() {
+        show(Tool.HEAL)
+        rule.onNodeWithTag("canvas").requestFocus()
+        fillMiddle(model, ::waitUntil)
+        waitUntil { rule.onAllNodes(undoInMessage).fetchSemanticsNodes().isNotEmpty() }
+        val undo = undoInMessage and isFocused()
+        for (i in 1..5) if (rule.onAllNodes(undo).fetchSemanticsNodes().isEmpty()) press(Key.Tab)
+        rule.onNode(undo).assertIsFocused()
+        press(Key.Enter)
+        waitUntil { ui.canRedo && !ui.canUndo && !ui.busy }
+    }
+
+    @Test
     fun ctrlSSavesOnlyChanges() {
         show(Tool.PAN)
         press(Key.S, Key.CtrlLeft)

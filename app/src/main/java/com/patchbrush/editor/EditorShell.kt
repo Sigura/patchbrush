@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +70,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -81,9 +84,11 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -492,10 +497,17 @@ private fun CanvasArea(
     val openFocus = remember { FocusRequester() }
     val sizeFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
+    val undoFocus = remember { FocusRequester() }
+    // Two while one message fades out and the next one is already there.
+    var undoButtons by remember { mutableIntStateOf(0) }
+    var undoFocused by remember { mutableStateOf(false) }
+    // While the message fades out. Once its button is gone, Compose gives the focus to the first control, which is Back.
+    LaunchedEffect(ui.message) { if (undoFocused) canvasFocus.requestFocus() }
     val links = Modifier.focusRequester(canvasFocus).onFocusChanged { focused = it.isFocused }.focusProperties {
         if (image == null) down = openFocus
         if (image != null && ui.tool.hasBrushSize) left = sizeFocus
         if (image != null && ui.progress != null) up = cancelFocus
+        if (undoButtons > 0) down = undoFocus
     }
     val oneTap = when (ui.tool) {
         Tool.WAND, Tool.EYEDROPPER -> true
@@ -525,7 +537,11 @@ private fun CanvasArea(
         }
         if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus))
         if (ui.saving) Chip(Modifier.align(Alignment.TopCenter)) { Text(stringResource(R.string.saving)) }
-        MessageBar(ui.message, actions, Modifier.align(Alignment.BottomCenter))
+        MessageBar(
+            ui.message, actions, Modifier.align(Alignment.BottomCenter),
+            Modifier.focusRequester(undoFocus).onFocusChanged { undoFocused = it.isFocused }.focusProperties { up = canvasFocus },
+            onUndoShown = { shown -> undoButtons += if (shown) 1 else -1 },
+        )
         menuAt?.let { at -> Box(Modifier.offset { at.round() }) { CanvasMenu(ui, canvas, at, actions) { menuAt = null } } }
     }
 }
@@ -572,7 +588,9 @@ internal fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit
 }
 
 @Composable
-internal fun MessageBar(message: Message?, actions: EditorActions, modifier: Modifier) {
+internal fun MessageBar(
+    message: Message?, actions: EditorActions, modifier: Modifier, undoModifier: Modifier = Modifier, onUndoShown: (Boolean) -> Unit = {},
+) {
     val host = remember { SnackbarHostState() }
     val text = message?.let { stringResource(it.text) }
     val undo = stringResource(R.string.undo)
@@ -586,7 +604,21 @@ internal fun MessageBar(message: Message?, actions: EditorActions, modifier: Mod
         if (result == SnackbarResult.ActionPerformed) actions.undo()
         actions.messageShown(message)
     }
-    SnackbarHost(host, modifier)
+    SnackbarHost(host, modifier) { data ->
+        val action = data.visuals.actionLabel
+        Snackbar(
+            Modifier.padding(12.dp),
+            action = if (action == null) null else ({
+                DisposableEffect(Unit) {
+                    onUndoShown(true)
+                    onDispose { onUndoShown(false) }
+                }
+                TextButton(data::performAction, undoModifier, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) {
+                    Text(action)
+                }
+            }),
+        ) { Text(data.visuals.message) }
+    }
 }
 
 @Composable

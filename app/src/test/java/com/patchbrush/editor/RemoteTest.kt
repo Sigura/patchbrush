@@ -74,7 +74,7 @@ class RemoteTest {
                     EditorShell(state, canvas, model, layout, EditorActions(
                         selectTool = model::selectTool, changeSettings = model::changeSettings, undo = model::undo, redo = model::redo,
                         cancelFill = model::cancelFill, deselect = model::deselect, applyCrop = model::applyCrop, cancelCrop = model::resetCrop,
-                        nudgeLayer = model::nudgeLayer, endNudge = model::endNudge,
+                        nudgeLayer = model::nudgeLayer, endNudge = model::endNudge, messageShown = model::messageShown,
                     ))
                 }
             }
@@ -164,6 +164,23 @@ class RemoteTest {
     fun theArrowsReachAndLeaveEveryControlInANarrowWindow() {
         show(Tool.PAN, EditorLayout.COMPACT)
         assertEquals(none, unreachableByTool())
+    }
+
+    @Test
+    fun theArrowsReachUndoInTheMessageAfterAFillAndOkPressesIt() {
+        show(Tool.HEAL)
+        fillMiddle(model, ::waitUntil)
+        waitUntil { nodes(undoInMessage).isNotEmpty() }
+        val undo = rule.onNode(undoInMessage)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        undo.assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithTag("canvas").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        ok()
+        waitUntil { ui.canRedo && !ui.canUndo && !ui.busy }
+        rule.waitUntil(5_000) { nodes(undoInMessage).isEmpty() }
+        rule.onNodeWithTag("canvas").assertIsFocused()
     }
 
     @Test

@@ -46,6 +46,7 @@ class EditorImage(
     )
 
     private val openedAs = document.width to document.height
+    val openedPixels = document.width.toLong() * document.height
     private val scale = openedWidth.toDouble() / document.width
     private val isOpenedSize get() = document.width to document.height == openedAs
 
