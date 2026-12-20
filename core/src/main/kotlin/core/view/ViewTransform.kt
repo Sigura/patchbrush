@@ -1,6 +1,11 @@
 package core.view
 
+import core.IntRect
+import core.LRect
 import core.Point
+import core.intersect
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -11,6 +16,31 @@ data class ViewTransform(val scale: Double, val tx: Double, val ty: Double) {
     fun toScreen(p: Point) = Point(p.x * scale + tx, p.y * scale + ty)
 
     fun toImage(p: Point) = Point((p.x - tx) / scale, (p.y - ty) / scale)
+
+    /** The whole screen pixels that `r` touches, and `margin` more on each side. */
+    fun screenArea(r: LRect, margin: Int): IntRect {
+        val x = floor(r.x * scale + tx).toInt() - margin
+        val y = floor(r.y * scale + ty).toInt() - margin
+        return IntRect(x, y, ceil((r.x + r.w) * scale + tx).toInt() + margin - x, ceil((r.y + r.h) * scale + ty).toInt() + margin - y)
+    }
+}
+
+/**
+ * The part of a `w` x `h` surface that has to be drawn to show the screen pixels of `shown`; null when
+ * it lies outside. `place` is where the document has the surface, `view` shows the document. The part
+ * starts at multiples of `step`, so that reduced copies of it have the same pixels as those of the surface.
+ */
+fun surfacePart(shown: IntRect, view: ViewTransform, place: LRect, w: Int, h: Int, step: Int): IntRect? {
+    val sx = view.scale * place.w / w
+    val sy = view.scale * place.h / h
+    val left = view.tx + place.x * view.scale
+    val top = view.ty + place.y * view.scale
+    // One more pixel for smoothing.
+    val x = Math.floorDiv(floor((shown.x - left) / sx).toInt() - 1, step) * step
+    val y = Math.floorDiv(floor((shown.y - top) / sy).toInt() - 1, step) * step
+    val right = ceil((shown.x + shown.w - left) / sx).toInt() + 1
+    val bottom = ceil((shown.y + shown.h - top) / sy).toInt() + 1
+    return intersect(IntRect(x, y, right - x, bottom - y), IntRect(0, 0, w, h))
 }
 
 /** Sizes of the image and of the view showing it. */

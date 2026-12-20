@@ -189,4 +189,34 @@ class StrokesTest {
         assertArrayEquals(intArrayOf(200, 100, 0), averageColor(pixels))
         assertNull(averageColor(ByteArray(8)))
     }
+
+    @Test
+    fun aLineGetsWiderWhereThePenPausesAndIsPressedHarder() {
+        fun rows(surface: ArraySurface, x: Int) = (0 until 60).count { surface.pixel(x, it)[0] == 255 }
+        val surface = solid(120, 60, 0, 0, 0, 255)
+        val stroke = BrushStroke(surface, Tip(20.0, 1.0, 0.1, 1.0, 1.0, pressureSize = true), null, red)
+        stroke.draw(listOf(DabPoint(10.0, 30.0, 0.2), DabPoint(60.0, 30.0, 0.2)))
+        assertEquals(4, rows(surface, 57))
+        assertTrue("the round end", rows(surface, 60) <= 4)
+        assertNull("lighter", stroke.draw(listOf(DabPoint(60.0, 30.0, 0.1))))
+        val changed = stroke.draw(listOf(DabPoint(60.0, 30.0, 1.0)))!!
+        assertTrue("$changed", changed.x in 48..50 && changed.w in 20..24)
+        val dot = solid(120, 60, 0, 0, 0, 255)
+        BrushStroke(dot, tip(20.0), null, red).draw(points(60.0 to 30.0))
+        assertEquals("as wide as a dot at full pressure", rows(dot, 60), rows(surface, 60))
+        assertEquals("the line before", 4, rows(surface, 40))
+        stroke.draw(listOf(DabPoint(61.0, 30.0, 0.2), DabPoint(110.0, 30.0, 0.2)))
+        stroke.finish()
+        assertEquals("the line after", 4, rows(surface, 90))
+    }
+
+    @Test
+    fun pressingHarderInPlaceChangesNothingWhenTheTipIgnoresPressure() {
+        val surface = solid(80, 40, 0, 0, 0, 255)
+        val stroke = BrushStroke(surface, tip(flow = 0.5), null, red)
+        stroke.draw(listOf(DabPoint(10.0, 20.0, 0.2), DabPoint(40.0, 20.0, 0.2)))
+        val before = surface.data.copyOf()
+        assertNull(stroke.draw(listOf(DabPoint(40.0, 20.0, 1.0))))
+        assertArrayEquals(before, surface.data)
+    }
 }

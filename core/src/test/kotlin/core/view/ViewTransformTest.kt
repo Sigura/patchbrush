@@ -1,7 +1,10 @@
 package core.view
 
+import core.IntRect
+import core.LRect
 import core.Point
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ViewTransformTest {
@@ -80,5 +83,30 @@ class ViewTransformTest {
         val b = ViewBounds(400.0, 300.0, 1600.0, 1200.0)
         assertEquals(1.0, b.zoom(b.fit, 0.25, Point(800.0, 600.0), 0.0, 0.0, 96.0).scale, 1e-9)
         assertEquals(1.0, b.zoom(b.fit, 0.1, Point(800.0, 600.0), 0.0, 0.0, 96.0).scale, 1e-9)
+    }
+
+    @Test
+    fun theScreenAreaHasWholePixelsAndAMargin() {
+        val t = ViewTransform(0.5, 10.25, -3.0)
+        assertEquals(IntRect(10, -3, 6, 5), t.screenArea(LRect(0.0, 0.0, 10.0, 10.0), margin = 0))
+        assertEquals(IntRect(8, -5, 10, 9), t.screenArea(LRect(0.0, 0.0, 10.0, 10.0), margin = 2))
+    }
+
+    @Test
+    fun theSurfacePartCoversWhatTheScreenShows() {
+        val t = ViewTransform(0.5, 10.0, 20.0)
+        val whole = LRect(0.0, 0.0, 1000.0, 800.0)
+        // Screen 110..130 is 200..240 of the document.
+        assertEquals(IntRect(199, 199, 42, 42), surfacePart(IntRect(110, 120, 20, 20), t, whole, 1000, 800, step = 1))
+        assertEquals(IntRect(192, 192, 49, 49), surfacePart(IntRect(110, 120, 20, 20), t, whole, 1000, 800, step = 32))
+        assertEquals("ends with the surface", IntRect(0, 0, 21, 21), surfacePart(IntRect(0, 10, 20, 20), t, whole, 1000, 800, step = 32))
+        assertNull(surfacePart(IntRect(0, 0, 5, 5), t, whole, 1000, 800, step = 32))
+    }
+
+    @Test
+    fun theSurfacePartOfAScaledLayerIsInItsOwnPixels() {
+        val t = ViewTransform(1.0, 0.0, 0.0)
+        val place = LRect(100.0, 100.0, 400.0, 200.0)
+        assertEquals(IntRect(49, 99, 12, 22), surfacePart(IntRect(200, 200, 20, 20), t, place, 200, 200, step = 1))
     }
 }

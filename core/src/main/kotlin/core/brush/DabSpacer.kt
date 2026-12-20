@@ -6,7 +6,8 @@ data class DabPoint(val x: Double, val y: Double, val pressure: Double)
 
 /**
  * Positions of brush dabs along a stroke: one every `step(pressure)` pixels, with the remainder
- * carried over between segments so spacing stays even however the pointer samples arrive.
+ * carried over between segments so spacing stays even however the pointer samples arrive. A pen that
+ * is pressed harder in place adds a dab there.
  */
 class DabSpacer(private val step: (pressure: Double) -> Double) {
     var lastPoint: DabPoint? = null
@@ -15,9 +16,13 @@ class DabSpacer(private val step: (pressure: Double) -> Double) {
     /** Distance travelled since the last dab. */
     private var carry = 0.0
 
+    /** The largest pressure at the last point. */
+    private var peak = 0.0
+
     fun begin(p: DabPoint): List<DabPoint> {
         lastPoint = p
         carry = 0.0
+        peak = p.pressure
         return listOf(p)
     }
 
@@ -26,7 +31,7 @@ class DabSpacer(private val step: (pressure: Double) -> Double) {
         val dx = p.x - from.x
         val dy = p.y - from.y
         val dist = hypot(dx, dy)
-        if (dist == 0.0) return emptyList()
+        if (dist == 0.0) return if (p.pressure > peak) begin(p) else emptyList()
         val out = mutableListOf<DabPoint>()
         // Positions are distances along this segment; the previous dab lies `carry` before its start.
         var lastPos = -carry
@@ -40,6 +45,7 @@ class DabSpacer(private val step: (pressure: Double) -> Double) {
         }
         carry = dist - lastPos
         lastPoint = p
+        peak = p.pressure
         return out
     }
 }

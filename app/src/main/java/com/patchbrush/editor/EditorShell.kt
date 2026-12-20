@@ -1,6 +1,7 @@
 package com.patchbrush.editor
 
 import android.net.Uri
+import android.os.Build
 import android.view.DragEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -563,6 +564,8 @@ private fun CanvasArea(
         else -> false
     }
     Box(modifier.imageDropTarget { event, at -> actions.dropImage(event, canvas.toImage(at.x, at.y)) }) {
+        // Below the canvas, which takes the input. What the layer shows lies over the window all the same.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && image != null && canvas.penSeen) StrokeLayerView(canvas)
         EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, oneTap, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier.then(links))
         if (image == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

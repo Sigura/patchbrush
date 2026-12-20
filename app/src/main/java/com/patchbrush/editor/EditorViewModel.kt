@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.patchbrush.R
@@ -106,9 +107,12 @@ class EditorViewModel(
     private var nudged: LRect? = null
 
     /** Remembers where the clone stamp was, for a stroke that is taken back. */
-    private class Painting(val tool: Tool, val points: Channel<DabPoint>, val job: Job, val cloneSource: Point?, val cloneOffset: Point?) {
+    private class Painting(val tool: Tool, val samples: Channel<Sample>, val job: Job, val cloneSource: Point?, val cloneOffset: Point?) {
         var pressure = 1f
     }
+
+    /** A point of a stroke, and when the event with it happened. */
+    private class Sample(val point: DabPoint, val inputTime: Long)
 
     /** Where the tool was last, on the screen, and its pressure. */
     private var lastMove = Triple(0f, 0f, 1f)
@@ -388,7 +392,8 @@ class EditorViewModel(
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
             Tool.HEAL -> ui.value.settings.let { s ->
-                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density), s.pressureMask).apply { add(p, pressure.toDouble()) }
+                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density), s.pressureMask, if (s.showMask) startLayer() else null)
+                    .apply { add(p, pressure.toDouble()) }.also(::showMask)
             }
             Tool.RECTANGLE -> {
                 anchor = p
@@ -426,13 +431,14 @@ class EditorViewModel(
         val last = stroke.points.last()
         // Closer points would not change the shape, only make the mask slower to draw.
         if (hypot(p.x - last.x, p.y - last.y) >= stroke.diameter / 32) stroke.add(p, pressure.toDouble()) else stroke.widen(pressure.toDouble())
+        showMask(stroke)
     }
 
     override fun up(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
         // A pen that is being lifted reports hardly any pressure.
         painting?.let { paint(p, it.pressure) }
-        painting?.points?.close()
+        painting?.samples?.close()
         painting = null
         restoreSource = null
         dragged?.invoke(p)
@@ -448,9 +454,10 @@ class EditorViewModel(
         drawn = null
         val stroke = canvas.stroke ?: return
         canvas.stroke = null
-        if (ui.value.busy) return
+        if (ui.value.busy) return stroke.layer?.end() ?: Unit
         stroke.add(p, stroke.shares?.last() ?: 1.0)
         canvas.mask.add(stroke)
+        stroke.layer?.end()
         if (ui.value.settings.autoApply) fillMask(dropOnFailure = stroke)
     }
 
@@ -466,7 +473,9 @@ class EditorViewModel(
         if (dragged != null) canvas.crop = cropBefore
         dragged = null
         canvas.movedTo = null
+        val stroke = canvas.stroke
         canvas.stroke = null
+        stroke?.layer?.end()
         drawn = null
         canvas.dragged = null
     }
@@ -596,40 +605,64 @@ class EditorViewModel(
         val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density) * k
         val selection = canvas.selection
         val settings = ui.value.settings
-        val points = Channel<DabPoint>(Channel.UNLIMITED)
+        val samples = Channel<Sample>(Channel.UNLIMITED)
         val before = strokeJob
+        val layer = startLayer()
         val job = viewModelScope.launch {
             before?.join()
-            runStroke(image, points, k) { surface -> newStroke(image.document, surface, tool, settings, diameter, offset, selection) }
+            runStroke(image, samples, k, layer) { surface -> newStroke(image.document, surface, tool, settings, diameter, offset, selection) }
         }
+        job.invokeOnCompletion { layer?.end() }
         strokeJob = job
-        painting = Painting(tool, points, job, sourceBefore, offsetBefore)
+        painting = Painting(tool, samples, job, sourceBefore, offsetBefore)
         paint(p, pressure)
     }
 
     private fun paint(p: Point, pressure: Float) {
         val running = painting ?: return
         running.pressure = pressure
-        running.points.trySend(DabPoint(p.x, p.y, pressure.toDouble()))
+        running.samples.trySend(Sample(DabPoint(p.x, p.y, pressure.toDouble()), canvas.inputTime))
         cloneOffset?.let { if (running.tool == Tool.CLONE) canvas.cloneSource = Point(p.x + it.x, p.y + it.y) }
     }
 
+    /** Only for a pen: the loupe of a finger has to follow the stroke, and the window draws it. */
+    private fun startLayer() = if (canvas.penDown) canvas.layer?.start() else null
+
+    private fun showMask(stroke: HealStroke) {
+        val layer = stroke.layer
+        if (layer?.isShown != true) return canvas.timing?.onWindow(canvas.inputTime) ?: Unit
+        layer.mask(stroke, PAINTING.toArgb(), canvas.inputTime)
+        layer.show()
+    }
+
     /** Draws points as they arrive, all waiting ones at once. `k` is the number of document pixels per image pixel. */
-    private suspend fun runStroke(image: EditorImage, points: Channel<DabPoint>, k: Double, create: (ImageSurface) -> PaintStroke<*>) {
+    private suspend fun runStroke(
+        image: EditorImage, samples: Channel<Sample>, k: Double, layer: StrokeLayer.LayerStroke?, create: (ImageSurface) -> PaintStroke<*>,
+    ) {
         val document = image.document
         var stroke: PaintStroke<*>? = null
         try {
             val surface = withContext(Dispatchers.Default) { document.startStroke().also { it.reduce() } }
             stroke = create(surface)
             val box = document.active.box
-            for (first in points) {
-                val waiting = generateSequence(first) { points.tryReceive().getOrNull() }.toList()
-                    .map { DabPoint(it.x * k - box.x, it.y * k - box.y, it.pressure) }
-                val changed = withContext(Dispatchers.Default) { stroke.draw(waiting) }
-                if (changed != null && canvas.image === image) canvas.pixelsChanged()
+            val layers = document.layers
+            for (first in samples) {
+                val new = generateSequence(first) { samples.tryReceive().getOrNull() }.toList()
+                val waiting = new.map { it.point }.map { DabPoint(it.x * k - box.x, it.y * k - box.y, it.pressure) }
+                val inputTime = new.last().inputTime
+                val changed = withContext(Dispatchers.Default) {
+                    stroke.draw(waiting)?.also { layer?.paint(layers, it.copy(x = it.x + box.x, y = it.y + box.y), inputTime) }
+                }
+                if (changed == null || canvas.image !== image) continue
+                if (layer?.isShown == true) {
+                    layer.show()
+                } else {
+                    canvas.pixelsChanged()
+                    canvas.timing?.onWindow(inputTime)
+                }
             }
             val last = withContext(Dispatchers.Default) { stroke.finish() }
-            if (last != null && canvas.image === image) canvas.pixelsChanged()
+            if ((last != null || layer != null) && canvas.image === image) canvas.pixelsChanged()
             val replaced = stroke.replaced()
             if (replaced.isNotEmpty()) document.recordStroke(surface, replaced) else document.cancelStroke()
             showHistory(image)

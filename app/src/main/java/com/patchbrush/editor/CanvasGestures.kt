@@ -78,7 +78,10 @@ fun Modifier.canvasGestures(
     onMenu: (Offset) -> Unit,
 ): Modifier {
     val device = remember { PointerDevice() }
-    return motionEventSpy(device::update).canvasPointerInput(canvas, tool, device, isSpaceHeld, doubleTapZooms, penOnly, onMenu)
+    return motionEventSpy {
+        device.update(it)
+        canvas.layer?.record(it)
+    }.canvasPointerInput(canvas, tool, device, isSpaceHeld, doubleTapZooms, penOnly, onMenu)
 }
 
 private fun Modifier.canvasPointerInput(
@@ -100,7 +103,9 @@ private fun Modifier.canvasPointerInput(
 
     fun setCursor(c: PointerInputChange, pressed: Boolean) {
         val touch = device.isTouch(c)
-        canvas.cursor = if (touch && !pressed) null else BrushCursor(c.position.x, c.position.y, touch)
+        // Moving the outline would draw the window again, which the layer is there to avoid.
+        val isOnLayer = pressed && device.isPen(c) && canvas.layer?.isDrawing == true
+        canvas.cursor = if (touch && !pressed || isOnLayer) null else BrushCursor(c.position.x, c.position.y, touch)
     }
 
     fun start(event: PointerEvent) {
@@ -123,12 +128,13 @@ private fun Modifier.canvasPointerInput(
         if (mode == Mode.IGNORED && event.buttons.isSecondaryPressed) onMenu(down.position)
         active = down
         if (mode == Mode.TOOL) {
-            setCursor(down, pressed = true)
             val keys = event.keyboardModifiers
+            canvas.penDown = device.isPen(down)
             tool.down(
                 down.position.x, down.position.y, HeldKeys(keys.isShiftPressed, keys.isAltPressed, keys.isCtrlPressed || device.isPen(down) && device.penButton),
                 device.pressure(down), eraser = down.type == PointerType.Eraser,
             )
+            setCursor(down, pressed = true)
         }
     }
 
@@ -260,9 +266,7 @@ private class PointerDevice {
 
     fun update(event: MotionEvent) {
         penHistory.clear()
-        val pen = (0 until event.pointerCount).firstOrNull {
-            event.getToolType(it) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(it) == MotionEvent.TOOL_TYPE_ERASER
-        }
+        val pen = event.penIndex()
         if (pen != null) for (h in 0 until event.historySize) penHistory[event.getHistoricalEventTime(h)] = event.getHistoricalPressure(pen, h)
         penButton = event.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)
         mouseSource = event.isFromSource(InputDevice.SOURCE_MOUSE)
