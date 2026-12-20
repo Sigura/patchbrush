@@ -33,4 +33,10 @@ class LayerPixelsTest {
         val row = visiblePixels(listOf(below, layer), layer, untouched, IntRect(-1, 0, 3, 1)).map { it.toInt() and 255 }
         assertEquals("below, through the transparent pixel, the layer", listOf(40, 40, 90), listOf(row[0], row[4], row[8]))
     }
+
+    @Test
+    fun aMaskIsCutToTheLayer() {
+        val mask = ByteArray(12) { it.toByte() }
+        assertEquals(listOf<Byte>(0, 4, 5, 0, 8, 9), cropMask(mask, 4, IntRect(-1, 1, 3, 2)).toList())
+    }
 }

@@ -21,7 +21,10 @@ import core.brush.WetStroke
 import core.document.EditDocument
 import core.document.PixelChange
 import core.document.PixelSurface
+import core.document.Turn
 import core.document.clearedPixels
+import core.document.cropMask
+import core.document.layerPixels
 import core.document.visiblePixels
 import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
@@ -29,6 +32,14 @@ import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
 import core.inpaint.Stroke
 import core.inpaint.maskRegion
+import core.layer.Corner
+import core.layer.cropResult
+import core.layer.fitRatio
+import core.layer.fitScale
+import core.layer.handleAt
+import core.layer.moveFrame
+import core.layer.resizeByCorner
+import core.layer.resizeFrame
 import core.mask.MaskOp
 import core.mask.combineMasks
 import core.mask.invertMask
@@ -76,7 +87,12 @@ class EditorViewModel(
     private var afterSave: Uri? = null
     private var asNewFile = false
 
-    private class Painting(val points: Channel<Point>, val job: Job)
+    /** Follows the finger with the crop frame or the layer it has grabbed. */
+    private var dragged: ((Point) -> Unit)? = null
+    private var cropBefore: LRect? = null
+
+    /** Remembers where the clone stamp was, for a stroke that is taken back. */
+    private class Painting(val points: Channel<Point>, val job: Job, val cloneSource: Point?, val cloneOffset: Point?)
 
     /** The stroke under the finger. */
     private var painting: Painting? = null
@@ -117,6 +133,7 @@ class EditorViewModel(
                 val image = load(uri)
                 canvas.show(image, savedView)
                 cloneOffset = null
+                resetCrop()
                 state.update { it.copy(message = null, selectionPresent = false) }
                 showHistory(image)
             } catch (_: IOException) {
@@ -144,9 +161,86 @@ class EditorViewModel(
     fun selectTool(tool: Tool) {
         saved[KEY_TOOL] = tool.name
         state.update { it.copy(tool = tool) }
+        resetCrop()
     }
 
-    fun changeSettings(settings: ToolSettings) = state.update { it.copy(settings = settings) }
+    fun changeSettings(settings: ToolSettings) {
+        val ratio = ui.value.settings.cropRatio
+        state.update { it.copy(settings = settings) }
+        if (settings.cropRatio != ratio) resetCrop()
+    }
+
+    /** The largest frame of the chosen ratio. */
+    fun resetCrop() {
+        val document = canvas.image?.document
+        canvas.crop = if (document == null || ui.value.tool != Tool.CROP) null else {
+            fitRatio(LRect(0.0, 0.0, document.width.toDouble(), document.height.toDouble()), cropRatio(document))
+        }
+    }
+
+    private fun cropRatio(document: EditDocument<*>) = ui.value.settings.cropRatio.of(document.width, document.height)
+
+    fun applyCrop() {
+        val document = canvas.image?.document ?: return
+        val area = cropResult(canvas.crop ?: return, ui.value.settings.cropSnap, document.width, document.height) ?: return
+        step { it.crop(area) }
+    }
+
+    fun turn(turn: Turn) {
+        step { it.turn(turn) }
+    }
+
+    fun setActiveLayer(index: Int) = step { it.setActive(index) }
+
+    fun setLayerVisible(index: Int, visible: Boolean) = step { it.setVisible(index, visible) }
+
+    fun moveLayer(from: Int, to: Int) = step { it.moveLayer(from, to) }
+
+    fun mergeLayerDown(index: Int) = step { it.mergeDown(index) }
+
+    fun removeLayer(index: Int) = step { it.removeLayer(index) }
+
+    /** Adds the image as a layer, made smaller when it is larger than the document. */
+    fun pasteLayer(uri: Uri) {
+        val image = canvas.image ?: return
+        if (ui.value.busy) return
+        state.update { it.copy(busy = true, message = null) }
+        viewModelScope.launch {
+            try {
+                strokeJob?.join()
+                val pasted = load(uri)
+                withContext(Dispatchers.Default) {
+                    val document = image.document
+                    val surface = image.surfaceOf(pasted.bitmap)
+                    val scale = fitScale(
+                        surface.width.toDouble(), surface.height.toDouble(), document.width.toDouble(), document.height.toDouble(),
+                    )
+                    val w = surface.width * scale
+                    val h = surface.height * scale
+                    val place = LRect(((document.width - w) / 2).roundToInt().toDouble(), ((document.height - h) / 2).roundToInt().toDouble(), w, h)
+                    document.addLayer(pasted.source?.name.orEmpty(), surface, place)
+                }
+                documentChanged(image)
+            } catch (_: IOException) {
+                showMessage(R.string.paste_failed)
+            } catch (_: SecurityException) {
+                showMessage(R.string.paste_failed)
+            } catch (_: OutOfMemoryError) {
+                showMessage(R.string.undo_out_of_memory)
+            } finally {
+                state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private fun documentChanged(image: EditorImage) {
+        if (canvas.image !== image) return
+        canvas.pixelsChanged()
+        if (canvas.selection == null) state.update { it.copy(selectionPresent = false) }
+        if (canvas.crop == null) resetCrop()
+        if (canvas.cloneSource == null) cloneOffset = null
+        showHistory(image)
+    }
 
     override fun down(x: Float, y: Float, keys: HeldKeys) {
         if (ui.value.busy || canvas.image == null) return
@@ -160,6 +254,8 @@ class EditorViewModel(
                 drawn = RectangleShape(LRect(p.x, p.y, 0.0, 0.0))
             }
             Tool.LASSO -> drawn = LassoShape().apply { points.add(p) }
+            Tool.CROP -> grabCrop(p)
+            Tool.MOVE -> grabLayer(p)
             Tool.WAND -> drawn = WandShape(p, ui.value.settings.tolerance)
             else -> Unit
         }
@@ -169,6 +265,7 @@ class EditorViewModel(
     override fun move(x: Float, y: Float) {
         val p = canvas.toImage(x, y)
         paint(p)
+        dragged?.invoke(p)
         when (val shape = drawn) {
             is RectangleShape -> {
                 drawn = RectangleShape(rectTo(p))
@@ -188,6 +285,9 @@ class EditorViewModel(
         paint(p)
         painting?.points?.close()
         painting = null
+        dragged?.invoke(p)
+        dragged = null
+        canvas.movedTo?.let { place -> step(after = { canvas.movedTo = null }) { it.setPlace(it.activeIndex, place) } }
         if (ui.value.tool == Tool.EYEDROPPER && !ui.value.busy) pickColor(p)
         when (val shape = drawn) {
             // A tap gives an empty rectangle, which removes the selection or leaves it as it is.
@@ -205,11 +305,68 @@ class EditorViewModel(
     }
 
     override fun cancel() {
-        painting?.job?.cancel()
+        painting?.let {
+            it.job.cancel()
+            canvas.cloneSource = it.cloneSource
+            cloneOffset = it.cloneOffset
+        }
         painting = null
+        if (dragged != null) canvas.crop = cropBefore
+        dragged = null
+        canvas.movedTo = null
         canvas.stroke = null
         drawn = null
         canvas.dragged = null
+    }
+
+    private fun EditorImage.toDocument(p: Point) = (document.width.toDouble() / width).let { Point(p.x * it, p.y * it) }
+
+    /** How far from its middle a handle can be hit, in document pixels. */
+    private fun handleReach(image: EditorImage) = canvas.handleReach / canvas.view.scale * image.document.width / image.width
+
+    private fun grabCrop(at: Point) {
+        val image = canvas.image ?: return
+        val start = canvas.crop ?: return
+        val from = image.toDocument(at)
+        val w = image.document.width.toDouble()
+        val h = image.document.height.toDouble()
+        val handle = handleAt(start, from, handleReach(image))
+        val isInside = from.x in start.x..start.x + start.w && from.y in start.y..start.y + start.h
+        if (handle == null && !isInside) return
+        cropBefore = start
+        val grip = handle?.on(start) ?: from
+        dragged = { p ->
+            val to = image.toDocument(p)
+            val dx = to.x - from.x
+            val dy = to.y - from.y
+            canvas.crop = if (handle == null) {
+                moveFrame(start, dx, dy, w, h)
+            } else {
+                resizeFrame(start, handle, grip.x + dx, grip.y + dy, cropRatio(image.document), w, h)
+            }
+        }
+    }
+
+    private fun grabLayer(at: Point) {
+        val image = canvas.image ?: return
+        val start = image.document.active.place
+        val from = image.toDocument(at)
+        val reach = handleReach(image)
+        val corner = Corner.entries.map { it to it.on(start) }
+            .filter { (_, c) -> abs(c.x - from.x) <= reach && abs(c.y - from.y) <= reach }
+            .minByOrNull { (_, c) -> hypot(c.x - from.x, c.y - from.y) }
+        cropBefore = canvas.crop
+        dragged = { p ->
+            val to = image.toDocument(p)
+            val dx = to.x - from.x
+            val dy = to.y - from.y
+            val place = if (corner == null) {
+                start.copy(x = start.x + dx.roundToInt(), y = start.y + dy.roundToInt())
+            } else {
+                resizeByCorner(start, corner.first, corner.second.x + dx, corner.second.y + dy, keepAspect = true)
+            }
+            if (image.document.allows(place)) canvas.movedTo = place
+        }
     }
 
     override fun longPress(x: Float, y: Float): Boolean {
@@ -237,6 +394,8 @@ class EditorViewModel(
     private fun startStroke(p: Point, keys: HeldKeys) {
         val tool = ui.value.tool
         val image = canvas.image ?: return
+        val sourceBefore = canvas.cloneSource
+        val offsetBefore = cloneOffset
         if (tool == Tool.CLONE) {
             if (keys.alt || ui.value.settingCloneSource) {
                 canvas.cloneSource = p
@@ -261,7 +420,7 @@ class EditorViewModel(
             runStroke(image, points, k) { surface -> newStroke(image.document, surface, tool, settings, diameter, offset, selection) }
         }
         strokeJob = job
-        painting = Painting(points, job)
+        painting = Painting(points, job, sourceBefore, offsetBefore)
         paint(p)
     }
 
@@ -274,26 +433,32 @@ class EditorViewModel(
     /** Draws points as they arrive, all waiting ones at once. `k` is the number of document pixels per image pixel. */
     private suspend fun runStroke(image: EditorImage, points: Channel<Point>, k: Double, create: (BitmapSurface) -> PaintStroke<*>) {
         val document = image.document
-        val place = document.active.place
         var stroke: PaintStroke<*>? = null
         try {
             val surface = withContext(Dispatchers.Default) { document.startStroke() }
             stroke = create(surface)
+            val box = document.active.box
             for (first in points) {
                 val waiting = generateSequence(first) { points.tryReceive().getOrNull() }.toList()
-                    .map { DabPoint(it.x * k - place.x, it.y * k - place.y, pressure = 1.0) }
+                    .map { DabPoint(it.x * k - box.x, it.y * k - box.y, pressure = 1.0) }
                 val changed = withContext(Dispatchers.Default) { stroke.draw(waiting) }
                 if (changed != null && canvas.image === image) canvas.pixelsChanged()
             }
             val replaced = stroke.replaced()
-            if (replaced.isNotEmpty()) document.recordStroke(surface, replaced)
+            if (replaced.isNotEmpty()) document.recordStroke(surface, replaced) else document.cancelStroke()
             showHistory(image)
         } catch (e: CancellationException) {
-            withContext(NonCancellable + Dispatchers.Default) { stroke?.revert() }
+            withContext(NonCancellable + Dispatchers.Default) {
+                stroke?.revert()
+                document.cancelStroke()
+            }
             canvas.pixelsChanged()
             throw e
         } catch (_: OutOfMemoryError) {
-            withContext(Dispatchers.Default) { stroke?.revert() }
+            withContext(Dispatchers.Default) {
+                stroke?.revert()
+                document.cancelStroke()
+            }
             canvas.pixelsChanged()
             showMessage(R.string.undo_out_of_memory)
         }
@@ -311,7 +476,7 @@ class EditorViewModel(
         val tip = Tip(diameter, s.hardness.toDouble(), s.spacing.toDouble(), s.flow.toDouble(), s.opacity.toDouble())
         val layer = document.active
         val layers = document.layers
-        val clip = selection?.let { Clip(it.mask, document.width, -layer.place.x.toInt(), -layer.place.y.toInt()) }
+        val clip = selection?.let { Clip(it.mask, document.width, -layer.box.x, -layer.box.y) }
         return when (tool) {
             Tool.ERASER -> BrushStroke(surface, tip, clip, color = null)
             Tool.WET -> WetStroke(surface, tip, clip, surface.components(s.color), s.wetness.toDouble(), s.mix.toDouble())
@@ -381,7 +546,7 @@ class EditorViewModel(
     /** Makes the selected pixels of the active layer transparent. */
     fun clearSelection() {
         val selection = canvas.selection ?: return
-        step { it.edit(clearedPixels(it.active, selection.mask, it.width)) }
+        step { document -> document.edit { clearedPixels(it, selection.mask, document.width) } }
     }
 
     fun clearMask() {
@@ -393,7 +558,7 @@ class EditorViewModel(
 
     private fun fillMask(dropOnFailure: HealStroke?) {
         val strokes = canvas.mask.map { Stroke(it.points.toList(), it.diameter) }
-        startFill({ image, margin -> image.regionsOf(strokes, margin) }) { applied ->
+        startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }) { applied ->
             if (applied) canvas.mask.clear() else canvas.mask.remove(dropOnFailure)
         }
     }
@@ -401,13 +566,13 @@ class EditorViewModel(
     fun fillSelection() {
         val selection = canvas.selection ?: return
         if (!ui.value.selectionPresent) return
-        val regions = { image: EditorImage, margin: Double ->
-            listOfNotNull(maskRegion(selection.mask, image.document.width, image.document.height, margin))
+        val regions = { image: EditorImage, box: IntRect, margin: Double ->
+            listOfNotNull(maskRegion(cropMask(selection.mask, image.document.width, box), box.w, box.h, margin))
         }
         startFill(regions, InpaintOptions().seed + selection.fills) { applied -> if (applied) selection.fills++ }
     }
 
-    private fun startFill(findRegions: (EditorImage, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {
+    private fun startFill(findRegions: (EditorImage, IntRect, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
         val settings = ui.value.settings
@@ -417,7 +582,7 @@ class EditorViewModel(
             try {
                 strokeJob?.join()
                 val mark = image.document.historyMark()
-                val regions = withContext(Dispatchers.Default) { findRegions(image, settings.searchArea.marginFactor) }
+                val regions = withContext(Dispatchers.Default) { findRegions(image, image.document.active.box, settings.searchArea.marginFactor) }
                 val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed))
                 if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(R.string.fill_outdated)
@@ -443,7 +608,7 @@ class EditorViewModel(
         var finished = 0L
         val filled = regions.map { region ->
             val area = region.area
-            val rgba = withContext(Dispatchers.Default) { image.document.active.surface.read(area) }
+            val rgba = withContext(Dispatchers.Default) { layerPixels(image.document.active, area) }
             val before = finished
             val result = inpainter.fill(rgba, area.w, area.h, region.hole, options) { done ->
                 state.update { it.copy(progress = (before + done * region.hole.size) / total) }
@@ -458,9 +623,8 @@ class EditorViewModel(
 
     private suspend fun apply(image: EditorImage, filled: List<PixelChange>) {
         withContext(Dispatchers.Default) { image.document.edit(filled) }
+        documentChanged(image)
         if (canvas.image !== image) return
-        canvas.pixelsChanged()
-        showHistory(image)
         state.update { it.copy(message = Message(R.string.fill_done, offersUndo = true)) }
     }
 
@@ -474,19 +638,21 @@ class EditorViewModel(
 
     fun redo() = step { it.redo() }
 
-    private fun step(move: (EditDocument<BitmapSurface>) -> Unit) {
-        val image = canvas.image ?: return
-        if (ui.value.busy) return
+    private fun step(after: () -> Unit = {}, change: (EditDocument<BitmapSurface>) -> Unit) {
+        val image = canvas.image ?: return after()
+        if (ui.value.busy) return after()
         state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
             try {
                 strokeJob?.join()
-                withContext(Dispatchers.Default) { move(image.document) }
-                canvas.pixelsChanged()
-                showHistory(image)
+                // Also the cancelled ones: they read the size of the document until they end.
+                selecting.children.forEach { it.join() }
+                withContext(Dispatchers.Default) { change(image.document) }
+                documentChanged(image)
             } catch (_: OutOfMemoryError) {
                 showMessage(R.string.undo_out_of_memory)
             } finally {
+                after()
                 state.update { it.copy(busy = false) }
             }
         }

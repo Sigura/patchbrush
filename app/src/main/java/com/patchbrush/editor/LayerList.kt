@@ -1,0 +1,102 @@
+package com.patchbrush.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.patchbrush.R
+import core.document.Layer
+import kotlin.math.min
+
+/** The layers from top to bottom, and what can be done with the active one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.layers), style = MaterialTheme.typography.titleMedium)
+        val document = canvas.image?.document
+        if (document == null) {
+            Text(stringResource(R.string.no_image), Modifier.padding(vertical = 16.dp))
+            return@Column
+        }
+        // The document is no Compose state: the revision tells when it has changed.
+        canvas.revision
+        val layers = document.layers
+        val active = document.activeIndex
+        for (i in layers.indices.reversed()) LayerRow(layers[i], i, i == active, !ui.busy, canvas.revision, actions)
+        FlowRow {
+            val ready = !ui.busy
+            ActionButton(R.string.layer_up, ready && active < layers.lastIndex) { actions.moveLayer(active, active + 1) }
+            ActionButton(R.string.layer_down, ready && active > 0) { actions.moveLayer(active, active - 1) }
+            ActionButton(R.string.layer_merge, ready && active > 0) { actions.mergeLayerDown(active) }
+            ActionButton(R.string.layer_delete, ready && layers.size > 1) { actions.removeLayer(active) }
+            ActionButton(R.string.layer_paste, ready, actions.pasteLayer)
+        }
+    }
+}
+
+@Composable
+private fun LayerRow(layer: Layer<BitmapSurface>, index: Int, active: Boolean, enabled: Boolean, revision: Int, actions: EditorActions) {
+    val name = layer.name.ifEmpty { stringResource(R.string.background_layer) }
+    Surface(color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp)
+                    .testTag("layer-$index")
+                    .selectable(active, enabled, Role.RadioButton) { actions.setActiveLayer(index) }
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Thumbnail(layer.surface, revision)
+                Text(name, Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton({ actions.setLayerVisible(index, !layer.visible) }, enabled = enabled) {
+                if (layer.visible) {
+                    Icon(Icons.Outlined.Visibility, stringResource(R.string.layer_hide, name))
+                } else {
+                    Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.layer_show, name))
+                }
+            }
+        }
+    }
+}
+
+/** `revision` draws it again when the pixels change. */
+@Composable
+private fun Thumbnail(surface: BitmapSurface, @Suppress("UNUSED_PARAMETER") revision: Int) {
+    Canvas(Modifier.size(40.dp)) {
+        val fit = min(size.width / surface.width, size.height / surface.height)
+        withTransform({
+            translate((size.width - surface.width * fit) / 2, (size.height - surface.height * fit) / 2)
+            scale(fit, fit, Offset.Zero)
+        }) { drawImage(surface.drawable, dstSize = IntSize(surface.width, surface.height), filterQuality = FilterQuality.Medium) }
+    }
+}

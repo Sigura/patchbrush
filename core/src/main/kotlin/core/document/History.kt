@@ -6,6 +6,9 @@ import core.IntRect
 interface PixelSurface {
     val width: Int
     val height: Int
+
+    /** True only when no pixel is transparent. */
+    val isOpaque: Boolean get() = false
     fun read(area: IntRect): ByteArray
     fun write(area: IntRect, pixels: ByteArray)
 }

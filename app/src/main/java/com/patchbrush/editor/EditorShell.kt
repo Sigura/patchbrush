@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.document.Turn
 import core.mask.MaskOp
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
@@ -123,6 +124,15 @@ class EditorActions(
     val clearSelection: () -> Unit = {},
     val invertSelection: () -> Unit = {},
     val selectAll: () -> Unit = {},
+    val applyCrop: () -> Unit = {},
+    val cancelCrop: () -> Unit = {},
+    val turn: (Turn) -> Unit = {},
+    val setActiveLayer: (Int) -> Unit = {},
+    val setLayerVisible: (Int, Boolean) -> Unit = { _, _ -> },
+    val moveLayer: (Int, Int) -> Unit = { _, _ -> },
+    val mergeLayerDown: (Int) -> Unit = {},
+    val removeLayer: (Int) -> Unit = {},
+    val pasteLayer: () -> Unit = {},
     val messageShown: (Message) -> Unit = {},
     val openOffered: (Uri) -> Unit = {},
     val saveThenOpen: (Uri) -> Unit = {},
@@ -178,7 +188,12 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
                 if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
                 Column(Modifier.weight(1f)) {
                     CanvasArea(ui, canvas, input, actions, Modifier.weight(1f))
-                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = true }
+                    if (layout != EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
+                }
+                if (layout == EditorLayout.MEDIUM && layersOpen) {
+                    Surface(Modifier.width(280.dp).fillMaxHeight(), tonalElevation = 1.dp) {
+                        LayerList(ui, canvas, actions, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+                    }
                 }
                 if (layout == EditorLayout.EXPANDED) SidePane(ui, canvas, actions)
             }
@@ -186,8 +201,10 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
         }
     }
 
-    if (layersOpen && layout != EditorLayout.EXPANDED) {
-        ModalBottomSheet(onDismissRequest = { layersOpen = false }) { LayerList(canvas, Modifier.padding(16.dp)) }
+    if (layersOpen && layout == EditorLayout.COMPACT) {
+        ModalBottomSheet(onDismissRequest = { layersOpen = false }) {
+            LayerList(ui, canvas, actions, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+        }
     }
     SaveStepDialog(ui.saveStep, canvas.image, actions)
     val canSave = !ui.busy && !ui.saving
@@ -321,6 +338,8 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
         if (ui.tool.hasBrushSize) {
             BrushSizeSlider(ui.settings, actions.changeSettings, Modifier.align(Alignment.CenterStart))
         }
+        // The size can change with any edit.
+        canvas.revision
         val percent = (canvas.view.scale * 100).roundToInt()
         Chip(Modifier.align(Alignment.BottomEnd)) {
             Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
@@ -406,7 +425,7 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
                     }
                 }
             }
-            ToolButtons(ui, canvas.mask.isNotEmpty(), actions, Modifier.padding(horizontal = 16.dp))
+            ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
             if (open) {
                 ToolOptions(
                     ui.tool, ui.settings, actions.changeSettings,
@@ -426,21 +445,10 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
         ) {
             Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
             ToolOptions(ui.tool, ui.settings, actions.changeSettings, Modifier.padding(vertical = 8.dp))
-            ToolButtons(ui, canvas.mask.isNotEmpty(), actions)
+            ToolButtons(ui, canvas, actions)
             HorizontalDivider()
-            LayerList(canvas, Modifier.padding(top = 16.dp))
+            LayerList(ui, canvas, actions, Modifier.padding(top = 16.dp))
         }
-    }
-}
-
-@Composable
-private fun LayerList(canvas: CanvasState, modifier: Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.layers), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(if (canvas.image == null) R.string.no_image else R.string.background_layer),
-            Modifier.padding(vertical = 16.dp),
-        )
     }
 }
 

@@ -2,10 +2,15 @@
 package core.layer
 
 import core.LRect
+import core.Point
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Corner { NW, NE, SE, SW }
+enum class Corner(private val right: Boolean, private val bottom: Boolean) {
+    NW(false, false), NE(true, false), SE(true, true), SW(false, true);
+
+    fun on(r: LRect) = Point(if (right) r.x + r.w else r.x, if (bottom) r.y + r.h else r.y)
+}
 
 /**
  * Rectangle after dragging `corner` of `start` to (px, py) with the opposite corner fixed.

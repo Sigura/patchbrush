@@ -42,16 +42,10 @@ class ImageSource(
 fun canRequestWrite(uri: Uri): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
     uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull()?.startsWith("picker") == false
 
-private val EditorImage.isOpaque: Boolean
-    get() = document.layers.any {
-        it.visible && !it.surface.bitmap.hasAlpha() && it.place.x <= 0 && it.place.y <= 0 &&
-            it.place.x + it.place.w >= document.width && it.place.y + it.place.h >= document.height
-    }
-
 /** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
 val EditorImage.format: ImageFormat
     get() = ImageFormat.entries.find { it.mimeType == source?.mimeType }
-        ?: if (isOpaque) ImageFormat.JPEG else ImageFormat.PNG
+        ?: if (document.isOpaque) ImageFormat.JPEG else ImageFormat.PNG
 
 private val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeType == format.mimeType
 

@@ -3,6 +3,7 @@ package com.patchbrush.editor
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -110,6 +111,19 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onExit: () -> U
         clearSelection = model::clearSelection,
         invertSelection = model::invertSelection,
         selectAll = model::selectAll,
+        applyCrop = model::applyCrop,
+        cancelCrop = model::resetCrop,
+        turn = model::turn,
+        setActiveLayer = model::setActiveLayer,
+        setLayerVisible = model::setLayerVisible,
+        moveLayer = model::moveLayer,
+        mergeLayerDown = model::mergeLayerDown,
+        removeLayer = model::removeLayer,
+        pasteLayer = {
+            val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+            val uri = clip?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
+            if (uri != null) model.pasteLayer(uri) else model.showMessage(R.string.paste_failed)
+        },
         messageShown = model::messageShown,
         exit = onExit,
     )

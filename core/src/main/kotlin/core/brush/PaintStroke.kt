@@ -3,6 +3,7 @@ package core.brush
 import core.IntRect
 import core.document.PixelChange
 import core.document.PixelSurface
+import core.intersect
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -167,14 +168,6 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
     private companion object {
         const val TILE = 256
     }
-}
-
-internal fun intersect(a: IntRect, b: IntRect): IntRect? {
-    val x = max(a.x, b.x)
-    val y = max(a.y, b.y)
-    val w = min(a.x + a.w, b.x + b.w) - x
-    val h = min(a.y + a.h, b.y + b.h) - y
-    return if (w > 0 && h > 0) IntRect(x, y, w, h) else null
 }
 
 private fun union(a: IntRect?, b: IntRect): IntRect {

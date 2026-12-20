@@ -16,8 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateLeft
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -30,13 +36,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.document.Turn
+import core.layer.cropResult
 import core.mask.MaskOp
 import kotlin.math.roundToInt
 
@@ -114,12 +124,28 @@ fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, m
 /** Buttons that act on what is painted or selected. They stay visible while the options are closed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolButtons(ui: EditorUiState, maskPresent: Boolean, actions: EditorActions, modifier: Modifier = Modifier) {
+fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier = Modifier) {
+    val maskPresent = canvas.mask.isNotEmpty()
     when (ui.tool) {
         Tool.HEAL -> if (!ui.settings.autoApply || maskPresent && !ui.busy) {
             FlowRow(modifier) {
                 ActionButton(R.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
                 ActionButton(R.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
+            }
+        }
+        Tool.CROP -> canvas.image?.document?.let { document ->
+            canvas.revision
+            val result = canvas.crop?.let { cropResult(it, ui.settings.cropSnap, document.width, document.height) }
+            FlowRow(modifier, verticalArrangement = Arrangement.Center) {
+                val size = if (result == null) stringResource(R.string.crop_too_small) else stringResource(R.string.crop_size, result.w, result.h)
+                Text(size, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp), style = MaterialTheme.typography.labelLarge)
+                val changes = result != null && (result.w != document.width || result.h != document.height)
+                ActionButton(R.string.crop_apply, changes && !ui.busy, actions.applyCrop)
+                ActionButton(R.string.cancel, !ui.busy, actions.cancelCrop)
+                TurnButton(Icons.AutoMirrored.Outlined.RotateLeft, R.string.rotate_left, !ui.busy) { actions.turn(Turn.LEFT) }
+                TurnButton(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate_right, !ui.busy) { actions.turn(Turn.RIGHT) }
+                TurnButton(Icons.Outlined.Flip, R.string.flip_horizontal, !ui.busy) { actions.turn(Turn.FLIP_HORIZONTAL) }
+                TurnButton(Icons.Outlined.Flip, R.string.flip_vertical, !ui.busy, Modifier.rotate(90f)) { actions.turn(Turn.FLIP_VERTICAL) }
             }
         }
         Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
@@ -140,7 +166,11 @@ fun ToolButtons(ui: EditorUiState, maskPresent: Boolean, actions: EditorActions,
 }
 
 @Composable
-private fun ActionButton(label: Int, enabled: Boolean, onClick: () -> Unit) =
+private fun TurnButton(icon: ImageVector, label: Int, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    IconButton(onClick, enabled = enabled) { Icon(icon, stringResource(label), modifier) }
+
+@Composable
+internal fun ActionButton(label: Int, enabled: Boolean, onClick: () -> Unit) =
     TextButton(onClick, enabled = enabled) { Text(stringResource(label)) }
 
 @Composable

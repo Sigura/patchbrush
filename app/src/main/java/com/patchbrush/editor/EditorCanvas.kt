@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
@@ -51,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +61,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.LRect
+import core.Point
+import core.layer.Corner
+import core.layer.CropHandle
+import core.layer.cropResult
 import core.mask.visibleOutline
 import core.view.ViewTransform
 import kotlin.math.max
@@ -88,6 +94,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL))
     }
 
+    canvas.handleReach = with(LocalDensity.current) { 24.dp.toPx() }
     val phase = rememberDashPhase(canvas)
     val outline = remember { VisibleOutline() }
 
@@ -123,9 +130,19 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         canvas.revision
         val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke)
         val color = if (busy) FILLING else PAINTING
-        drawScene(image, canvas.comparing, canvas.view, strokes, color)
+        drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color)
         if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
 
+        if (!canvas.comparing) {
+            if (tool == Tool.CROP) canvas.crop?.let { drawCrop(canvas.view, image, it, settings.cropSnap) }
+            if (tool == Tool.MOVE) {
+                val place = canvas.movedTo ?: image.document.active.place
+                val frame = screenRect(canvas.view, image, place)
+                drawRect(Color(0x99000000), frame.topLeft, frame.size, style = Stroke(3.dp.toPx()))
+                drawRect(Color.White, frame.topLeft, frame.size, style = Stroke(1.dp.toPx()))
+                Corner.entries.forEach { drawHandle(screenPoint(canvas.view, image, it.on(place))) }
+            }
+        }
         val source = canvas.cloneSource
         if (tool == Tool.CLONE && source != null && !canvas.comparing) {
             canvas.view.toScreen(source).let { drawCloneSource(Offset(it.x.toFloat(), it.y.toFloat())) }
@@ -135,11 +152,11 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         val position = Offset(cursor.x, cursor.y)
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
-        if (cursor.touch) drawLoupe(position, radius, background) { drawScene(image, canvas.comparing, canvas.view, strokes, color) }
+        if (cursor.touch) drawLoupe(position, radius, background) { drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color) }
     }
 }
 
-private fun DrawScope.drawScene(image: EditorImage, comparing: Boolean, view: ViewTransform, strokes: List<HealStroke>, color: Color) {
+private fun DrawScope.drawScene(image: EditorImage, comparing: Boolean, movedTo: LRect?, view: ViewTransform, strokes: List<HealStroke>, color: Color) {
     val document = image.document
     val scale = view.scale * image.width / document.width
     fun draw(surface: BitmapSurface, place: LRect) = withTransform({
@@ -153,12 +170,19 @@ private fun DrawScope.drawScene(image: EditorImage, comparing: Boolean, view: Vi
         )
     }
     if (comparing) {
-        draw(document.original, LRect(0.0, 0.0, document.width.toDouble(), document.height.toDouble()))
+        // After a crop or a rotation the original has another shape: it is fitted into the document.
+        val original = document.original
+        val fit = min(document.width.toDouble() / original.width, document.height.toDouble() / original.height)
+        val w = original.width * fit
+        val h = original.height * fit
+        draw(original, LRect((document.width - w) / 2, (document.height - h) / 2, w, h))
     } else {
         val left = view.tx.toFloat()
         val top = view.ty.toFloat()
         clipRect(left, top, left + (document.width * scale).toFloat(), top + (document.height * scale).toFloat()) {
-            for (layer in document.layers) if (layer.visible) draw(layer.surface, layer.place)
+            document.layers.forEachIndexed { i, layer ->
+                if (layer.visible) draw(layer.surface, if (i == document.activeIndex && movedTo != null) movedTo else layer.place)
+            }
         }
     }
     withTransform({
@@ -248,6 +272,37 @@ private fun DrawScope.drawSelection(canvas: CanvasState, image: EditorImage, out
 private fun DrawScope.drawOutline(centre: Offset, radius: Float) {
     drawCircle(Color(0x99000000), radius, centre, style = Stroke(3.dp.toPx()))
     drawCircle(Color(0xE6FFFFFF), radius, centre, style = Stroke(1.dp.toPx()))
+}
+
+private fun screenPoint(view: ViewTransform, image: EditorImage, p: Point): Offset {
+    val k = image.width.toDouble() / image.document.width
+    return view.toScreen(Point(p.x * k, p.y * k)).let { Offset(it.x.toFloat(), it.y.toFloat()) }
+}
+
+private fun screenRect(view: ViewTransform, image: EditorImage, r: LRect) =
+    Rect(screenPoint(view, image, Point(r.x, r.y)), screenPoint(view, image, Point(r.x + r.w, r.y + r.h)))
+
+private fun DrawScope.drawHandle(at: Offset) {
+    val side = 12.dp.toPx()
+    drawRect(Color(0x99000000), at - Offset(side / 2 + 1.dp.toPx(), side / 2 + 1.dp.toPx()), Size(side + 2.dp.toPx(), side + 2.dp.toPx()))
+    drawRect(Color.White, at - Offset(side / 2, side / 2), Size(side, side))
+}
+
+/** Darkens what will be cut off. The grid shows the result, the handles the frame that is dragged. */
+private fun DrawScope.drawCrop(view: ViewTransform, image: EditorImage, frame: LRect, snap: Int) {
+    val document = image.document
+    val whole = screenRect(view, image, LRect(0.0, 0.0, document.width.toDouble(), document.height.toDouble()))
+    val result = cropResult(frame, snap, document.width, document.height)
+    val kept = screenRect(view, image, result?.run { LRect(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()) } ?: frame)
+    clipRect(kept.left, kept.top, kept.right, kept.bottom, ClipOp.Difference) { drawRect(Color(0x8C000000), whole.topLeft, whole.size) }
+    for (i in 1..2) {
+        val x = kept.left + kept.width * i / 3
+        val y = kept.top + kept.height * i / 3
+        drawLine(Color(0x80FFFFFF), Offset(x, kept.top), Offset(x, kept.bottom), 1.dp.toPx())
+        drawLine(Color(0x80FFFFFF), Offset(kept.left, y), Offset(kept.right, y), 1.dp.toPx())
+    }
+    drawRect(Color.White, kept.topLeft, kept.size, style = Stroke(1.5.dp.toPx()))
+    CropHandle.entries.forEach { drawHandle(screenPoint(view, image, it.on(frame))) }
 }
 
 private fun DrawScope.drawCloneSource(at: Offset) {

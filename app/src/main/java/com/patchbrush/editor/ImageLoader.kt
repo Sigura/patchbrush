@@ -17,9 +17,9 @@ import java.io.IOException
 import java.io.InputStream
 
 /** Android refuses to draw bitmaps over 100 MB, which is 25 million pixels at 4 bytes each. */
-private const val MAX_PIXELS = 25_000_000L
+const val MAX_PIXELS = 25_000_000L
 
-private fun maxBitmapSide(): Int {
+fun maxBitmapSide(): Int {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 4096
     val node = RenderNode("size probe")
     val side = node.beginRecording().maximumBitmapWidth

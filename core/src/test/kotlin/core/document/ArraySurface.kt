@@ -3,6 +3,7 @@ package core.document
 import core.IntRect
 
 class ArraySurface(override val width: Int, override val height: Int, value: (Int) -> Int = { it * 7 }) : PixelSurface {
+    override val isOpaque get() = (3 until data.size step 4).all { data[it].toInt() == -1 }
     var writesUntilFailure = Int.MAX_VALUE
     val data = ByteArray(width * height * 4) { value(it).toByte() }
 
@@ -22,6 +23,6 @@ class ArraySurface(override val width: Int, override val height: Int, value: (In
 }
 
 object ArraySurfaces : SurfaceFactory<ArraySurface> {
-    override fun create(width: Int, height: Int) = ArraySurface(width, height) { 0 }
+    override fun create(width: Int, height: Int, opaque: Boolean) = ArraySurface(width, height) { 0 }
     override fun copy(surface: ArraySurface) = ArraySurface(surface.width, surface.height) { surface.data[it].toInt() }
 }

@@ -41,6 +41,11 @@ class EditDocumentTest {
             "hide" to { setVisible(1, false) },
             "place" to { setPlace(1, LRect(-2.0, 3.5, 8.0, 4.0)) },
             "merge" to { mergeDown(2) },
+            "crop" to { crop(IntRect(3, 1, 5, 4)) },
+            "rotate right" to { turn(Turn.RIGHT) },
+            "rotate left" to { turn(Turn.LEFT) },
+            "flip horizontally" to { turn(Turn.FLIP_HORIZONTAL) },
+            "flip vertically" to { turn(Turn.FLIP_VERTICAL) },
         )
         for ((name, operation) in operations) {
             val doc = document()
@@ -103,6 +108,89 @@ class EditDocumentTest {
         assertEquals(opened, doc.content())
         doc.redo()
         assertEquals(drawn, doc.content())
+    }
+
+    @Test
+    fun drawingOnAScaledLayerIsOneStepAndKeepsTheFullPixelsForUndo() {
+        val doc = document()
+        val large = opaque(8, 8, 5)
+        doc.addLayer("Scaled", large, LRect(2.0, 2.0, 4.0, 4.0))
+        val scaled = doc.content()
+        doc.edit(listOf(change(0, 0, 4, 1, 200)))
+        assertEquals(4, doc.active.surface.width)
+        val drawn = doc.content()
+        doc.undo()
+        assertSame(large, doc.active.surface)
+        assertEquals(scaled, doc.content())
+        doc.redo()
+        assertEquals(drawn, doc.content())
+
+        doc.undo()
+        doc.startStroke()
+        doc.cancelStroke()
+        assertEquals("a cancelled stroke leaves nothing", scaled, doc.content())
+        assertTrue(doc.canRedo)
+    }
+
+    @Test
+    fun turningMovesEveryPixelToItsPlace() {
+        val background = ArraySurface(3, 2) { if (it % 4 == 3) 255 else it / 4 }
+        fun shown(vararg turns: Turn): List<List<Int>> {
+            val doc = document(background = ArraySurface(3, 2) { background.data[it].toInt() })
+            turns.forEach(doc::turn)
+            return doc.flatten().data.toList().chunked(4).map { it[0].toInt() }.chunked(doc.width)
+        }
+        assertEquals(listOf(listOf(0, 1, 2), listOf(3, 4, 5)), shown())
+        assertEquals(listOf(listOf(3, 0), listOf(4, 1), listOf(5, 2)), shown(Turn.RIGHT))
+        assertEquals(listOf(listOf(2, 5), listOf(1, 4), listOf(0, 3)), shown(Turn.LEFT))
+        assertEquals(listOf(listOf(2, 1, 0), listOf(5, 4, 3)), shown(Turn.FLIP_HORIZONTAL))
+        assertEquals(listOf(listOf(3, 4, 5), listOf(0, 1, 2)), shown(Turn.FLIP_VERTICAL))
+        assertEquals(shown(), shown(Turn.RIGHT, Turn.RIGHT, Turn.RIGHT, Turn.RIGHT))
+    }
+
+    @Test
+    fun turningOrCroppingTheDocumentShowsTheSameAsDoingItToTheFlatImage() {
+        fun layered() = document().also {
+            it.addLayer("A", opaque(4, 4, 3), LRect(-2.0, 1.0, 4.0, 4.0))
+            it.addLayer("B", solid(3, 2, 60, 0, 0, 120), LRect(6.0, 5.0, 3.0, 2.0))
+        }
+        val operations = Turn.entries.map { t -> { doc: EditDocument<ArraySurface> -> doc.turn(t) } } +
+            { doc: EditDocument<ArraySurface> -> doc.crop(IntRect(1, 2, 7, 4)) }
+        for (operation in operations) {
+            val layered = layered()
+            val flat = document(background = layered.flatten())
+            operation(layered)
+            operation(flat)
+            assertEquals(flat.width to flat.height, layered.width to layered.height)
+            assertArrayEquals(flat.flatten().data, layered.flatten().data)
+        }
+    }
+
+    @Test
+    fun noLayerGrowsBeyondWhatCanBeDrawn() {
+        val doc = EditDocument(opaque(10, 8, 7), "Background", ArraySurfaces, 1_000_000, SizeLimit(side = 30, pixels = 200))
+        doc.addLayer("A", opaque(10, 8, 3), LRect(8.0, 6.0, 10.0, 8.0))
+        doc.setPlace(1, LRect(0.0, 0.0, 20.0, 16.0))
+        assertEquals("320 pixels are too many", 10.0, doc.active.place.w, 0.0)
+        val shown = doc.flatten().data
+        doc.mergeDown(1)
+        assertEquals("both together would take 18 x 14", LRect(0.0, 0.0, 10.0, 8.0), doc.active.place)
+        assertArrayEquals(shown, doc.flatten().data)
+    }
+
+    @Test
+    fun theGeometryFollowsCropsAndTurnsThroughUndo() {
+        val doc = document()
+        val start = doc.geometry
+        doc.edit(listOf(change(0, 0, 2, 2, 1)))
+        assertEquals(start, doc.geometry)
+        doc.turn(Turn.FLIP_HORIZONTAL)
+        val flipped = doc.geometry
+        assertNotEquals(start, flipped)
+        doc.undo()
+        assertEquals(start, doc.geometry)
+        doc.redo()
+        assertEquals(flipped, doc.geometry)
     }
 
     @Test

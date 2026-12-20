@@ -48,7 +48,10 @@ enum class CropRatio(val label: String?, val ratio: Double?) {
     R3_2("3:2", 3 / 2.0),
     R2_3("2:3", 2 / 3.0),
     R16_9("16:9", 16 / 9.0),
-    R9_16("9:16", 9 / 16.0),
+    R9_16("9:16", 9 / 16.0);
+
+    /** Null when the frame is free. */
+    fun of(width: Int, height: Int): Double? = if (this == ORIGINAL) width.toDouble() / height else ratio
 }
 
 /** Options of all tools; shares run from 0 to 1. */
