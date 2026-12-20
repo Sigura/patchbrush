@@ -424,7 +424,7 @@ class EditorViewModel(
             val source = canvas.cloneSource ?: return showMessage(R.string.clone_needs_source)
             // The first stroke after setting the source fixes the distance for all that follow.
             if (cloneOffset == null) cloneOffset = Point(source.x - p.x, source.y - p.y)
-        } else if (keys.alt && tool.usesColor) {
+        } else if ((keys.alt || keys.ctrl) && tool.usesColor) {
             return pickColor(p)
         }
         val k = image.document.width.toDouble() / image.width

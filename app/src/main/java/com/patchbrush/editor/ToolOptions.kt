@@ -22,8 +22,6 @@ import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -115,7 +113,7 @@ fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, m
                 Text(stringResource(R.string.recent_colors), style = MaterialTheme.typography.labelLarge)
                 FlowRow { s.recentColors.forEach { Swatch(R.string.option_recent_color, it, it == s.color) { onChange(s.withColor(it)) } } }
             }
-            TextButton({ picking = true }) { Text(stringResource(R.string.other_color)) }
+            TextButton({ picking = true }, Modifier.hand()) { Text(stringResource(R.string.other_color)) }
             if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
             Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
         }
@@ -168,11 +166,11 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
 
 @Composable
 private fun TurnButton(icon: ImageVector, label: Int, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    IconButton(onClick, enabled = enabled) { Icon(icon, stringResource(label), modifier) }
+    TipIconButton(icon, stringResource(label), modifier, enabled, onClick = onClick)
 
 @Composable
 internal fun ActionButton(label: Int, enabled: Boolean, onClick: () -> Unit) =
-    TextButton(onClick, enabled = enabled) { Text(stringResource(label)) }
+    TextButton(onClick, Modifier.hand(), enabled = enabled) { Text(stringResource(label)) }
 
 @Composable
 private fun Labelled(label: Int, content: @Composable () -> Unit) {
@@ -219,13 +217,13 @@ internal fun ValueSlider(
 
 @Composable
 private fun Toggle(label: Int, on: Boolean, onChange: (Boolean) -> Unit) =
-    FilterChip(selected = on, onClick = { onChange(!on) }, label = { Text(stringResource(label)) })
+    FilterChip(selected = on, onClick = { onChange(!on) }, label = { Text(stringResource(label)) }, modifier = Modifier.hand())
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> Choices(all: List<T>, selected: T, text: @Composable (T) -> String, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        all.forEach { FilterChip(selected = it == selected, onClick = { onSelect(it) }, label = { Text(text(it)) }) }
+        all.forEach { FilterChip(selected = it == selected, onClick = { onSelect(it) }, label = { Text(text(it)) }, modifier = Modifier.hand()) }
     }
 }
 
@@ -245,8 +243,8 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
                 Percent(R.string.color_brightness, hsv[2], 0f) { hsv = with(2, it) }
             }
         },
-        confirmButton = { TextButton({ onPick(chosen); onClose() }) { Text(stringResource(R.string.use_color)) } },
-        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton({ onPick(chosen); onClose() }, Modifier.hand()) { Text(stringResource(R.string.use_color)) } },
+        dismissButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -257,6 +255,7 @@ private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Uni
     Box(
         Modifier
             .size(48.dp)
+            .hand()
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name }
             .padding(8.dp)

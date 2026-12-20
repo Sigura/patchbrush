@@ -38,6 +38,7 @@
     <string name="layer_merge">Merge down</string>
     <string name="layer_delete">Delete</string>
     <string name="layer_paste">Paste image</string>
+    <string name="paste_as_layer">Paste as layer</string>
     <string name="layer_hide">Hide %1$s</string>
     <string name="layer_show">Show %1$s</string>
     <string name="paste_failed">The clipboard has no image that can be opened</string>

@@ -3,7 +3,9 @@ package com.patchbrush.editor
 import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -61,6 +64,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -69,7 +73,10 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,9 +87,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -93,10 +103,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import com.patchbrush.R
 import core.document.Turn
 import core.mask.MaskOp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
@@ -264,7 +276,44 @@ private fun EditorTopBar(ui: EditorUiState, canvas: CanvasState, labels: Boolean
 
 @Composable
 private fun MenuItem(label: Int, enabled: Boolean, onClick: () -> Unit) =
-    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick, enabled = enabled)
+    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick, modifier = Modifier.hand(), enabled = enabled)
+
+internal fun Modifier.hand() = pointerHoverIcon(PointerIcon.Hand)
+
+private const val TOOLTIP_DELAY_MS = 500L
+
+/** Shows `text` while the mouse rests on the content. Touch shows none: Compare is held down, and a tooltip would end that. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Tip(text: String, content: @Composable () -> Unit) {
+    val state = rememberTooltipState(isPersistent = true)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    LaunchedEffect(hovered) {
+        if (hovered) {
+            delay(TOOLTIP_DELAY_MS)
+            state.show()
+        } else {
+            state.dismiss()
+        }
+    }
+    TooltipBox(
+        TooltipDefaults.rememberPlainTooltipPositionProvider(), { PlainTooltip { Text(text) } }, state,
+        Modifier.hoverable(interaction), focusable = false, enableUserInput = false, content = content,
+    )
+}
+
+@Composable
+internal fun TipIconButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    interaction: MutableInteractionSource? = null,
+    onClick: () -> Unit,
+) = Tip(label) {
+    IconButton(onClick, Modifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
+}
 
 @Composable
 private fun BarButton(
@@ -277,12 +326,12 @@ private fun BarButton(
 ) {
     val text = stringResource(label)
     if (showLabel) {
-        TextButton(onClick, enabled = enabled, interactionSource = interaction) {
+        TextButton(onClick, Modifier.hand(), enabled = enabled, interactionSource = interaction) {
             Icon(icon, contentDescription = null, Modifier.padding(end = 8.dp))
             Text(text)
         }
     } else {
-        IconButton(onClick, enabled = enabled, interactionSource = interaction) { Icon(icon, contentDescription = text) }
+        TipIconButton(icon, text, enabled = enabled, interaction = interaction, onClick = onClick)
     }
 }
 
@@ -310,35 +359,39 @@ private fun BottomRail(selected: Tool, onSelect: (Tool) -> Unit) {
 private fun ToolButton(tool: Tool, selected: Boolean, onSelect: (Tool) -> Unit) {
     val name = stringResource(tool.label)
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier
-            .testTag("tool-${tool.name}")
-            .size(80.dp, 60.dp)
-            .selectable(selected, role = Role.RadioButton) { onSelect(tool) }
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(tool.icon, contentDescription = name, tint = color)
-        Text(
-            name,
-            Modifier.clearAndSetSemantics {},
-            color = color,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    Tip(name) {
+        Column(
+            Modifier
+                .testTag("tool-${tool.name}")
+                .size(80.dp, 60.dp)
+                .hand()
+                .selectable(selected, role = Role.RadioButton) { onSelect(tool) }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(tool.icon, contentDescription = name, tint = color)
+            Text(
+                name,
+                Modifier.clearAndSetSemantics {},
+                color = color,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
 @Composable
 private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier) {
+    var menuAt by remember { mutableStateOf<Offset?>(null) }
     Box(modifier) {
-        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input)
+        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input, onMenu = { if (canvas.image != null) menuAt = it })
         val image = canvas.image
         if (image == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(ui.message?.text ?: R.string.no_image), Modifier.padding(16.dp))
-                Button(actions.openImage) { Text(stringResource(R.string.open_image)) }
+                Button(actions.openImage, Modifier.hand()) { Text(stringResource(R.string.open_image)) }
             }
             return@Box
         }
@@ -354,6 +407,26 @@ private fun CanvasArea(ui: EditorUiState, canvas: CanvasState, input: ToolInput,
         if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter))
         if (ui.saving) Chip(Modifier.align(Alignment.TopCenter)) { Text(stringResource(R.string.saving)) }
         MessageBar(ui.message, actions, Modifier.align(Alignment.BottomCenter))
+        menuAt?.let { at -> Box(Modifier.offset { at.round() }) { CanvasMenu(ui, actions) { menuAt = null } } }
+    }
+}
+
+/** What a right-click on the image opens. */
+@Composable
+private fun CanvasMenu(ui: EditorUiState, actions: EditorActions, onClose: () -> Unit) {
+    @Composable
+    fun Item(label: Int, enabled: Boolean, action: () -> Unit) = MenuItem(label, enabled && !ui.busy) { onClose(); action() }
+    DropdownMenu(expanded = true, onDismissRequest = onClose, Modifier.testTag("canvas-menu")) {
+        Item(R.string.undo, ui.canUndo, actions.undo)
+        Item(R.string.redo, ui.canRedo, actions.redo)
+        Item(R.string.paste_as_layer, true, actions.pasteLayer)
+        if (ui.selectionPresent) {
+            HorizontalDivider()
+            Item(R.string.selection_fill, true, actions.fillSelection)
+            Item(R.string.selection_clear, true, actions.clearSelection)
+            Item(R.string.selection_invert, true, actions.invertSelection)
+            Item(R.string.selection_none, true, actions.deselect)
+        }
     }
 }
 
@@ -387,7 +460,7 @@ private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifi
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator({ progress }, Modifier.size(20.dp))
         Text(stringResource(R.string.filling, (progress * 100).roundToInt()), Modifier.padding(start = 12.dp, end = 4.dp))
-        TextButton(onCancel) { Text(stringResource(R.string.cancel)) }
+        TextButton(onCancel, Modifier.hand()) { Text(stringResource(R.string.cancel)) }
     }
 }
 
@@ -423,14 +496,9 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
         Column {
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(ui.tool.label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                IconButton(onLayers) { Icon(Icons.Outlined.Layers, stringResource(R.string.layers)) }
-                IconButton({ open = !open }) {
-                    if (open) {
-                        Icon(Icons.Outlined.ExpandMore, stringResource(R.string.hide_options))
-                    } else {
-                        Icon(Icons.Outlined.ExpandLess, stringResource(R.string.show_options))
-                    }
-                }
+                TipIconButton(Icons.Outlined.Layers, stringResource(R.string.layers), onClick = onLayers)
+                val icon = if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess
+                TipIconButton(icon, stringResource(if (open) R.string.hide_options else R.string.show_options)) { open = !open }
             }
             ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
             if (open) {
@@ -479,11 +547,11 @@ private fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: Editor
             )
         },
         confirmButton = {
-            TextButton(actions.confirmSaveStep) {
+            TextButton(actions.confirmSaveStep, Modifier.hand()) {
                 Text(if (reduced) stringResource(R.string.save_as_size, document.width, document.height) else stringResource(R.string.save))
             }
         },
-        dismissButton = { TextButton(actions.cancelSave) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(actions.cancelSave, Modifier.hand()) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -493,11 +561,11 @@ private fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () ->
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.unsaved_title)) },
         text = { Text(stringResource(R.string.unsaved_text)) },
-        confirmButton = { TextButton({ onClose(); onSave() }, enabled = canSave) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton({ onClose(); onSave() }, Modifier.hand(), enabled = canSave) { Text(stringResource(R.string.save)) } },
         dismissButton = {
             Row {
-                TextButton({ onClose(); onDiscard() }) { Text(stringResource(R.string.discard)) }
-                TextButton(onClose) { Text(stringResource(R.string.cancel)) }
+                TextButton({ onClose(); onDiscard() }, Modifier.hand()) { Text(stringResource(R.string.discard)) }
+                TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.cancel)) }
             }
         },
     )
