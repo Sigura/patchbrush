@@ -24,8 +24,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +35,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
 import com.patchbrush.R
 import com.patchbrush.tv.ReviewStore
 import com.patchbrush.tv.TvLibrary
@@ -50,7 +55,8 @@ fun EditorScreen(
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
     val newWindow = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) onNewWindow(it) }
-    val layout = editorLayout(with(LocalDensity.current) { currentWindowSize().width.toDp() })
+    val window = with(LocalDensity.current) { currentWindowSize().toSize().toDpSize() }
+    val layout = editorLayout(window.width)
     val severalWindows = severalWindows(rememberIsDesktop(), layout)
     val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.open(it) }
     val image = model.canvas.image
@@ -162,7 +168,25 @@ fun EditorScreen(
     when {
         rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)
         browsing -> TvScreen(model, ui, actions, library, reviews, onLeave = { browsing = false })
-        else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
+        else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp) }
+    }
+}
+
+/** Below this, a half has no room for the controls or the canvas, as in a small window across the hinge. */
+private val SMALLEST_HALF = 240.dp
+
+@Composable
+private fun currentFold(): Fold? {
+    val activity = LocalActivity.current ?: return null
+    val info by remember(activity) { WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity) }.collectAsState(null)
+    val feature = info?.displayFeatures?.firstNotNullOfOrNull { it as? FoldingFeature }?.takeIf { it.isSeparating } ?: return null
+    val isTabletop = feature.orientation == FoldingFeature.Orientation.HORIZONTAL
+    val window = currentWindowSize()
+    return with(LocalDensity.current) {
+        val before = (if (isTabletop) feature.bounds.top else feature.bounds.left).toDp()
+        val hinge = (if (isTabletop) feature.bounds.height() else feature.bounds.width()).toDp()
+        val after = (if (isTabletop) window.height else window.width).toDp() - before - hinge
+        if (before < SMALLEST_HALF || after < SMALLEST_HALF) null else Fold(isTabletop, before, hinge, after)
     }
 }
 
