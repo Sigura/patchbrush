@@ -60,16 +60,18 @@ import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.LRect
 import core.Point
+import core.brush.strokeBounds
 import core.layer.Corner
 import core.layer.CropHandle
 import core.layer.cropResult
+import core.layer.intersectRect
 import core.mask.visibleOutline
 import core.view.ViewTransform
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-private val PAINTING = Color(0x73FF00FF)
+val PAINTING = Color(0x73FF00FF)
 private val FILLING = Color(0x73FFAA00)
 
 private const val BLACK = 0xFF000000.toInt()
@@ -138,7 +140,7 @@ fun EditorCanvas(
         val image = canvas.image ?: return@Canvas
         // The bitmap is edited in place: reading the revision draws it again after a change.
         canvas.revision
-        val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke)
+        val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke?.takeIf { it.layer?.isShown != true })
         val color = if (busy) FILLING else PAINTING
         clipRect { drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color) }
         if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
@@ -220,10 +222,12 @@ private fun DrawScope.drawStroke(stroke: HealStroke, color: Color) {
 
 /**
  * One path, so that the see-through parts do not add up where they overlap. For that, the discs and
- * the pieces between them all have to run clockwise.
+ * the pieces between them all have to run clockwise. Pieces that do not touch `within` are left out.
  */
-private fun varyingPath(points: List<Point>, radii: List<Double>) = Path().apply {
+fun varyingPath(points: List<Point>, radii: List<Double>, within: LRect? = null) = Path().apply {
     for (i in points.indices) {
+        val piece = max(0, i - 1)..i
+        if (within != null && strokeBounds(points.slice(piece), radii.slice(piece))?.let { intersectRect(it, within) } == null) continue
         val b = points[i]
         val rb = radii[i]
         addOval(Rect(Offset(b.x.toFloat(), b.y.toFloat()), rb.toFloat()), Path.Direction.Clockwise)

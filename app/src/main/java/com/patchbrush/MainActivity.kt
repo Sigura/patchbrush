@@ -38,6 +38,7 @@ import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.isGalleryItem
 import com.patchbrush.editor.loadImage
+import com.patchbrush.editor.penIndex
 import com.patchbrush.editor.saveImage
 import com.patchbrush.editor.severalWindows
 import com.patchbrush.editor.shareImage
@@ -54,7 +55,7 @@ open class MainActivity : ComponentActivity() {
     /** Offers Smart Patch in TV mode. Only a debug activity does, until it is known to be usable. */
     protected open val removesAreas: Boolean get() = false
 
-    private val model by viewModels<EditorViewModel> {
+    protected val model by viewModels<EditorViewModel> {
         viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
@@ -103,7 +104,8 @@ open class MainActivity : ComponentActivity() {
         ) {
             rightClickGuard.rightPressed()
         }
-        val pen = (0 until event.pointerCount).find { event.getToolType(it) in listOf(MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER) }
+        model.canvas.inputTime = event.eventTime
+        val pen = event.penIndex()
         val pressure = if (pen != null && event.actionMasked == MotionEvent.ACTION_MOVE) event.getPressure(pen).coerceIn(0f, 1f) else null
         return super.dispatchTouchEvent(event).also { pressure?.let(model::press) }
     }

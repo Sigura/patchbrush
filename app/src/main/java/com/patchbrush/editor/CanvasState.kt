@@ -71,7 +71,7 @@ class EditorImage(
 }
 
 /** A painted path in image coordinates. With `varies`, each point has its own share of the diameter. */
-class HealStroke(val diameter: Double, varies: Boolean = false) {
+class HealStroke(val diameter: Double, varies: Boolean = false, val layer: StrokeLayer.LayerStroke? = null) {
     val points = mutableStateListOf<Point>()
     val shares = if (varies) mutableStateListOf<Double>() else null
 
@@ -176,7 +176,17 @@ class CanvasState {
     var crop by mutableStateOf<LRect?>(null)
 
     /** A pen touched or hovered over the canvas since the app was started. */
-    var penSeen = false
+    var penSeen by mutableStateOf(false)
+
+    /** The newest pointer that went down is a pen. */
+    var penDown = false
+
+    /** Shows the stroke of a pen early. Null until a pen was seen, and on devices that cannot do it. */
+    var layer: StrokeLayer? = null
+    var timing: StrokeTiming? = null
+
+    /** When the newest touch event happened, by the uptime clock. */
+    var inputTime = 0L
 
     /** Where the active layer is shown while it is dragged, in document pixels. */
     var movedTo by mutableStateOf<LRect?>(null)

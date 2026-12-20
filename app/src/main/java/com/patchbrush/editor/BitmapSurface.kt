@@ -144,8 +144,8 @@ fun ImageSurface.fillFrom(bitmap: Bitmap, matrix: Matrix) {
 }
 
 /** A copy of `area` as one bitmap, which can be too large to be drawn on the screen. */
-fun ImageSurface.toBitmap(area: IntRect = IntRect(0, 0, width, height)): Bitmap {
-    val out = Bitmap.createBitmap(area.w, area.h, Bitmap.Config.ARGB_8888, !isOpaque, colorSpace)
+fun ImageSurface.toBitmap(area: IntRect = IntRect(0, 0, width, height), space: ColorSpace = colorSpace): Bitmap {
+    val out = Bitmap.createBitmap(area.w, area.h, Bitmap.Config.ARGB_8888, !isOpaque, space)
     val canvas = Canvas(out)
     for (tile in tiles) canvas.drawBitmap(tile.surface.bitmap, (tile.area.x - area.x).toFloat(), (tile.area.y - area.y).toFloat(), null)
     return out
