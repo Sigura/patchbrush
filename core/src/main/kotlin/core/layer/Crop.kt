@@ -31,6 +31,17 @@ fun moveFrame(r: LRect, dx: Double, dy: Double, w: Double, h: Double) =
 fun slideFrame(r: LRect, share: Double, w: Double, h: Double) =
     if (w - r.w > h - r.h) moveFrame(r, share * w, 0.0, w, h) else moveFrame(r, 0.0, share * h, w, h)
 
+/** A square in the middle of a w×h document, a fifth of its shorter side. */
+fun middleFrame(w: Double, h: Double) = (min(w, h) / 5).let { LRect((w - it) / 2, (h - it) / 2, it, it) }
+
+/** `r` with its sides multiplied by (fx, fy) around its centre, at least 1% of the shorter side of the document and inside it. */
+fun scaleFrame(r: LRect, fx: Double, fy: Double, w: Double, h: Double): LRect {
+    val least = min(w, h) / 100
+    val width = (r.w * fx).coerceIn(least, w)
+    val height = (r.h * fy).coerceIn(least, h)
+    return moveFrame(LRect(r.x + (r.w - width) / 2, r.y + (r.h - height) / 2, width, height), 0.0, 0.0, w, h)
+}
+
 /**
  * The frame after dragging a handle of `start` to (px, py). The opposite side or corner stays, and a
  * side handle with a ratio grows the other axis around its middle. The frame stays in the document

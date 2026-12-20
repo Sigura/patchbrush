@@ -88,7 +88,7 @@ fun TvReview(
     }
 
     if (uri != null) {
-        TvViewer(model, ui, actions, library, uri, safeArea, ReviewSteps(shown) { step(it) }, onClose)
+        TvViewer(model, ui, actions, library, uri, safeArea, ReviewSteps(shown) { step(it) }, onClose = onClose)
     } else {
         Summary(
             shown, images, ui, actions, library, safeArea, onChange = { show(it) },
