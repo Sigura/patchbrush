@@ -91,9 +91,9 @@ open class MainActivity : ComponentActivity() {
         ) {
             rightClickGuard.rightPressed()
         }
-        val pressure = event.pressure
-        val isPenMove = event.actionMasked == MotionEvent.ACTION_MOVE && event.getToolType(0) in listOf(MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER)
-        return super.dispatchTouchEvent(event).also { if (isPenMove) model.press(pressure.coerceIn(0f, 1f)) }
+        val pen = (0 until event.pointerCount).find { event.getToolType(it) in listOf(MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER) }
+        val pressure = if (pen != null && event.actionMasked == MotionEvent.ACTION_MOVE) event.getPressure(pen).coerceIn(0f, 1f) else null
+        return super.dispatchTouchEvent(event).also { pressure?.let(model::press) }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {

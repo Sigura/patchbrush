@@ -153,12 +153,15 @@ class DesktopWindowsTest {
         rule.onNodeWithText("Save your changes?").assertExists()
     }
 
+    /** A palm rests on the screen and is the first pointer. */
     private fun MainActivity.penInPlace(action: Int, pressure: Float, time: Long) {
         val at = rule.onNodeWithTag("canvas").fetchSemanticsNode().boundsInWindow.center
-        val pen = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_STYLUS }
-        val coords = MotionEvent.PointerCoords().apply { x = at.x; y = at.y; this.pressure = pressure; size = 1f }
+        fun pointer(id: Int, type: Int) = MotionEvent.PointerProperties().apply { this.id = id; toolType = type }
+        fun coords(dx: Float, pressure: Float) = MotionEvent.PointerCoords().apply { x = at.x + dx; y = at.y; this.pressure = pressure; size = 1f }
+        val pointers = arrayOf(pointer(0, MotionEvent.TOOL_TYPE_FINGER), pointer(1, MotionEvent.TOOL_TYPE_STYLUS))
+        val places = arrayOf(coords(100f, 0.5f), coords(0f, pressure))
         val source = InputDevice.SOURCE_TOUCHSCREEN or InputDevice.SOURCE_STYLUS
-        val event = MotionEvent.obtain(0, time, action, 1, arrayOf(pen), arrayOf(coords), 0, 0, 1f, 1f, 0, 0, source, 0)
+        val event = MotionEvent.obtain(0, time, action, if (action == MotionEvent.ACTION_DOWN) 1 else 2, pointers, places, 0, 0, 1f, 1f, 0, 0, source, 0)
         dispatchTouchEvent(event)
         event.recycle()
         rule.waitForIdle()
@@ -173,10 +176,13 @@ class DesktopWindowsTest {
         fun press(tool: Tool, whileDown: () -> Unit) {
             model.selectTool(tool)
             rule.waitForIdle()
-            activity.penInPlace(MotionEvent.ACTION_DOWN, 0.25f, 10)
+            val penIndex = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            activity.penInPlace(MotionEvent.ACTION_DOWN, 0f, 5)
+            activity.penInPlace(MotionEvent.ACTION_POINTER_DOWN or penIndex, 0.25f, 10)
             activity.penInPlace(MotionEvent.ACTION_MOVE, 1f, 20)
             whileDown()
-            activity.penInPlace(MotionEvent.ACTION_UP, 0f, 30)
+            activity.penInPlace(MotionEvent.ACTION_POINTER_UP or penIndex, 0f, 30)
+            activity.penInPlace(MotionEvent.ACTION_CANCEL, 0f, 40)
         }
         model.changeSettings(
             ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, hardness = 1f, color = 0xFFFF0000.toInt(), pressureSize = true, pressureMask = true, autoApply = false),
