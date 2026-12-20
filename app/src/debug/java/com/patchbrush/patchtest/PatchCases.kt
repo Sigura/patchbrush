@@ -8,8 +8,12 @@ import android.net.Uri
 import android.os.Debug
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import com.patchbrush.editor.BitmapSurface
+import com.patchbrush.editor.ImageLimits
+import com.patchbrush.editor.ImageSurface
 import com.patchbrush.editor.ToolSettings
 import com.patchbrush.editor.loadImage
+import com.patchbrush.editor.toBitmap
 import core.IntRect
 import core.document.PixelChange
 import core.document.layerPixels
@@ -27,6 +31,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import kotlin.math.max
+import kotlin.math.min
 
 private const val MASK_SUFFIX = ".mask.png"
 private const val PREVIEW_SIDE = 1600
@@ -82,8 +87,9 @@ suspend fun runCase(
     settings: ToolSettings,
     inpainter: Inpainter,
     previewDir: File,
+    limits: ImageLimits = ImageLimits(),
 ): CaseResult = try {
-    fillCase(resolver, case, settings, inpainter, previewDir)
+    fillCase(resolver, case, settings, inpainter, previewDir, limits)
 } catch (e: IOException) {
     CaseResult.Failed(case.name, e.message ?: "The files could not be read")
 } catch (e: SecurityException) {
@@ -100,19 +106,20 @@ private suspend fun fillCase(
     settings: ToolSettings,
     inpainter: Inpainter,
     previewDir: File,
+    limits: ImageLimits,
 ): CaseResult = withContext(Dispatchers.Default) {
     val maskFile = case.mask ?: throw IOException("${case.name}$MASK_SUFFIX is missing")
-    val image = loadImage(resolver, case.photo)
+    val image = loadImage(resolver, case.photo, limits = limits)
     val document = image.document
     try {
-        val mask = loadImage(resolver, maskFile).let {
+        val mask = loadImage(resolver, maskFile, limits = limits).let {
             try {
                 if (it.width != image.width || it.height != image.height) {
                     throw IOException("The mask is ${it.width} x ${it.height}, the photo ${image.width} x ${image.height}")
                 }
-                whitePixels(it.bitmap)
+                whitePixels(it.document.original)
             } finally {
-                it.bitmap.recycle()
+                it.document.original.recycle()
             }
         }
         var region: FillRegion? = null
@@ -128,21 +135,21 @@ private suspend fun fillCase(
         }
         val (area, hole) = checkNotNull(region).let { it.area to it.hole }
         val previews = Previews(
-            preview(document.original.bitmap, area, File(previewDir, "${case.name}.input.png")),
+            preview(document.original, area, File(previewDir, "${case.name}.input.png")),
             maskBitmap(hole, area).let {
                 try {
-                    preview(it, IntRect(0, 0, area.w, area.h), File(previewDir, "${case.name}.mask.png"))
+                    preview(ImageSurface(BitmapSurface(it)), IntRect(0, 0, area.w, area.h), File(previewDir, "${case.name}.mask.png"))
                 } finally {
                     it.recycle()
                 }
             },
-            preview(image.bitmap, area, File(previewDir, "${case.name}.result.png")),
+            preview(document.active.surface, area, File(previewDir, "${case.name}.result.png")),
         )
         CaseResult.Done(case.name, document.width, document.height, area, measured, previews)
     } finally {
         // Without this the next case would start with this photo still in native memory.
-        document.original.bitmap.recycle()
-        image.bitmap.recycle()
+        document.original.recycle()
+        document.active.surface.recycle()
     }
 }
 
@@ -170,13 +177,18 @@ private suspend fun measure(block: suspend () -> Unit): Measured = coroutineScop
     Measured(millis, java, native)
 }
 
-private fun whitePixels(bitmap: Bitmap): ByteArray {
-    val w = bitmap.width
-    val out = ByteArray(w * bitmap.height)
-    val row = IntArray(w)
-    for (y in 0 until bitmap.height) {
-        bitmap.getPixels(row, 0, w, 0, y, w, 1)
-        for (x in 0 until w) if (Color.alpha(row[x]) > 127 && Color.green(row[x]) > 127) out[y * w + x] = 1
+private fun ImageSurface.recycle() = tiles.forEach { tile ->
+    tile.surface.bitmap.recycle()
+    tile.surface.reduced.forEach { it.recycle() }
+}
+
+private fun whitePixels(mask: ImageSurface): ByteArray {
+    val w = mask.width
+    val out = ByteArray(w * mask.height)
+    for (y in 0 until mask.height step 256) {
+        val rgba = mask.read(IntRect(0, y, w, min(256, mask.height - y)))
+        // Transparent pixels are black: the bytes are premultiplied.
+        for (i in 0 until rgba.size / 4) if ((rgba[i * 4 + 1].toInt() and 255) > 127) out[y * w + i] = 1
     }
     return out
 }
@@ -184,9 +196,11 @@ private fun whitePixels(bitmap: Bitmap): ByteArray {
 private fun maskBitmap(hole: ByteArray, area: IntRect): Bitmap =
     Bitmap.createBitmap(IntArray(hole.size) { if (hole[it].toInt() != 0) Color.WHITE else Color.BLACK }, area.w, area.h, Bitmap.Config.ARGB_8888)
 
-private fun preview(bitmap: Bitmap, area: IntRect, file: File): File {
+private fun preview(surface: ImageSurface, area: IntRect, file: File): File {
     val scale = (PREVIEW_SIDE.toFloat() / max(area.w, area.h)).coerceAtMost(1f)
-    val part = Bitmap.createBitmap(bitmap, area.x, area.y, area.w, area.h, Matrix().apply { setScale(scale, scale) }, true)
+    val whole = surface.toBitmap(area)
+    val part = Bitmap.createBitmap(whole, 0, 0, area.w, area.h, Matrix().apply { setScale(scale, scale) }, true)
+    if (part !== whole) whole.recycle()
     try {
         file.outputStream().use { if (!part.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("The preview could not be written") }
     } finally {

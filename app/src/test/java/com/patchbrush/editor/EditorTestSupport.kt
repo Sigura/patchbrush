@@ -60,6 +60,9 @@ fun testImage(width: Int = 400, height: Int = 300): EditorImage {
     return EditorImage(Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true), width, height)
 }
 
+/** The active layer of an image small enough for one bitmap. */
+val EditorImage.bitmap: Bitmap get() = document.active.surface.tiles.single().surface.bitmap
+
 fun EditorImage.pixels() = IntArray(bitmap.width * bitmap.height).also {
     bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
 }

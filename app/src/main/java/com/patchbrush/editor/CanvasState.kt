@@ -2,8 +2,6 @@ package com.patchbrush.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas as NativeCanvas
-import android.graphics.ColorSpace
-import android.os.Build
 import android.os.Bundle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -27,12 +25,23 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** `openedWidth` and `openedHeight` are the real size of the file; `document` can be smaller. */
-class EditorImage(background: Bitmap, private val openedWidth: Int, private val openedHeight: Int, val source: ImageSource? = null) {
-    private val surfaces = BitmapSurfaces(background.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
+class EditorImage(
+    background: ImageSurface,
+    private val openedWidth: Int,
+    private val openedHeight: Int,
+    val source: ImageSource? = null,
+    val limits: ImageLimits = ImageLimits(),
+    /** The photo had a gain map, which an edit removes. */
+    val isUltraHdr: Boolean = false,
+) {
+    constructor(background: Bitmap, openedWidth: Int, openedHeight: Int, source: ImageSource? = null, limits: ImageLimits = ImageLimits()) :
+        this(ImageSurface(BitmapSurface(background)), openedWidth, openedHeight, source, limits, background.isUltraHdr)
+
+    private val surfaces = limits.surfaces(background.colorSpace)
 
     /** The background layer has no name: the UI shows a translated one. */
     val document = EditDocument(
-        BitmapSurface(background), "", surfaces, Runtime.getRuntime().maxMemory() / 4, SizeLimit(maxBitmapSide(), MAX_PIXELS),
+        background, "", surfaces, Runtime.getRuntime().maxMemory() / 4, SizeLimit(Int.MAX_VALUE, limits.pixels),
     )
 
     private val openedAs = document.width to document.height
@@ -43,18 +52,15 @@ class EditorImage(background: Bitmap, private val openedWidth: Int, private val 
     val width: Int get() = if (isOpenedSize) openedWidth else (document.width * scale).roundToInt()
     val height: Int get() = if (isOpenedSize) openedHeight else (document.height * scale).roundToInt()
 
-    /** The pixels of the active layer. */
-    val bitmap: Bitmap get() = document.active.surface.bitmap
-
-    /** The device could not draw the image at its real size, so some detail is missing. */
+    /** The device has too little memory for the image at its real size, so some detail is missing. */
     val isReduced = background.width != openedWidth || background.height != openedHeight
 
-    /** The photo had a gain map, which an edit removes. */
-    val isUltraHdr = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && background.hasGainmap()
-
     /** The pixels of another image in the form the layers of this one have. */
-    fun surfaceOf(other: Bitmap): BitmapSurface = surfaces.create(other.width, other.height).also {
-        NativeCanvas(it.bitmap).drawBitmap(other, 0f, 0f, null)
+    fun surfaceOf(other: ImageSurface): ImageSurface = surfaces.create(other.width, other.height).also {
+        for (to in it.tiles) for (from in other.tiles) {
+            NativeCanvas(to.surface.bitmap)
+                .drawBitmap(from.surface.bitmap, (from.area.x - to.area.x).toFloat(), (from.area.y - to.area.y).toFloat(), null)
+        }
     }
 
     /** The history state that is in a file. */
@@ -108,8 +114,8 @@ data class WandShape(val at: Point, val tolerance: Int) : SelectionShape {
     override fun mask(image: EditorImage): ByteArray {
         val document = image.document
         val k = document.width.toDouble() / image.width
-        val pixels = placedPixels(document.active, document.width, document.height)
-        return floodFill(pixels, document.width, document.height, floor(at.x * k).toInt(), floor(at.y * k).toInt(), tolerance)
+        val layer = document.active
+        return floodFill(document.width, document.height, floor(at.x * k).toInt(), floor(at.y * k).toInt(), tolerance) { placedPixels(layer, it) }
     }
 }
 

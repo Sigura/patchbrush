@@ -141,6 +141,8 @@ class EditorViewModel(
                 showMessage(R.string.open_failed)
             } catch (_: SecurityException) {
                 showMessage(R.string.open_failed)
+            } catch (_: OutOfMemoryError) {
+                showMessage(R.string.open_out_of_memory)
             }
         }
     }
@@ -212,7 +214,7 @@ class EditorViewModel(
                 val pasted = load(uri)
                 withContext(Dispatchers.Default) {
                     val document = image.document
-                    val surface = image.surfaceOf(pasted.bitmap)
+                    val surface = image.surfaceOf(pasted.document.active.surface).also { it.reduce() }
                     val scale = fitScale(
                         surface.width.toDouble(), surface.height.toDouble(), document.width.toDouble(), document.height.toDouble(),
                     )
@@ -432,11 +434,11 @@ class EditorViewModel(
     }
 
     /** Draws points as they arrive, all waiting ones at once. `k` is the number of document pixels per image pixel. */
-    private suspend fun runStroke(image: EditorImage, points: Channel<Point>, k: Double, create: (BitmapSurface) -> PaintStroke<*>) {
+    private suspend fun runStroke(image: EditorImage, points: Channel<Point>, k: Double, create: (ImageSurface) -> PaintStroke<*>) {
         val document = image.document
         var stroke: PaintStroke<*>? = null
         try {
-            val surface = withContext(Dispatchers.Default) { document.startStroke() }
+            val surface = withContext(Dispatchers.Default) { document.startStroke().also { it.reduce() } }
             stroke = create(surface)
             val box = document.active.box
             for (first in points) {
@@ -466,8 +468,8 @@ class EditorViewModel(
     }
 
     private fun newStroke(
-        document: EditDocument<BitmapSurface>,
-        surface: BitmapSurface,
+        document: EditDocument<ImageSurface>,
+        surface: ImageSurface,
         tool: Tool,
         s: ToolSettings,
         diameter: Double,
@@ -626,7 +628,10 @@ class EditorViewModel(
     }
 
     private suspend fun apply(image: EditorImage, filled: List<PixelChange>) {
-        withContext(Dispatchers.Default) { image.document.edit(filled) }
+        withContext(Dispatchers.Default) {
+            image.document.edit(filled)
+            image.document.active.surface.reduce()
+        }
         documentChanged(image)
         if (canvas.image !== image) return
         state.update { it.copy(message = Message(R.string.fill_done, offersUndo = true)) }
@@ -642,7 +647,7 @@ class EditorViewModel(
 
     fun redo() = step { it.redo() }
 
-    private fun step(after: () -> Unit = {}, change: (EditDocument<BitmapSurface>) -> Unit) {
+    private fun step(after: () -> Unit = {}, change: (EditDocument<ImageSurface>) -> Unit) {
         val image = canvas.image ?: return after()
         if (ui.value.busy) return after()
         state.update { it.copy(busy = true, message = null) }
@@ -651,7 +656,10 @@ class EditorViewModel(
                 strokeJob?.join()
                 // Also the cancelled ones: they read the size of the document until they end.
                 selecting.children.forEach { it.join() }
-                withContext(Dispatchers.Default) { change(image.document) }
+                withContext(Dispatchers.Default) {
+                    change(image.document)
+                    image.document.layers.forEach { it.surface.reduce() }
+                }
                 documentChanged(image)
             } catch (_: OutOfMemoryError) {
                 showMessage(R.string.undo_out_of_memory)

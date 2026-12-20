@@ -13,27 +13,28 @@ import kotlin.math.roundToInt
 
 enum class MaskOp { REPLACE, ADD, SUBTRACT }
 
+private const val STRIP = 256
+
+/** Marks pixels that the fill may enter but has not reached. */
+private const val SIMILAR: Byte = 2
+
 /**
  * Contiguous region (4-connected) around (sx, sy) whose pixels differ from the seed pixel by at
- * most `tolerance` in every RGBA channel.
+ * most `tolerance` in every RGBA channel. `read` returns the RGBA of an area; it is asked for strips,
+ * because a whole photo may not fit on the heap.
  */
-fun floodFill(rgba: ByteArray, w: Int, h: Int, sx: Int, sy: Int, tolerance: Int): ByteArray {
+fun floodFill(w: Int, h: Int, sx: Int, sy: Int, tolerance: Int, read: (IntRect) -> ByteArray): ByteArray {
     val mask = ByteArray(w * h)
     if (sx < 0 || sy < 0 || sx >= w || sy >= h) return mask
-    val seed = (sy * w + sx) * 4
-    fun channel(i: Int) = rgba[i].toInt() and 0xff
-    val r0 = channel(seed)
-    val g0 = channel(seed + 1)
-    val b0 = channel(seed + 2)
-    val a0 = channel(seed + 3)
-    fun open(i: Int): Boolean {
-        val p = i * 4
-        return mask[i].toInt() == 0 &&
-            abs(channel(p) - r0) <= tolerance &&
-            abs(channel(p + 1) - g0) <= tolerance &&
-            abs(channel(p + 2) - b0) <= tolerance &&
-            abs(channel(p + 3) - a0) <= tolerance
+    val seed = read(IntRect(sx, sy, 1, 1))
+    for (top in 0 until h step STRIP) {
+        val strip = read(IntRect(0, top, w, min(STRIP, h - top)))
+        for (i in 0 until strip.size / 4) {
+            val similar = (0..3).all { abs((strip[i * 4 + it].toInt() and 0xff) - (seed[it].toInt() and 0xff)) <= tolerance }
+            if (similar) mask[top * w + i] = SIMILAR
+        }
     }
+    fun open(i: Int) = mask[i] == SIMILAR
     // Scanline fill: each stack entry is a pixel whose row span is filled and whose neighbours above/below are queued.
     var stack = IntArray(256)
     var size = 0
@@ -61,6 +62,7 @@ fun floodFill(rgba: ByteArray, w: Int, h: Int, sx: Int, sy: Int, tolerance: Int)
             }
         }
     }
+    for (i in mask.indices) if (mask[i] == SIMILAR) mask[i] = 0
     return mask
 }
 

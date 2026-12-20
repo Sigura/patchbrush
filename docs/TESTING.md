@@ -24,7 +24,7 @@ Each case is two files with the same name:
 
 The time covers the fill and writing it into the image, as in the editor, but not opening the files. Memory is the peak of the whole app during the fill, sampled every 10 ms. Java memory includes garbage that has not been collected yet. Bitmaps count as native memory. The total adds up the times and shows the highest peaks.
 
-Photos above 25 million pixels, or with a side longer than the device can draw, are opened at a reduced size. The screen shows the size that was used.
+Photos that need more memory than the device can give the editor are opened at a reduced size. The screen shows the size that was used.
 
 ## Report
 

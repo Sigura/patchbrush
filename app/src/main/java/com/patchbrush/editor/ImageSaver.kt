@@ -62,7 +62,9 @@ val EditorImage.copyName: String
 class Rendering(val bitmap: Bitmap, val name: String, val format: ImageFormat, val quality: Int, val source: ImageSource?)
 
 fun EditorImage.render(quality: Int): Rendering {
-    val copy = document.snapshot().bitmap
+    val flat = document.flatten()
+    // Encoders take one bitmap. Its size only limits drawing.
+    val copy = if (document.layers.any { it.surface === flat } || flat.tiles.size > 1) flat.toBitmap() else flat.tiles[0].surface.bitmap
     // JPEG has no transparency and would show it as black.
     if (format == ImageFormat.JPEG && copy.hasAlpha()) Canvas(copy).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
     return Rendering(copy, copyName, format, quality, source)

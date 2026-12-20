@@ -22,13 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.document.Layer
@@ -62,7 +60,7 @@ fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, mo
 }
 
 @Composable
-private fun LayerRow(layer: Layer<BitmapSurface>, index: Int, active: Boolean, enabled: Boolean, revision: Int, actions: EditorActions) {
+private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, enabled: Boolean, revision: Int, actions: EditorActions) {
     val name = layer.name.ifEmpty { stringResource(R.string.background_layer) }
     Surface(color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -91,12 +89,12 @@ private fun LayerRow(layer: Layer<BitmapSurface>, index: Int, active: Boolean, e
 
 /** `revision` draws it again when the pixels change. */
 @Composable
-private fun Thumbnail(surface: BitmapSurface, @Suppress("UNUSED_PARAMETER") revision: Int) {
+private fun Thumbnail(surface: ImageSurface, @Suppress("UNUSED_PARAMETER") revision: Int) {
     Canvas(Modifier.size(40.dp)) {
         val fit = min(size.width / surface.width, size.height / surface.height)
         withTransform({
             translate((size.width - surface.width * fit) / 2, (size.height - surface.height * fit) / 2)
             scale(fit, fit, Offset.Zero)
-        }) { drawImage(surface.drawable, dstSize = IntSize(surface.width, surface.height), filterQuality = FilterQuality.Medium) }
+        }) { drawSurface(surface, fit) }
     }
 }

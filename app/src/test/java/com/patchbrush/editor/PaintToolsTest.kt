@@ -194,7 +194,8 @@ class PaintToolsTest {
         rule.onNodeWithText("Set source").performClick()
         tap(30, 30)
         val source = canvas.cloneSource
-        node().performTouchInput { down(0, at(100, 150)); moveTo(0, at(110, 150)); down(1, at(300, 200)); moveTo(1, at(305, 205)); up(1); up(0) }
+        // Further than the touch slop: a shorter pinch is a two-finger tap, which undoes.
+        node().performTouchInput { down(0, at(100, 150)); moveTo(0, at(140, 150)); down(1, at(300, 200)); moveTo(1, at(305, 205)); up(1); up(0) }
         rule.waitForIdle()
         assertEquals(source, canvas.cloneSource)
         image.bitmap.setPixels(IntArray(400) { RED }, 0, 20, 20, 20, 20, 20)
@@ -244,7 +245,7 @@ class PaintToolsTest {
     @Test
     fun aColourPickedFromADisplayP3PhotoPaintsTheSamePixels() {
         val bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888, true, ColorSpace.get(ColorSpace.Named.DISPLAY_P3))
-        val surface = BitmapSurface(bitmap)
+        val surface = ImageSurface(BitmapSurface(bitmap))
         val stored = byteArrayOf(120, 90, 60, -1)
         surface.write(core.IntRect(0, 0, 10, 10), ByteArray(400) { stored[it % 4] })
         val picked = EditorImage(bitmap, 10, 10).colorAt(Point(5.0, 5.0), 3)!!

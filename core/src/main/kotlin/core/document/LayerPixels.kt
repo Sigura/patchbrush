@@ -7,8 +7,8 @@ import core.mask.maskBounds
 import kotlin.math.max
 import kotlin.math.min
 
-/** RGBA of one layer as placed in a w×h document, also when it is hidden. */
-fun placedPixels(layer: Layer<*>, w: Int, h: Int): ByteArray = composite(listOf(layer.copy(visible = true)), IntRect(0, 0, w, h))
+/** RGBA of one layer as placed in the document, also when it is hidden. */
+fun placedPixels(layer: Layer<*>, area: IntRect): ByteArray = composite(listOf(layer.copy(visible = true)), area)
 
 /**
  * Makes the pixels of a layer transparent where `mask` is set. The mask covers a document of width
