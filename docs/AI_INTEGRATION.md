@@ -135,6 +135,8 @@ The owner approves the dependencies first: AppFunctions 1.0.0, its KSP compiler,
 
 Spike: find out how an agent grants this app access to a URI it passes in, with Google's testing agent and with `adb shell cmd app_function execute-app-function`. Record under "Passing images in" what works: the access granted, whether opening the URI worked, and the Android version. If no caller can pass in a URI that the app can read, stop and tell the owner what that means for M9.
 
+On 2026-12-20 the owner decided to build `EditSession` before the spike has run on a phone. The functions still wait for its result.
+
 Then:
 
 - `EditSession` in `core` with an Android implementation: open from a URI, apply operations, save. It depends on neither Compose nor an Activity, and uses `EditDocument` and the existing code for loading and saving. Operations are a sealed class, and their validation returns typed errors.
