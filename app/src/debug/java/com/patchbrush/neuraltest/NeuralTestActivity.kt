@@ -57,7 +57,7 @@ import com.patchbrush.editor.EditorImage
 import com.patchbrush.editor.EditorTheme
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettingsStore
-import com.patchbrush.editor.drawSurface
+import com.patchbrush.editor.drawFitted
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.toolSettingsData
@@ -225,15 +225,16 @@ fun NeuralTestScreen(model: NeuralTestModel) {
     }
 }
 
-/** `brush` is a share of the longer side of the photo. */
+/** `brush` is a share of the longer side of the photo. Strokes are in document pixels. */
 @Composable
-private fun PaintedPhoto(photo: EditorImage, strokes: List<Stroke>, brush: Float, enabled: Boolean, onStroke: (Stroke) -> Unit) {
+internal fun PaintedPhoto(photo: EditorImage, strokes: List<Stroke>, brush: Float, enabled: Boolean, onStroke: (Stroke) -> Unit) {
     var current by remember(photo) { mutableStateOf(emptyList<Point>()) }
-    val diameter = brush.toDouble() * max(photo.width, photo.height)
+    val document = photo.document
+    val diameter = brush.toDouble() * max(document.width, document.height)
     Canvas(
-        Modifier.fillMaxWidth().aspectRatio(photo.width.toFloat() / photo.height).pointerInput(photo, diameter, enabled) {
+        Modifier.fillMaxWidth().aspectRatio(document.width.toFloat() / document.height).pointerInput(photo, diameter, enabled) {
             if (!enabled) return@pointerInput
-            fun onPhoto(p: Offset) = Point(p.x.toDouble() * photo.width / size.width, p.y.toDouble() * photo.width / size.width)
+            fun onPhoto(p: Offset) = Point(p.x.toDouble() * document.width / size.width, p.y.toDouble() * document.width / size.width)
             detectDragGestures(
                 onDragStart = { current = listOf(onPhoto(it)) },
                 onDragEnd = {
@@ -247,8 +248,8 @@ private fun PaintedPhoto(photo: EditorImage, strokes: List<Stroke>, brush: Float
             }
         },
     ) {
-        val scale = size.width / photo.width
-        drawSurface(photo.document.original, scale)
+        val scale = size.width / document.width
+        drawFitted(document.original)
         (strokes + Stroke(current, diameter)).forEach { drawStroke(it, scale) }
     }
 }

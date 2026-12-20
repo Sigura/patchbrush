@@ -44,7 +44,7 @@ class Comparison(val hole: IntRect, val fills: List<EngineFill>)
 fun modelFill(model: FillModel, rgba: ByteArray, w: Int, h: Int, hole: ByteArray): ByteArray =
     neuralResult(rgba, w, h, hole, model.run(neuralInput(rgba, w, h, hole)))
 
-/** Returns null when the strokes miss the image. */
+/** `strokes` are in document pixels. Returns null when they miss the image. */
 suspend fun compareEngines(
     document: EditDocument<ImageSurface>,
     strokes: List<Stroke>,
@@ -138,12 +138,10 @@ suspend fun measureModel(load: () -> FillModel, usedMemoryKb: () -> Int = ::used
         times += (System.nanoTime() - start) / 1e9
     }
     try {
-        lateinit var model: FillModel
-        timed {
-            model = load()
+        val start = System.nanoTime()
+        load().use { model ->
             filled = modelFill(model, blanked, side, side, hole)
-        }
-        model.use {
+            times += (System.nanoTime() - start) / 1e9
             repeat(REPEATS) { timed { filled = modelFill(model, blanked, side, side, hole) } }
             peak = max(peak, usedMemoryKb())
             var off = 0L

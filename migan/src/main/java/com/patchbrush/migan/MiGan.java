@@ -16,13 +16,19 @@ public final class MiGan implements FillModel {
     private final List<TensorBuffer> outputs;
 
     public MiGan(Context context) throws ModelException {
+        CompiledModel created = null;
+        List<TensorBuffer> in = List.of();
         try {
-            model = CompiledModel.Companion.create(context.getAssets(), "migan.tflite", new CompiledModel.Options(Accelerator.GPU));
-            inputs = model.createInputBuffers();
-            outputs = model.createOutputBuffers();
+            created = CompiledModel.Companion.create(context.getAssets(), "migan.tflite", new CompiledModel.Options(Accelerator.GPU));
+            in = created.createInputBuffers();
+            outputs = created.createOutputBuffers();
         } catch (LiteRtException e) {
+            in.forEach(TensorBuffer::close);
+            if (created != null) created.close();
             throw new ModelException(e);
         }
+        model = created;
+        inputs = in;
     }
 
     @Override

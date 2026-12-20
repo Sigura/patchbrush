@@ -17,6 +17,7 @@ import core.inpaint.NEURAL_SIDE
 import core.inpaint.Stroke
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,10 +26,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** Fills with one color, from -1 to 1. */
-private class FlatModel(private val value: Float) : FillModel {
+private class FlatModel(private val value: Float, private val fails: Boolean = false) : FillModel {
     var closed = false
     override fun isFullyOnGpu() = true
-    override fun run(input: FloatArray) = FloatArray(3 * NEURAL_SIDE * NEURAL_SIDE) { value }
+    override fun run(input: FloatArray): FloatArray {
+        check(!fails) { "no GPU" }
+        return FloatArray(3 * NEURAL_SIDE * NEURAL_SIDE) { value }
+    }
     override fun close() {
         closed = true
     }
@@ -78,6 +82,13 @@ class NeuralFillsTest {
         assertEquals(150, report.extraMegabytes)
         assertTrue("${report.error}", report.error > 80)
         assertTrue(report.fullyOnGpu && model.closed)
+    }
+
+    @Test
+    fun aModelThatFailsIsClosed() {
+        val model = FlatModel(0f, fails = true)
+        assertThrows(IllegalStateException::class.java) { runBlocking { measureModel({ model }) { 0 } } }
+        assertTrue(model.closed)
     }
 
     @Test
