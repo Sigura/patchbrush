@@ -67,7 +67,7 @@ The sizes of the first row were measured from the packages on Google's Maven rep
 
 Use the standalone packages. The Play services version has proprietary terms, sends usage metrics to Google and does not work without Play services.
 
-The app has no `INTERNET` permission today. A download inside the app needs it, and users will see that. The alternative is to let the user pick a model file that they downloaded in the browser.
+The app has no `INTERNET` permission today and does not need it for the model, which is part of the APK (see stage 8.4).
 
 ## Phone suitability
 
@@ -115,11 +115,11 @@ From a factor of about 2 the fill will look blurred next to the photo. One way o
 
 ## Open risks
 
-- The terms of Places2, and whether they affect the weights.
+- The terms of Places2, and whether they affect the weights. This matters more now that the APK distributes the weights.
 - Memory on a phone is unknown.
 - A GPU driver may run only part of the model, or run it wrongly. No source covers mid-range phones. The app has to check a test fill once, and keep Smart Patch when the result is wrong.
 - The sources describe the mask in different ways. The LiteRT card uses 1 for pixels to keep. The upstream demo inverts some masks. A wrong mask repaints everything except the hole.
-- The LiteRT build comes from a third party. Download it by a fixed version and check its hash.
+- The LiteRT build comes from a third party. Use a fixed version and check its hash in the build.
 
 ## Measurements for stage 8.2
 
@@ -133,3 +133,39 @@ On a mid-range phone from 2023 with 6 GB RAM, and on one newer phone:
 6. The size of the release APK before and after adding LiteRT.
 
 Stop M8 if the model wins fewer than half of the failed cases, if a fill takes 2 s or longer, or if it needs 300 MB or more.
+
+## Stage 8.3: tap to select an object
+
+Research first, then a prototype once the owner has chosen a model. The branch starts from master.
+
+Research: add to this document a list of segmentation models that run on the device, take a tapped point and return a mask. For each one, give the licence of the code and of the weights and whether it fits GPL-3.0, the download size, the runtime, and the speed and memory on a mid-range phone from 2023. Prefer LiteRT if stage 8.2 has added it by then. Recommend a model, and propose the gate of the prototype with it. Stop there and wait for the owner's choice.
+
+Prototype with the approved model. The owner approves each new dependency before it is added.
+
+- A tap shows the proposed mask in magenta, and another tap adds to it.
+- The mask grows by a few pixels to cover the edges of the object.
+- Apply runs the selected engine through the existing selection Fill.
+- In TV mode, the proposed objects are targets that take the focus.
+
+The owner approves the gate of the prototype together with the model.
+
+## Stage 8.4: MI-GAN as a second fill engine
+
+Starts after stage 8.2, and only if its results do not stop M8. It uses the crop and feather code that stage 8.2 adds to `core`. The branch starts from master.
+
+The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting. The APK grows by the 16.3 MB of the model, plus LiteRT (see "Runtime").
+
+Scope:
+
+- `NeuralInpainter` is a second implementation of `core.inpaint.Inpainter`, built on the pipeline of stage 8.2.
+- The build takes a fixed version of the model file and fails if its SHA-256 is not the pinned one.
+- The app shows the MIT licence texts of the MI-GAN code and weights.
+- On first use, a test fill on a synthetic image checks the GPU result. If it is wrong, or the GPU cannot run the whole model, the Neural option stays hidden on that phone and Smart Patch is used.
+- The Heal options get an Engine option: Texture (Smart Patch, the default) and Neural. It is shown only when the model has passed the check.
+- Cancel, progress, the check that drops outdated results, and undo work as they do for Smart Patch.
+
+Gate:
+
+- A Robolectric test with a stand-in model covers the Engine option when the model has passed the check and when it has failed. It also shows that pixels outside the hole are unchanged.
+- The pull request gives the size of the release APK before and after.
+- `scripts/check.sh` passes.
