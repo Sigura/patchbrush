@@ -39,3 +39,16 @@ Device, Android version, search area and detail size:
 | Object across a straight edge | | | | |
 | Hole at the image border | | | | |
 | 200 px hole on a 12 MP photo | | | | |
+
+# Comparing Smart Patch with MI-GAN
+
+Debug builds install another launcher icon, "Neural fill test". It is for stage 8.2 in [NEURAL_FILL.md](NEURAL_FILL.md). The first build downloads the model (16.3 MB) and checks its SHA-256.
+
+1. Close other apps and tap "Measure model". It shows whether the GPU runs the whole model, the time of the first fill and the median of ten more, the extra memory, and the error when it fills a smooth gradient. A large error means that the GPU calculates wrongly.
+2. Tap "Choose photo" and paint over what has to go, a little wider than the object.
+3. Tap "Fill with both". Fills A and B are in random order. Choose the better one. The engine is named after the choice.
+4. Repeat with the cases of the table above, and with larger objects. The list at the bottom keeps the results with the size of the hole and the times. Long-press it to copy it.
+
+Smart Patch uses the search area and detail size that are set in the editor. Pictures larger than 1600 px are shown scaled down, which hides some blur.
+
+The list is gone when the app is closed. Copy it before that.

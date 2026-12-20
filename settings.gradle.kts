@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "patchbrush"
-include(":core", ":app")
+include(":core", ":app", ":migan")
