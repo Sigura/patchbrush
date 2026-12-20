@@ -73,7 +73,7 @@ class History(private val limitBytes: Long) {
 class PixelEdit(private val surface: PixelSurface, private var changes: List<PixelChange>) : Edit {
     override val bytes = changes.sumOf { it.pixels.size.toLong() }
 
-    /** All areas or none: a write that runs out of memory takes back the ones before it. */
+    /** All areas or none: when a write runs out of memory, it and the ones before it are taken back. */
     override fun swap() {
         val current = changes.map { PixelChange(it.area, surface.read(it.area)) }
         var written = 0
@@ -83,7 +83,7 @@ class PixelEdit(private val surface: PixelSurface, private var changes: List<Pix
                 written++
             }
         } catch (e: Throwable) {
-            for (old in current.take(written)) surface.write(old.area, old.pixels)
+            for (old in current.take(written + 1)) surface.write(old.area, old.pixels)
             throw e
         }
         changes = current
