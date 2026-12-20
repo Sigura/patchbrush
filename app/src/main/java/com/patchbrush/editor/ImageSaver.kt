@@ -40,8 +40,9 @@ class ImageSource(
 )
 
 /** True for gallery items that [MediaStore.createWriteRequest] accepts. Photo Picker items are read-only. */
-fun canRequestWrite(uri: Uri): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-    uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull()?.startsWith("picker") == false
+fun canRequestWrite(uri: Uri): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isGalleryItem(uri)
+
+fun isGalleryItem(uri: Uri): Boolean = uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull()?.startsWith("picker") == false
 
 /** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
 val EditorImage.format: ImageFormat

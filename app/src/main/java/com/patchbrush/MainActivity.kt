@@ -1,5 +1,6 @@
 package com.patchbrush
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -7,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.view.InputDevice
@@ -33,6 +35,7 @@ import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
 import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
+import com.patchbrush.editor.isGalleryItem
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.saveImage
 import com.patchbrush.editor.severalWindows
@@ -126,7 +129,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun Context.mayWrite(uri: Uri) =
-        checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED ||
+            // Before Android 11 one permission covers the whole gallery.
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R && isGalleryItem(uri) &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     private fun imageOf(intent: Intent): Uri? = when (intent.action) {
         Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data

@@ -49,6 +49,13 @@ class CropTest {
     }
 
     @Test
+    fun aFrameSlidesAlongTheAxisWithRoomAndStaysInside() {
+        assertEquals(LRect(20.0, 0.0, 80.0, 80.0), slideFrame(LRect(10.0, 0.0, 80.0, 80.0), 0.1, 100.0, 80.0))
+        assertEquals(LRect(0.0, 2.0, 80.0, 80.0), slideFrame(LRect(0.0, 10.0, 80.0, 80.0), -0.08, 80.0, 100.0))
+        assertEquals(LRect(20.0, 0.0, 80.0, 80.0), slideFrame(LRect(10.0, 0.0, 80.0, 80.0), 1.0, 100.0, 80.0))
+    }
+
+    @Test
     fun theNearestHandleWins() {
         assertEquals(CropHandle.NW, handleAt(start, Point(21.0, 22.0), 24.0))
         assertEquals(CropHandle.N, handleAt(start, Point(38.0, 18.0), 24.0))

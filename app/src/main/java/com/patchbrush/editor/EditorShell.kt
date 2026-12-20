@@ -562,14 +562,14 @@ private fun CanvasMenu(ui: EditorUiState, canvas: CanvasState, at: Offset, actio
 }
 
 @Composable
-private fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier.padding(8.dp), shape = MaterialTheme.shapes.small, tonalElevation = 3.dp, shadowElevation = 1.dp) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { content() }
     }
 }
 
 @Composable
-private fun MessageBar(message: Message?, actions: EditorActions, modifier: Modifier) {
+internal fun MessageBar(message: Message?, actions: EditorActions, modifier: Modifier) {
     val host = remember { SnackbarHostState() }
     val text = message?.let { stringResource(it.text) }
     val undo = stringResource(R.string.undo)
@@ -663,7 +663,7 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
 }
 
 @Composable
-private fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: EditorActions) {
+internal fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: EditorActions) {
     if (image == null || step != SaveStep.HDR_NOTICE && step != SaveStep.REDUCED_SIZE) return
     val reduced = step == SaveStep.REDUCED_SIZE
     val document = image.document
@@ -689,7 +689,7 @@ private fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: Editor
 }
 
 @Composable
-private fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
+internal fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.unsaved_title)) },

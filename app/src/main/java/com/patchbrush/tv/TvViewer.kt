@@ -1,0 +1,316 @@
+package com.patchbrush.tv
+
+import android.app.Activity
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateLeft
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.patchbrush.R
+import com.patchbrush.editor.Chip
+import com.patchbrush.editor.CropRatio
+import com.patchbrush.editor.EditorActions
+import com.patchbrush.editor.EditorCanvas
+import com.patchbrush.editor.EditorUiState
+import com.patchbrush.editor.EditorViewModel
+import com.patchbrush.editor.MessageBar
+import com.patchbrush.editor.Tool
+import com.patchbrush.editor.UnsavedDialog
+import com.patchbrush.editor.cropChanges
+import com.patchbrush.editor.isGalleryItem
+import core.document.Turn
+import kotlinx.coroutines.launch
+
+private enum class Mode { VIEW, ACTIONS, CROP }
+
+private enum class Action(val icon: ImageVector, val label: Int) {
+    ROTATE_LEFT(Icons.AutoMirrored.Outlined.RotateLeft, R.string.rotate_left),
+    ROTATE_RIGHT(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate_right),
+    FLIP(Icons.Outlined.Flip, R.string.tv_flip),
+    CROP(Icons.Outlined.Crop, R.string.tool_crop),
+    COMPARE(Icons.Outlined.Compare, R.string.tv_compare),
+    SAVE(Icons.Outlined.Save, R.string.save),
+    DELETE(Icons.Outlined.Delete, R.string.tv_delete),
+}
+
+private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Menu)
+
+private val RATIOS = CropRatio.entries.filter { it.ratio != null }
+
+/** How far one press moves the crop frame, as a share of the image. */
+private const val CROP_STEP = 0.02
+
+/** Shows `uri`, steps through its folder and offers the edits that need no pointer. */
+@Composable
+fun TvViewer(
+    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, uri: Uri, safeArea: PaddingValues, onClose: () -> Unit,
+) {
+    val canvas = model.canvas
+    var mode by remember { mutableStateOf(Mode.VIEW) }
+    var lastAction by remember { mutableStateOf(Action.ROTATE_LEFT) }
+    var images by remember { mutableStateOf(emptyList<TvImage>()) }
+    var leaving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Uri?>(null) }
+    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+
+    // The canvas keeps the image before this one until this one is loaded.
+    val isLoaded = canvas.image?.source?.uri == uri
+    val ready = isLoaded && !ui.busy && !ui.saving
+    val index = images.indexOfFirst { it.uri == uri }
+
+    fun removed(gone: Uri) {
+        val at = images.indexOfFirst { it.uri == gone }
+        images = images.filter { it.uri != gone }
+        if (gone != uri) return
+        if (images.isEmpty()) onClose() else model.open(images[at.coerceIn(images.indices)].uri)
+    }
+
+    var asked by remember { mutableStateOf<Uri?>(null) }
+    val systemDelete = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) asked?.let(::removed)
+        asked = null
+    }
+
+    fun step(by: Int) {
+        if (index < 0 || images.size < 2 || index + by < 0) return
+        model.offer(images[(index + by) % images.size].uri)
+    }
+
+    fun run(action: Action) {
+        lastAction = action
+        if (!ready) return
+        if (action != Action.COMPARE) canvas.comparing = false
+        when (action) {
+            Action.ROTATE_LEFT -> actions.turn(Turn.LEFT)
+            Action.ROTATE_RIGHT -> actions.turn(Turn.RIGHT)
+            Action.FLIP -> actions.turn(Turn.FLIP_HORIZONTAL)
+            Action.CROP -> {
+                if (ui.settings.cropRatio !in RATIOS) actions.changeSettings(ui.settings.copy(cropRatio = RATIOS[0]))
+                actions.selectTool(Tool.CROP)
+                mode = Mode.CROP
+            }
+            Action.COMPARE -> canvas.comparing = !canvas.comparing
+            Action.SAVE -> if (ui.dirty) actions.save()
+            Action.DELETE -> if (isGalleryItem(uri)) {
+                val request = library.deleteRequest(uri)
+                if (request == null) {
+                    deleting = uri
+                } else {
+                    asked = uri
+                    systemDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                }
+            }
+        }
+    }
+
+    fun endCrop() {
+        actions.selectTool(Tool.PAN)
+        mode = Mode.ACTIONS
+    }
+
+    BackHandler {
+        when {
+            mode == Mode.CROP -> endCrop()
+            mode == Mode.ACTIONS -> {
+                canvas.comparing = false
+                mode = Mode.VIEW
+            }
+            ui.dirty -> leaving = true
+            else -> onClose()
+        }
+    }
+    LaunchedEffect(uri) {
+        mode = Mode.VIEW
+        canvas.comparing = false
+        actions.selectTool(Tool.PAN)
+        if (images.none { it.uri == uri }) images = library.folderOf(uri)
+    }
+    LaunchedEffect(mode) { if (mode == Mode.VIEW) focus.requestFocus() }
+
+    var okDown by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(if (mode == Mode.VIEW) PaddingValues() else safeArea), Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().testTag("tv-viewer").focusRequester(focus)
+                .onKeyEvent { event ->
+                    val isDown = event.type == KeyEventType.KeyDown
+                    when (event.key) {
+                        in OK_KEYS -> {
+                            // Opens on the release, which would otherwise press the first button.
+                            if (!isDown && okDown && isLoaded) mode = Mode.ACTIONS
+                            okDown = isDown
+                        }
+                        Key.DirectionLeft, Key.DirectionRight -> {
+                            // A held key waits for each image, so that decoding does not pile up.
+                            val waits = event.nativeKeyEvent.repeatCount > 0 && !isLoaded
+                            if (isDown && !waits) step(if (event.key == Key.DirectionLeft) -1 else 1)
+                        }
+                        else -> return@onKeyEvent false
+                    }
+                    true
+                }
+                .focusProperties { canFocus = mode == Mode.VIEW }.focusable(),
+        ) {
+            if (isLoaded || ui.message == null) {
+                EditorCanvas(
+                    canvas, if (mode == Mode.CROP) Tool.CROP else Tool.PAN, ui.settings, ui.busy, oneTap = false, model, onMenu = {},
+                    Modifier.focusProperties { canFocus = false },
+                )
+            }
+            if (!isLoaded) {
+                Chip(Modifier.align(Alignment.Center)) { Text(stringResource(ui.message?.text ?: R.string.tv_opening), style = MaterialTheme.typography.titleMedium) }
+            }
+            if (mode == Mode.VIEW) {
+                Row(Modifier.align(Alignment.BottomStart).padding(safeArea)) {
+                    if (index >= 0) {
+                        Chip { Text(stringResource(R.string.tv_position, index + 1, images.size), style = MaterialTheme.typography.bodyMedium) }
+                    }
+                    Chip { Text(stringResource(R.string.tv_viewer_hint), style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+            if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).padding(safeArea)) { Text(stringResource(R.string.saving)) }
+            if (isLoaded) MessageBar(ui.message, actions, Modifier.align(Alignment.TopCenter).padding(safeArea))
+        }
+        when (mode) {
+            Mode.VIEW -> Unit
+            Mode.ACTIONS -> ActionRow(lastAction, { it.isAvailable(ready, ui.dirty, uri) }, ::run)
+            Mode.CROP -> CropRow(
+                ui.settings.cropRatio,
+                onRatio = { actions.changeSettings(ui.settings.copy(cropRatio = it)) },
+                onMove = { model.slideCrop(it * CROP_STEP) },
+                onApply = {
+                    if (canvas.cropChanges(ui.settings.cropSnap)) actions.applyCrop()
+                    endCrop()
+                },
+            )
+        }
+    }
+
+    if (leaving) UnsavedDialog(ready, onSave = actions.save, onDiscard = onClose, onClose = { leaving = false })
+    deleting?.let { target ->
+        DeleteDialog(images.find { it.uri == target }?.name ?: canvas.image?.source?.name.orEmpty(), onClose = { deleting = null }) {
+            scope.launch { if (library.delete(target)) removed(target) else model.showMessage(R.string.tv_delete_failed) }
+        }
+    }
+}
+
+private fun Action.isAvailable(ready: Boolean, dirty: Boolean, uri: Uri) = ready && when (this) {
+    Action.SAVE -> dirty
+    Action.DELETE -> isGalleryItem(uri)
+    else -> true
+}
+
+@Composable
+private fun ActionRow(first: Action, isAvailable: (Action) -> Boolean, onAction: (Action) -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(Modifier.fillMaxWidth().testTag("tv-actions"), Arrangement.SpaceEvenly) {
+        for (action in Action.entries) {
+            val available = isAvailable(action)
+            // A button that cannot be used keeps the focus: every edit makes them all unavailable for a moment.
+            Column(
+                Modifier.then(if (action == first) Modifier.focusRequester(focus) else Modifier)
+                    .tvFocus().clickable { onAction(action) }.semantics { if (!available) disabled() }
+                    .alpha(if (available) 1f else 0.4f).width(108.dp).padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(action.icon, contentDescription = null)
+                Text(stringResource(action.label), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** The ratio with the focus is the one shown. `onMove` gets -1 for up and 1 for down. */
+@Composable
+private fun CropRow(selected: CropRatio, onRatio: (CropRatio) -> Unit, onMove: (Int) -> Unit, onApply: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val start = remember { if (selected in RATIOS) selected else RATIOS[0] }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().testTag("tv-crop"), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Row(
+            Modifier.onKeyEvent { event ->
+                val by = if (event.key == Key.DirectionUp) -1 else if (event.key == Key.DirectionDown) 1 else return@onKeyEvent false
+                if (event.type == KeyEventType.KeyDown) onMove(by)
+                true
+            },
+            Arrangement.spacedBy(16.dp),
+        ) {
+            for (ratio in RATIOS) {
+                Text(
+                    ratio.label.orEmpty(),
+                    Modifier.then(if (ratio == start) Modifier.focusRequester(focus) else Modifier)
+                        .onFocusChanged { if (it.isFocused && ratio != selected) onRatio(ratio) }
+                        .tvFocus().clickable(onClick = onApply).padding(horizontal = 20.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+        Text(stringResource(R.string.tv_crop_hint), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun DeleteDialog(name: String, onClose: () -> Unit, onDelete: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.tv_delete_title)) },
+        text = { Text(stringResource(R.string.tv_delete_text, name)) },
+        confirmButton = { TextButton({ onClose(); onDelete() }, Modifier.tvFocus()) { Text(stringResource(R.string.tv_delete)) } },
+        dismissButton = {
+            TextButton(onClose, Modifier.focusRequester(focus).tvFocus()) { Text(stringResource(R.string.cancel)) }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+    )
+}

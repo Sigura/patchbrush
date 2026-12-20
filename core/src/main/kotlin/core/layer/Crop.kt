@@ -27,6 +27,10 @@ fun fitRatio(r: LRect, ratio: Double?): LRect {
 fun moveFrame(r: LRect, dx: Double, dy: Double, w: Double, h: Double) =
     r.copy(x = (r.x + dx).coerceIn(0.0, max(0.0, w - r.w)), y = (r.y + dy).coerceIn(0.0, max(0.0, h - r.h)))
 
+/** `r` moved by a share of the document, along the axis where it has more room. */
+fun slideFrame(r: LRect, share: Double, w: Double, h: Double) =
+    if (w - r.w > h - r.h) moveFrame(r, share * w, 0.0, w, h) else moveFrame(r, 0.0, share * h, w, h)
+
 /**
  * The frame after dragging a handle of `start` to (px, py). The opposite side or corner stays, and a
  * side handle with a ratio grows the other axis around its middle. The frame stays in the document

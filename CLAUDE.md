@@ -39,7 +39,7 @@ One test class: `./gradlew :core:test --tests '*InpaintTest'`.
 - No Krita code: do not copy, translate or consult its source. Smart Patch uses the port in `core.inpaint`.
 - No orientation lock: no `screenOrientation` and no `requestedOrientation`.
 - No new dependencies without asking.
-- Out of scope: captions, kohya buckets, tagging, gallery management.
+- Out of scope: captions, kohya buckets, tagging, gallery management beyond TV mode (see `docs/BRIEF.md`).
 - Licence: GPL-3.0-or-later. New dependencies and copied code must be compatible with it.
 
 ## Reference code (read-only)

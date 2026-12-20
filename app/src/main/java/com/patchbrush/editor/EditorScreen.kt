@@ -32,10 +32,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.patchbrush.R
+import com.patchbrush.tv.TvLibrary
+import com.patchbrush.tv.TvScreen
+import com.patchbrush.tv.rememberMediaLibrary
+import com.patchbrush.tv.rememberTvMode
 
 @Composable
 fun EditorScreen(
     model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (Uri) -> Unit, onExit: () -> Unit, canvasWindow: CanvasWindow? = null,
+    library: TvLibrary = rememberMediaLibrary(),
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
@@ -147,7 +152,7 @@ fun EditorScreen(
         messageShown = model::messageShown,
         exit = onExit,
     )
-    EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
+    if (rememberTvMode()) TvScreen(model, ui, actions, library) else EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
 }
 
 /** The resolved androidx.window has no width class above 840 dp. */
