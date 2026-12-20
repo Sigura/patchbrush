@@ -29,7 +29,7 @@ Brush size can be set in screen pixels (constant at any zoom) or image pixels.
 
 - Selection actions: content-aware fill, clear to transparent, invert, select all, deselect.
 - Layer actions: show or hide, reorder, merge down, delete, add from the clipboard or a dropped image file. The web editor has no layer opacity or blend modes.
-- Document actions: rotate left or right, flip horizontally or vertically, undo, redo, hold to see the original, save over the original, save a copy.
+- Document actions: rotate left or right, flip horizontally or vertically, undo, redo, hold to see the original, save over the original, save as.
 
 ## Platform source: android-explorer
 
@@ -73,15 +73,17 @@ Each milestone also has to pass every earlier gate.
 
 | | Scope | Gate |
 | --- | --- | --- |
-| M0 | Gradle project with `core` and `app`, an empty editor screen, `scripts/check.sh` and the GPL-3.0 `LICENSE` file | `scripts/check.sh` passes; the debug APK builds; an Android import in `core` fails the build |
-| M1 | `core` algorithms: inpaint, masks, dabs, layer maths | Kotlin versions of the cases in the web editor's `inpaint.test.ts` and `mask.test.ts` pass; the inpaint output matches the golden files within 1 level per channel |
-| M2 | Document model with undo; open, zoom, pan, save and save a copy | Undo and redo restore identical pixels in JVM tests; on a phone, a PNG opened and saved unedited keeps the same pixels |
-| M3 | Brush, eraser, eyedropper, wet paint and clone stamp, with pen pressure | Stroke tests pass in `core`; on a tablet with a pen, strokes follow the pen and pressure changes size and flow |
-| M4 | Layers: panel, move, scale, reorder, merge, paste as layer; rotate and flip | Layer operations and their undo pass in JVM tests; every action works by touch on a phone |
-| M5 | Rectangle, lasso and wand selections; crop with ratios and snap | Edits never change pixels outside the selection in JVM tests; crop sizes match the chosen ratio and snap |
-| M6 | Smart Patch Tool and content-aware fill of a selection | Fill runs off the main thread, is one undo step and can be cancelled; time and memory for a 12 MP image are measured on a phone and accepted by the owner |
-| M7 | Large screens and other inputs: foldables, Chromebooks, DeX, TV | Device checklist passes: resize, fold and DeX switch keep the document; all tools work with mouse and keyboard; on TV every control is reachable with the remote |
-| M8 | Release: recovery after process death, accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the M7 checklist; the app shows its licence and where to get the source |
+| M0 | Foundations (built): Gradle project with `core` and `app`, `scripts/check.sh` and the GPL-3.0 `LICENSE` file | `scripts/check.sh` passes; the debug APK builds; an Android import in `core` fails the build |
+| M1 | Core algorithms (built): inpaint, masks, dabs, layer maths | Kotlin versions of the cases in the web editor's `inpaint.test.ts` and `mask.test.ts` pass; the inpaint output matches the golden files within 1 level per channel |
+| M2 | Editor shell and canvas (built): layouts for compact, medium and expanded windows, tool rail, open, zoom and pan | Robolectric tests of the shell, zoom and pan pass |
+| M3 | Smart Patch Tool (built): painted areas and content-aware fill of a selection | Fill runs off the main thread, is one undo step and can be cancelled. Owed: time and memory for a 12 MP image are measured on a phone and accepted by the owner |
+| M4 | Document model, save, selections, paint tools, crop and layers (built, except full-size editing of large images) | Undo and redo restore identical pixels, strokes and layer operations pass, edits never change pixels outside the selection, and crop sizes match the ratio and snap, all in JVM tests. Owed: images larger than one drawable bitmap are edited and saved at full size; on a phone, a PNG opened and saved unedited keeps the same pixels and every action works by touch |
+| M5 | Desktop: DeX, desktop windowing, Chromebooks and laptops, mouse and keyboard, clipboard and drag and drop | Device checklist passes: resizing and the DeX switch keep the document; all tools work with mouse and keyboard; an image pasted with Ctrl + V or dropped from another app becomes a layer |
+| M6 | Stylus and foldables, including pen pressure for size and flow | On a tablet with a pen, strokes follow the pen and pressure changes size and flow; folding and unfolding keep the document |
+| M7 | Android TV | On a TV, every control is reachable with the remote |
+| M8 | Optional: neural fill | Scope and gate are set by the owner before work starts |
+| M9 | Optional: Android AI integration (AppFunctions) | Scope and gate are set by the owner before work starts |
+| M10 | Release: recovery after process death, accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the device checklists of M5 to M7; the app shows its licence and where to get the source |
 
 ## Out of scope
 
