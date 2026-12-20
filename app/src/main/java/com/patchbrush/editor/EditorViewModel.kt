@@ -110,6 +110,9 @@ class EditorViewModel(
         var pressure = 1f
     }
 
+    /** Where the tool was last, on the screen, and its pressure. */
+    private var lastMove = Triple(0f, 0f, 1f)
+
     /** The stroke under the finger. */
     private var painting: Painting? = null
 
@@ -378,6 +381,7 @@ class EditorViewModel(
     }
 
     override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) {
+        lastMove = Triple(x, y, pressure)
         if (ui.value.busy || canvas.image == null) return
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
@@ -399,7 +403,14 @@ class EditorViewModel(
         if (drawn != null) canvas.dragged = drawn
     }
 
+    /** For a pen that is pressed harder in place: Compose passes on no event whose position did not change. */
+    fun press(pressure: Float) {
+        val (x, y, before) = lastMove
+        if (pressure != before && (painting != null || canvas.stroke != null)) move(x, y, pressure)
+    }
+
     override fun move(x: Float, y: Float, pressure: Float) {
+        lastMove = Triple(x, y, pressure)
         val p = canvas.toImage(x, y)
         paint(p, pressure)
         dragged?.invoke(p)
