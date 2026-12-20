@@ -3,6 +3,7 @@ package com.patchbrush.editor
 import android.net.Uri
 import android.view.DragEvent
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -126,6 +127,9 @@ import kotlin.math.roundToInt
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
 
+/** Shows the canvas in a window of its own. */
+typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
+
 /** Everything the user can do outside the canvas. */
 class EditorActions(
     val selectTool: (Tool) -> Unit = {},
@@ -194,7 +198,9 @@ private val Tool.icon: ImageVector
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout: EditorLayout, actions: EditorActions) {
+fun EditorShell(
+    ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout: EditorLayout, actions: EditorActions, canvasWindow: CanvasWindow? = null,
+) {
     var leave by remember { mutableStateOf<(() -> Unit)?>(null) }
     var layersOpen by rememberSaveable { mutableStateOf(false) }
     var helpOpen by rememberSaveable { mutableStateOf(false) }
@@ -236,10 +242,15 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
             Row(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 if (layout != EditorLayout.COMPACT) SideRail(ui.tool, actions.selectTool)
                 Column(Modifier.weight(1f)) {
-                    CanvasArea(
-                        ui, canvas, input, actions, Modifier.weight(1f),
-                        Modifier.focusRequester(canvasFocus).onFocusChanged { canvasFocused = it.isFocused },
-                    )
+                    if (canvasWindow == null) {
+                        CanvasArea(
+                            ui, canvas, input, actions, Modifier.weight(1f),
+                            Modifier.focusRequester(canvasFocus).onFocusChanged { canvasFocused = it.isFocused },
+                        )
+                    } else {
+                        // Takes the focus in place of the canvas, so this window still gets keys.
+                        Box(Modifier.weight(1f).fillMaxWidth().focusRequester(canvasFocus).focusable())
+                    }
                     if (layout < EditorLayout.EXPANDED) OptionsStrip(ui, canvas, actions) { layersOpen = !layersOpen }
                 }
                 if (layout >= EditorLayout.EXPANDED) SidePane(ui, canvas, actions, layers = layout == EditorLayout.EXPANDED)
@@ -254,6 +265,12 @@ fun EditorShell(ui: EditorUiState, canvas: CanvasState, input: ToolInput, layout
                 }
             }
             if (layout == EditorLayout.COMPACT) BottomRail(ui.tool, actions.selectTool)
+        }
+    }
+
+    canvasWindow?.invoke {
+        Surface(Modifier.fillMaxSize().onKeyEvent(keys::onKey)) {
+            CanvasArea(ui, canvas, input, actions, Modifier, Modifier.onFocusChanged { canvasFocused = it.isFocused })
         }
     }
 

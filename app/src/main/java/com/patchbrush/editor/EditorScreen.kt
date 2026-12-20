@@ -34,7 +34,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.patchbrush.R
 
 @Composable
-fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (Uri) -> Unit, onExit: () -> Unit) {
+fun EditorScreen(
+    model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (Uri) -> Unit, onExit: () -> Unit, canvasWindow: CanvasWindow? = null,
+) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
     val newWindow = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) onNewWindow(it) }
@@ -145,7 +147,7 @@ fun EditorScreen(model: EditorViewModel, onSaved: (Uri) -> Unit, onNewWindow: (U
         messageShown = model::messageShown,
         exit = onExit,
     )
-    EditorTheme { EditorShell(ui, model.canvas, model, layout, actions) }
+    EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow) }
 }
 
 /** The resolved androidx.window has no width class above 840 dp. */

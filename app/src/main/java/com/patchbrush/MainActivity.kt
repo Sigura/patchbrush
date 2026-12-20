@@ -24,6 +24,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.patchbrush.editor.CLIPBOARD_FOLDER
+import com.patchbrush.editor.CanvasWindow
 import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
@@ -39,7 +40,10 @@ import com.patchbrush.editor.shareImage
 import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    /** Null keeps the canvas in this window. */
+    protected open val canvasWindow: CanvasWindow? get() = null
+
     private val model by viewModels<EditorViewModel> {
         viewModelFactory {
             initializer {
@@ -67,7 +71,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) imageOf(intent)?.let(model::open)
         enableEdgeToEdge()
-        setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish) }
+        setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish, canvasWindow) }
     }
 
     override fun onNewIntent(intent: Intent) {
