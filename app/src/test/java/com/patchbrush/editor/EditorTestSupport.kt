@@ -3,14 +3,21 @@ package com.patchbrush.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.SavedStateHandle
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
+import java.time.Duration
 import kotlinx.coroutines.delay
 import java.io.File
+import org.robolectric.Shadows.shadowOf
 
 /** Waits a second and returns the input. */
 class FakeInpainter : Inpainter {
@@ -81,6 +88,20 @@ fun testModel(
     share: suspend (Rendering) -> Uri = { Uri.parse("content://test/shared") },
     toClipboard: suspend (Rendering) -> Unit = {},
 ) = EditorViewModel(saved, store, inpainter, load, write, share, toClipboard)
+
+/** The button, not the one in the top bar. */
+val undoInMessage = hasText("Undo") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+
+/** Ends with the message that offers to undo the fill. */
+fun fillMiddle(model: EditorViewModel, waitUntil: (() -> Boolean) -> Unit) {
+    model.startArea()
+    model.fillArea {}
+    waitUntil {
+        // The fake fill waits on this clock, which only moves when told to.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        model.ui.value.run { message?.offersUndo == true && !busy }
+    }
+}
 
 /** Draws what a node shows. captureToImage() waits for a hardware frame, which Robolectric never reports. */
 fun ComponentActivity.draw(node: SemanticsNodeInteraction): Bitmap {

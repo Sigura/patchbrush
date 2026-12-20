@@ -26,6 +26,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.patchbrush.editor.CLIPBOARD_FOLDER
+import com.patchbrush.editor.CanvasState
 import com.patchbrush.editor.CanvasWindow
 import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
@@ -43,6 +44,9 @@ import com.patchbrush.editor.shareImage
 import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
 
+/** Of every window. Only used on the main thread. */
+private val openCanvases = mutableSetOf<CanvasState>()
+
 open class MainActivity : ComponentActivity() {
     /** Null keeps the canvas in this window. */
     protected open val canvasWindow: CanvasWindow? get() = null
@@ -54,11 +58,14 @@ open class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
+                // Still null when a restored window loads its image from the constructor.
+                var own: CanvasState? = null
                 EditorViewModel(
                     createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
                     load = {
                         app.contentResolver.keepAccess(it)
-                        loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits())
+                        val held = openCanvases.sumOf { other -> if (other === own) 0 else other.image?.openedPixels ?: 0 }
+                        loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits(held))
                     },
                     write = { image, uri -> saveImage(app.contentResolver, app.cacheDir, image, uri) },
                     share = { shareImage(app, it) },
@@ -66,7 +73,12 @@ open class MainActivity : ComponentActivity() {
                         val clip = ClipData.newUri(app.contentResolver, app.getString(R.string.app_name), shareImage(app, it, CLIPBOARD_FOLDER))
                         app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                     },
-                )
+                ).also {
+                    val canvas = it.canvas
+                    own = canvas
+                    openCanvases += canvas
+                    it.addCloseable { openCanvases -= canvas }
+                }
             }
         }
     }
