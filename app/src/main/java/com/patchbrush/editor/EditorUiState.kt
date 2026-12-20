@@ -150,6 +150,8 @@ data class EditorUiState(
     val savedTo: Uri? = null,
     /** An image that is ready to be handed to another app. */
     val shared: Uri? = null,
+    /** The package of the app that gets it; null lets the user choose. */
+    val sharedTo: String? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val dirty: Boolean = false,

@@ -95,14 +95,20 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) imageOf(intent)?.let(model::open)
+        if (savedInstanceState == null) imageOf(intent)?.let {
+            rememberSender(it, intent)
+            model.open(it)
+        }
         enableEdgeToEdge()
         setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish, canvasWindow, removesAreas = removesAreas) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        imageOf(intent)?.let(model::offer)
+        imageOf(intent)?.let {
+            rememberSender(it, intent)
+            model.offer(it)
+        }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -159,6 +165,11 @@ open class MainActivity : ComponentActivity() {
             // Before Android 11 one permission covers the whole gallery.
             Build.VERSION.SDK_INT < Build.VERSION_CODES.R && isGalleryItem(uri) &&
             checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun rememberSender(image: Uri, intent: Intent) {
+        val from = referrer?.takeIf { it.scheme == "android-app" }?.host
+        model.sentBy(image, from.takeIf { intent.action == Intent.ACTION_SEND && it != packageName })
+    }
 
     private fun imageOf(intent: Intent): Uri? = when (intent.action) {
         Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data

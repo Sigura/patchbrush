@@ -148,6 +148,9 @@ class Fold(val isTabletop: Boolean, val before: Dp, val hinge: Dp, val after: Dp
 /** Shows the canvas in a window of its own. */
 typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
 
+/** Hands the image to the app that sent it. */
+class SendBack(val app: String, val send: () -> Unit)
+
 /** Everything the user can do outside the canvas. */
 class EditorActions(
     val selectTool: (Tool) -> Unit = {},
@@ -163,6 +166,8 @@ class EditorActions(
     val save: () -> Unit = {},
     val saveAs: () -> Unit = {},
     val share: () -> Unit = {},
+    /** Null when no app sent the image, or when that app takes none. */
+    val sendBack: SendBack? = null,
     val confirmSaveStep: () -> Unit = {},
     val cancelSave: () -> Unit = {},
     val cancelFill: () -> Unit = {},
@@ -380,6 +385,9 @@ private fun EditorTopBar(
                     MenuItem(R.string.save, ui.dirty && ready) { menuOpen = false; actions.save() }
                     MenuItem(R.string.save_as, ui.dirty && ready) { menuOpen = false; actions.saveAs() }
                     MenuItem(R.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
+                    actions.sendBack?.let {
+                        MenuItem(stringResource(R.string.send_back, it.app), canvas.image != null && ready) { menuOpen = false; it.send() }
+                    }
                     if (canvas.image != null && canvas.image?.format != ImageFormat.PNG) {
                         val quality = ui.settings.quality
                         Box(Modifier.width(300.dp).padding(horizontal = 12.dp)) {
@@ -405,8 +413,12 @@ private fun EditorTopBar(
 }
 
 @Composable
-private fun MenuItem(label: Int, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) = DropdownMenuItem(
-    text = { Text(stringResource(label)) }, onClick = onClick, modifier = Modifier.hand(),
+private fun MenuItem(label: Int, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) =
+    MenuItem(stringResource(label), enabled, shortcut, onClick)
+
+@Composable
+private fun MenuItem(label: String, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(label) }, onClick = onClick, modifier = Modifier.hand(),
     trailingIcon = shortcut?.let { { Text(it.chords.first().text) } }, enabled = enabled,
 )
 

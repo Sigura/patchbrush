@@ -93,6 +93,13 @@ class EditorViewModel(
     /** The file that is open, being opened or could not be opened. */
     val opened: StateFlow<Uri?> = saved.getStateFlow(KEY_URI, null)
 
+    /** The package of the app that sent the open image. */
+    val sender: String? get() = opened.value?.let { saved[KEY_SENDER + it] }
+
+    fun sentBy(image: Uri, sender: String?) {
+        saved[KEY_SENDER + image] = sender
+    }
+
     private var openJob: Job? = null
 
     /** Of the image that is open. */
@@ -1020,15 +1027,16 @@ class EditorViewModel(
         }
     }
 
-    fun share() {
+    /** `to` is the package of an app; null lets the user choose. */
+    fun share(to: String? = null) {
         val image = canvas.image ?: return
         export(image, R.string.share_failed) { rendering, _ ->
             val uri = share(rendering)
-            state.update { it.copy(shared = uri) }
+            state.update { it.copy(shared = uri, sharedTo = to) }
         }
     }
 
-    fun shareShown() = state.update { it.copy(shared = null) }
+    fun shareShown() = state.update { it.copy(shared = null, sharedTo = null) }
 
     private fun export(image: EditorImage, failed: Int, onDenied: () -> Unit = {}, use: suspend (Rendering, Int) -> Unit) {
         if (ui.value.busy || ui.value.saving) return
@@ -1069,6 +1077,7 @@ class EditorViewModel(
         const val TAG = "Patchbrush"
         const val KEY_TOOL = "tool"
         const val KEY_URI = "uri"
+        const val KEY_SENDER = "sender "
         const val KEY_VIEW = "view"
     }
 }
