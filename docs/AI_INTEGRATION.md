@@ -170,7 +170,11 @@ Gate:
 
 ## Open risks
 
-- **Passing images in.** The release notes describe access to URIs that a function *returns* (`AppFunctionUriGrant`). How an agent grants access to a URI it passes *in* is unconfirmed. Without it, `openImage` and `targetUri` cannot work. Test this first, with the testing agent.
+- **Passing images in.** The code of AppFunctions 1.0.0 and of the testing agent (commit `171e0e0`) was read on 2026-12-20. Nothing has run on a device yet.
+  - A request has no field for access to a URI. `AppFunctionUriGrant` covers only URIs that a function returns. The agent has to call `Context.grantUriPermission` for this app before it calls the function.
+  - The testing agent does that for each `content` URI in the parameters, also when the parameter is a string. It grants read access only, so `save` over the original or to a `targetUri` is expected to fail with it.
+  - Android gives `AppFunctionService` the package name of the caller, but the library does not pass it on to the functions. `checkUriPermission` for this app's own UID may replace the check of the caller, because an app can only grant what it can access itself. Whether the result ignores the gallery permission has to be seen on a device.
+  - The debug build has a function for this, `checkUriAccess`. It reports the access that was granted and whether opening the URI works.
 - **Finding the object.** The agent has to give pixel coordinates. Whether Gemini can do that well enough for `removeArea` is unknown.
 - **Time.** Whether Android stops a function that runs for several seconds is unconfirmed.
 - **Access to Gemini.** Google can turn down the application, and the rules of the preview can change.
