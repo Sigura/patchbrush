@@ -10,7 +10,7 @@ Sources were read on 2026-12-20. "Unconfirmed" marks what the official pages do 
 - Skip the ML Kit GenAI Agent API and the other ML Kit GenAI APIs. Their terms are proprietary and add restrictions that the GPL does not allow.
 - Ship first: `openImage`, `describeDocument`, `rotate`, `cropToRatio`, `removeArea` and `save`.
 
-Before any of this, the build has to move to `compileSdk` 37 and Android Gradle Plugin 9.1. It uses 36 and 8.9.2 today.
+The build already uses what this needs: `compileSdk` 37 and Android Gradle Plugin 9.1.
 
 ## Part 1: what the official pages say
 

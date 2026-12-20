@@ -20,19 +20,19 @@ fetch() { # url file sha256
   fi
 }
 MAVEN=https://repo1.maven.org/maven2
-fetch https://github.com/JetBrains/kotlin/releases/download/v2.1.20/kotlin-compiler-2.1.20.zip \
-  kotlin-compiler-2.1.20.zip a118197b0de55ffab2bc8d5cd03a5e39033cfb53383d6931bc761dec0784891a
+fetch https://github.com/JetBrains/kotlin/releases/download/v2.2.10/kotlin-compiler-2.2.10.zip \
+  kotlin-compiler-2.2.10.zip 302d1d8e671e5c3207e6ed62ff11fb555462a628e22a1158254dcaaf7e7394bc
 fetch $MAVEN/junit/junit/4.13.2/junit-4.13.2.jar \
   junit-4.13.2.jar 8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3
 fetch $MAVEN/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar \
   hamcrest-core-1.3.jar 66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9
 
-KOTLIN="$CACHE/kotlin-2.1.20/kotlinc"
+KOTLIN="$CACHE/kotlin-2.2.10/kotlinc"
 if [ ! -d "$KOTLIN" ]; then
   echo "== Unpacking the Kotlin compiler"
   UNPACK="$(mktemp -d "$CACHE/unpack.XXXXXX")"
-  (cd "$UNPACK" && jar xf "$CACHE/kotlin-compiler-2.1.20.zip")
-  mv "$UNPACK" "$CACHE/kotlin-2.1.20"
+  (cd "$UNPACK" && jar xf "$CACHE/kotlin-compiler-2.2.10.zip")
+  mv "$UNPACK" "$CACHE/kotlin-2.2.10"
 fi
 
 OUT="$(mktemp -d "$CACHE/classes.XXXXXX")"

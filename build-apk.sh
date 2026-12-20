@@ -406,8 +406,9 @@ extract_required_sdk_versions() {
     if [[ -f app/build.gradle.kts ]]; then
         compile_sdk=$(grep -E '^\s*compileSdk\s*=' app/build.gradle.kts 2>/dev/null | grep -oE '[0-9]+' | head -1 || true)
     fi
-    # 35.0.0 is the default build-tools version of AGP 8.9 (gradle/libs.versions.toml).
-    echo "${compile_sdk:-36} 35.0.0"
+    # From API 37 on, platform packages have a minor version: android-37.0.
+    # 36.0.0 is the default build-tools version of AGP 9.1 (gradle/libs.versions.toml).
+    echo "${compile_sdk:-37}.0 36.0.0"
 }
 
 # ── Helper: check SDK component presence ────────────────────────────────────
