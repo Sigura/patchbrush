@@ -1,7 +1,6 @@
 package com.patchbrush.editor
 
 import android.content.res.Resources
-import android.view.InputDevice
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
@@ -198,7 +197,10 @@ class ShortcutKeys(
         }
         when (shortcut) {
             Shortcut.CANCEL_FILL -> actions.cancelFill()
-            Shortcut.CANCEL_STROKE -> input.cancel()
+            Shortcut.CANCEL_STROKE -> {
+                input.cancel()
+                canvas.releasePointer()
+            }
             Shortcut.NUDGE -> nudge(key, 1)
             Shortcut.NUDGE_FAR -> nudge(key, 10)
             Shortcut.SMALLER_BRUSH -> actions.changeSettings(ui.settings.resized(larger = false))
@@ -248,10 +250,6 @@ class ShortcutKeys(
         else -> actions.nudgeLayer(0, step)
     }
 }
-
-/** A remote has no Tab key: its arrows are the only way off the canvas. */
-private val KeyEvent.isFromRemote: Boolean
-    get() = nativeKeyEvent.device?.keyboardType == InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC
 
 private fun CanvasState.cropChanges(snap: Int): Boolean {
     val document = image?.document ?: return false

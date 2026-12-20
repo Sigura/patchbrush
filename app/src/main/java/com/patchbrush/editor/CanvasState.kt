@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import core.LRect
 import core.Point
@@ -155,6 +156,10 @@ class CanvasState {
     var cursor by mutableStateOf<BrushCursor?>(null)
     var comparing by mutableStateOf(false)
 
+    /** Where a remote works on the canvas, in canvas pixels; null while its arrows move the focus. */
+    var pointer by mutableStateOf<Offset?>(null)
+    var pointerDown by mutableStateOf(false)
+
     /** The crop frame in document pixels, while the crop tool is in use. */
     var crop by mutableStateOf<LRect?>(null)
 
@@ -243,6 +248,27 @@ class CanvasState {
     }
 
     fun panBy(dx: Float, dy: Float) = zoomBy(1f, 0f, 0f, dx, dy)
+
+    /** Leaves a finger or a mouse button that is down alone. */
+    fun releasePointer() {
+        if (!pointerDown) return
+        pointerDown = false
+        touched = false
+    }
+
+    fun showPointer() {
+        pointer = Offset(size.width / 2f, size.height / 2f)
+    }
+
+    /** Past the edge of the canvas the image moves instead, as far as there is more of it. */
+    fun movePointer(by: Offset) {
+        val to = (pointer ?: return) + by
+        pointer = Offset(to.x.coerceIn(0f, size.width.toFloat()), to.y.coerceIn(0f, size.height.toFloat()))
+        val pushed = bounds(size)?.pushed(view, Point(to.x.toDouble(), to.y.toDouble())) ?: return
+        if (pushed == view) return
+        fitted = false
+        view = pushed
+    }
 
     /** Switches between the whole image and 100% around the given point. */
     fun toggleFit(focusX: Float, focusY: Float) {

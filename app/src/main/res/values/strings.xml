@@ -156,4 +156,8 @@
     <string name="shortcut_actual_size">Zoom to 100%</string>
     <string name="shortcut_zoom_in">Zoom in</string>
     <string name="shortcut_zoom_out">Zoom out</string>
+    <string name="remote_start">Press OK to work on the image</string>
+    <string name="remote_move">Arrows: move. OK: use the tool. Hold OK: menu. Back: done</string>
+    <string name="remote_drag">Arrows: draw or drag. OK: finish. Back: cancel</string>
+    <string name="remote_pan">Arrows: move the image. OK: fit or 100%. Hold OK: menu. Back: done</string>
 </resources>

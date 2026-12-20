@@ -2,6 +2,7 @@ package com.patchbrush.editor
 
 import android.net.Uri
 import android.view.DragEvent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
@@ -92,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -219,6 +221,15 @@ fun EditorShell(
             // The user swiped back again: stay in the editor.
         } finally {
             backProgress = 0f
+        }
+    }
+
+    BackHandler(enabled = canvas.pointer != null) {
+        if (canvas.pointerDown) {
+            input.cancel()
+            canvas.releasePointer()
+        } else {
+            canvas.pointer = null
         }
     }
 
@@ -471,18 +482,37 @@ private fun CanvasArea(
     ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier, canvasModifier: Modifier,
 ) {
     var menuAt by remember { mutableStateOf<Offset?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    val image = canvas.image
+    // The search for the next control skips what lies over the one that has the focus.
+    val canvasFocus = remember { FocusRequester() }
+    val openFocus = remember { FocusRequester() }
+    val sizeFocus = remember { FocusRequester() }
+    val cancelFocus = remember { FocusRequester() }
+    val links = Modifier.focusRequester(canvasFocus).onFocusChanged { focused = it.isFocused }.focusProperties {
+        if (image == null) down = openFocus
+        if (image != null && ui.tool.hasBrushSize) left = sizeFocus
+        if (image != null && ui.progress != null) up = cancelFocus
+    }
+    val oneTap = when (ui.tool) {
+        Tool.WAND, Tool.EYEDROPPER -> true
+        Tool.CLONE -> ui.settingCloneSource || canvas.cloneSource == null
+        else -> false
+    }
     Box(modifier.imageDropTarget { event, at -> actions.dropImage(event, canvas.toImage(at.x, at.y)) }) {
-        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier)
-        val image = canvas.image
+        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, oneTap, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier.then(links))
         if (image == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(ui.message?.text ?: R.string.no_image), Modifier.padding(16.dp))
-                Button(actions.openImage, Modifier.hand()) { Text(stringResource(R.string.open_image)) }
+                Button(actions.openImage, Modifier.focusRequester(openFocus).hand()) { Text(stringResource(R.string.open_image)) }
             }
             return@Box
         }
         if (ui.tool.hasBrushSize) {
-            BrushSizeSlider(ui.settings, actions.changeSettings, Modifier.align(Alignment.CenterStart))
+            BrushSizeSlider(ui.settings, actions.changeSettings, Modifier.align(Alignment.CenterStart), Modifier.focusRequester(sizeFocus).focusProperties { right = canvasFocus })
+        }
+        if (canvas.pointer != null || focused && isTelevision) {
+            Chip(Modifier.align(Alignment.BottomStart)) { Text(stringResource(remoteHint(canvas, ui.tool)), style = MaterialTheme.typography.labelMedium) }
         }
         // The size can change with any edit.
         canvas.revision
@@ -490,16 +520,23 @@ private fun CanvasArea(
         Chip(Modifier.align(Alignment.BottomEnd)) {
             Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
         }
-        if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter))
+        if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus))
         if (ui.saving) Chip(Modifier.align(Alignment.TopCenter)) { Text(stringResource(R.string.saving)) }
         MessageBar(ui.message, actions, Modifier.align(Alignment.BottomCenter))
-        menuAt?.let { at -> Box(Modifier.offset { at.round() }) { CanvasMenu(ui, actions) { menuAt = null } } }
+        menuAt?.let { at -> Box(Modifier.offset { at.round() }) { CanvasMenu(ui, canvas, at, actions) { menuAt = null } } }
     }
 }
 
-/** What a right-click on the image opens. */
+private fun remoteHint(canvas: CanvasState, tool: Tool) = when {
+    canvas.pointer == null -> R.string.remote_start
+    tool == Tool.PAN -> R.string.remote_pan
+    canvas.pointerDown -> R.string.remote_drag
+    else -> R.string.remote_move
+}
+
+/** What a right-click on the image or a held OK key opens. */
 @Composable
-private fun CanvasMenu(ui: EditorUiState, actions: EditorActions, onClose: () -> Unit) {
+private fun CanvasMenu(ui: EditorUiState, canvas: CanvasState, at: Offset, actions: EditorActions, onClose: () -> Unit) {
     @Composable
     fun Item(label: Int, enabled: Boolean, action: () -> Unit, shortcut: Shortcut? = null) =
         MenuItem(label, enabled && !ui.busy, shortcut) { onClose(); action() }
@@ -516,6 +553,11 @@ private fun CanvasMenu(ui: EditorUiState, actions: EditorActions, onClose: () ->
             Item(R.string.selection_invert, true, actions.invertSelection, Shortcut.INVERT_SELECTION)
             Item(R.string.selection_none, true, actions.deselect, Shortcut.DESELECT)
         }
+        HorizontalDivider()
+        // These leave the menu open, to zoom by several steps.
+        MenuItem(R.string.shortcut_zoom_in, true, Shortcut.ZOOM_IN) { canvas.zoomBy(ZOOM_STEP, at.x, at.y) }
+        MenuItem(R.string.shortcut_zoom_out, true, Shortcut.ZOOM_OUT) { canvas.zoomBy(1 / ZOOM_STEP, at.x, at.y) }
+        MenuItem(R.string.shortcut_fit, true, Shortcut.FIT) { onClose(); canvas.fit() }
     }
 }
 
@@ -545,23 +587,24 @@ private fun MessageBar(message: Message?, actions: EditorActions, modifier: Modi
 }
 
 @Composable
-private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifier) = Chip(modifier.testTag("fill-progress")) {
+private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifier, buttonModifier: Modifier) = Chip(modifier.testTag("fill-progress")) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator({ progress }, Modifier.size(20.dp))
         Text(stringResource(R.string.filling, (progress * 100).roundToInt()), Modifier.padding(start = 12.dp, end = 4.dp))
-        TextButton(onCancel, Modifier.hand()) { Text(stringResource(R.string.cancel)) }
+        TextButton(onCancel, buttonModifier.hand()) { Text(stringResource(R.string.cancel)) }
     }
 }
 
 /** A Material slider turned upright: its left end is at the bottom. */
 @Composable
-private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier) {
+private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
     val name = stringResource(R.string.brush_size)
     Box(modifier.systemGestureExclusion()) {
         Slider(
             settings.size,
             { onChange(settings.withSize(it)) },
-            Modifier
+            sliderModifier
+                .sliderKeys(settings.size, settings.sizes, upright = true) { onChange(settings.withSize(it)) }
                 .focusRing()
                 .semantics { contentDescription = name }
                 .graphicsLayer {
@@ -671,7 +714,8 @@ private fun ShortcutsDialog(available: List<Shortcut>, onClose: () -> Unit) {
                 for ((group, shortcuts) in available.groupBy { it.group }) {
                     Text(stringResource(group.label), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
                     for (shortcut in shortcuts) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        // Without a pointer, the focus is what scrolls the list.
+                        Row(Modifier.fillMaxWidth().focusRing().focusable().padding(4.dp)) {
                             Text(stringResource(shortcut.label), Modifier.weight(1f))
                             Text(shortcut.keys, Modifier.weight(1f).padding(start = 16.dp))
                         }

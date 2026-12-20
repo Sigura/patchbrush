@@ -54,6 +54,18 @@ class ViewTransformTest {
     }
 
     @Test
+    fun aPointerPastTheEdgeMovesTheImageOnlyUntilItEnds() {
+        val t = ViewTransform(0.5, -100.0, 250.0)
+        assertEquals(t, bounds.pushed(t, Point(0.0, 2000.0)))
+        assertEquals(t.copy(tx = -70.0), bounds.pushed(t, Point(-30.0, 5.0)))
+        assertEquals(t.copy(tx = 0.0), bounds.pushed(t, Point(-300.0, 5.0)))
+        assertEquals(t.copy(tx = -130.0), bounds.pushed(t, Point(1030.0, 5.0)))
+        assertEquals(t.copy(tx = -1000.0), bounds.pushed(t, Point(9000.0, 5.0)))
+        assertEquals("the whole height is in view", t, bounds.pushed(t, Point(500.0, -30.0)))
+        assertEquals("the whole height is in view", t, bounds.pushed(t, Point(500.0, 2030.0)))
+    }
+
+    @Test
     fun resizeKeepsTheScaleAndTheImagePointAtTheCentre() {
         val t = bounds.zoom(bounds.fit, 4.0, Point(200.0, 800.0), 0.0, 0.0, keep)
         val centre = t.toImage(Point(500.0, 1000.0))

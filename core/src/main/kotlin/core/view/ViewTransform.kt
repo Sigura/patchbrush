@@ -1,6 +1,7 @@
 package core.view
 
 import core.Point
+import kotlin.math.max
 import kotlin.math.min
 
 const val MAX_SCALE = 32.0
@@ -45,4 +46,14 @@ data class ViewBounds(val imageW: Double, val imageH: Double, val viewW: Double,
     /** The same scale, with the image point at the centre of the `old` view at the centre of this one. */
     fun resizedFrom(old: ViewBounds, t: ViewTransform, keep: Double): ViewTransform =
         clamp(t.copy(tx = t.tx + (viewW - old.viewW) / 2, ty = t.ty + (viewH - old.viewH) / 2), keep)
+
+    /** Moves the image by how far `pointer` is past an edge of the view, until the image ends there. */
+    fun pushed(t: ViewTransform, pointer: Point) =
+        t.copy(tx = t.tx + push(pointer.x, t.tx, imageW * t.scale, viewW), ty = t.ty + push(pointer.y, t.ty, imageH * t.scale, viewH))
+
+    private fun push(to: Double, offset: Double, image: Double, view: Double): Double = when {
+        to < 0 -> min(-to, max(0.0, -offset))
+        to > view -> -min(to - view, max(0.0, offset + image - view))
+        else -> 0.0
+    }
 }
