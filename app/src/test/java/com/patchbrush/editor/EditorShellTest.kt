@@ -137,6 +137,16 @@ class EditorShellTest {
     }
 
     @Test
+    fun theMenuExplainsHowToOpenPhotosByDefault() {
+        show()
+        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithText("Open photos with Patchbrush").performScrollTo().performClick()
+        rule.onNodeWithText("choose Patchbrush and then Always", substring = true).assertExists()
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithText("choose Patchbrush and then Always", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun backAsksOnlyWhenThereAreUnsavedChanges() {
         show()
         rule.onNodeWithContentDescription("Back").performClick()

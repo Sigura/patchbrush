@@ -26,6 +26,10 @@
     <string name="open_file">Open from Files</string>
     <string name="browse">Browse and review folders</string>
     <string name="open_in_new_window">Open in new window</string>
+    <string name="open_by_default">Open photos with Patchbrush</string>
+    <string name="open_by_default_choose">Open a photo in a file manager or another app. When Android asks which app to use, choose Patchbrush and then Always.</string>
+    <string name="open_by_default_clear">If another app opens at once, go to the Android settings of that app, find its defaults and clear them. Then try again.</string>
+    <string name="open_by_default_share">Gallery apps show photos themselves. Use Edit with or Share there and choose Patchbrush. This also works for a screenshot.</string>
     <string name="share_failed">The image could not be shared</string>
     <string name="save_out_of_memory">Not enough memory to save this image</string>
     <string name="reduced_title">Opened at a smaller size</string>
