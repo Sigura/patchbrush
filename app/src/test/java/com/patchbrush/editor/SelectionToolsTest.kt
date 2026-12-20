@@ -164,6 +164,17 @@ class SelectionToolsTest {
         assertNull("a tap in Replace removes the selection", canvas.selection)
     }
 
+    /** On one pixel the background work can end before the call that started it returns. */
+    @Test
+    fun aSelectionThatIsReadyAtOnceCanBeFilled() {
+        canvas.show(testImage(1, 1))
+        repeat(3_000) {
+            rule.runOnUiThread { model.selectAll() }
+            waitUntil { canvas.selection != null }
+            assertTrue("selection $it", model.ui.value.selectionPresent)
+        }
+    }
+
     @Test
     fun quickAdditionsAreAllKept() {
         show(Tool.RECTANGLE)

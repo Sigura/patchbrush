@@ -44,6 +44,7 @@ import core.mask.MaskOp
 import core.mask.combineMasks
 import core.mask.invertMask
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -514,7 +515,8 @@ class EditorViewModel(
         }
         // Fill must not act on the old selection while the new one is computed.
         state.update { it.copy(selectionPresent = false) }
-        selectJob = viewModelScope.launch(selecting) {
+        // Started only once selectJob is set: the job can end before launch returns, and it compares itself with selectJob.
+        val job = viewModelScope.launch(selecting, CoroutineStart.LAZY) {
             // What an unfinished change selects is the base of this one.
             if (keepsOld) running?.join()
             strokeJob?.join()
@@ -529,6 +531,8 @@ class EditorViewModel(
                 if (canvas.dragged === shape) canvas.dragged = null
             }
         }
+        selectJob = job
+        job.start()
     }
 
     fun deselect() {
