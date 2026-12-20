@@ -133,22 +133,27 @@ Milestone M9 in [BRIEF.md](BRIEF.md). Each stage is a pull request of its own, b
 
 The owner approves the dependencies first: AppFunctions 1.0.0, its KSP compiler, the KSP plugin, and `appfunctions-testing` for tests.
 
-Spike: find out how an agent grants this app access to a URI it passes in, with Google's testing agent and with `adb shell cmd app_function execute-app-function`. Record what works in this document. If no caller can pass in a URI that the app can read, stop and ask the owner.
+Spike: find out how an agent grants this app access to a URI it passes in, with Google's testing agent and with `adb shell cmd app_function execute-app-function`. Record under "Passing images in" what works: the access granted, whether opening the URI worked, and the Android version. If no caller can pass in a URI that the app can read, stop and tell the owner what that means for M9.
 
 Then:
 
 - `EditSession` in `core` with an Android implementation: open from a URI, apply operations, save. It depends on neither Compose nor an Activity, and uses `EditDocument` and the existing code for loading and saving. Operations are a sealed class, and their validation returns typed errors.
 - `openImage`, `describeDocument` and `save`, each a thin wrapper over `EditSession`.
+- When the caller granted read access only, `save` fails with a sentence that says write access is missing. It shows no dialog.
+- `checkUriAccess` stays in debug builds only.
 
 Gate:
 
 - Core tests cover the validation, and a session that opens, describes and saves a synthetic image.
 - A test with `appfunctions-testing` calls the three functions and checks the saved file.
 - The pull request shows the output of `list-app-functions` from a device and says what could not be tested without access to Gemini.
+- The pull request lists the added dependencies with their licences.
+- `scripts/check.sh` passes.
 
 ### 9.2 Rotate, crop, remove an area, and the activity list
 
 - `rotate`, `cropToRatio` and `removeArea`. `removeArea` runs Smart Patch through the existing fill code, reports progress and can be cancelled.
+- `removeArea` rejects an area outside the image or larger than a quarter of it.
 - "Agent activity", as in the rules. Its entry appears only after a first call and is reachable by touch, keyboard and remote.
 - Find out whether Android stops a function that runs for several seconds, with a long `removeArea` on a 12 MP image, and record it in this document.
 
@@ -157,8 +162,11 @@ Gate:
 - Core tests cover the validation of the three operations.
 - A test with `appfunctions-testing` runs open, rotate, `removeArea` and save, and checks that the pixels outside the area are unchanged.
 - A Robolectric test shows the "Agent activity" entry after a call and not before.
+- `scripts/check.sh` passes.
 
 ### 9.3 Flip, resize and remove a color region
+
+Starts only after the owner has used 9.2 with an agent and the activity list shows how agents call `removeArea`.
 
 - `flip`, `resize` and `removeColorRegion`. `resize` needs new scaling code in `core`. It only scales down and keeps the aspect ratio.
 - `removeColorRegion` fails when the region is larger than a quarter of the image. The activity list shows its area in percent.
@@ -167,6 +175,7 @@ Gate:
 
 - Core tests cover `resize` and the limit on the region.
 - A test with `appfunctions-testing` runs each function and checks the result.
+- `scripts/check.sh` passes.
 
 ## Open risks
 
