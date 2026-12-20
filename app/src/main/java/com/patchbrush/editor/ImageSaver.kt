@@ -83,8 +83,8 @@ private fun Rendering.encode(file: File) {
     if (check.outWidth != bitmap.width || check.outHeight != bitmap.height) throw IOException("The encoded image is damaged")
 }
 
-/** Encodes into a temporary file first, and puts the original back when writing over it fails. */
-suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: Rendering, target: Uri) = withContext(Dispatchers.IO) {
+/** Encodes into a temporary file first, and puts the original back when writing over it fails. Returns the size in bytes. */
+suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: Rendering, target: Uri): Long = withContext(Dispatchers.IO) {
     val file = File.createTempFile("save", null, cacheDir)
     val backup = File.createTempFile("backup", null, cacheDir)
     try {
@@ -100,6 +100,7 @@ suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: Renderin
                 throw e
             }
         }
+        file.length()
     } finally {
         file.delete()
         backup.delete()
