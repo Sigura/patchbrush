@@ -81,9 +81,20 @@ Each milestone also has to pass every earlier gate.
 | M5 | Desktop: DeX, desktop windowing, Chromebooks and laptops, mouse and keyboard, clipboard and drag and drop | Device checklist passes: resizing and the DeX switch keep the document; all tools work with mouse and keyboard; an image pasted with Ctrl + V or dropped from another app becomes a layer |
 | M6 | Stylus and foldables, including pen pressure for size and flow | On a tablet with a pen, strokes follow the pen and pressure changes size and flow; folding and unfolding keep the document |
 | M7 | Android TV. On a TV without a touchscreen or a mouse: a start screen with recent images and folders, a viewer, and simple edits (rotate, flip, crop to a ratio, compare, save, delete). With a mouse or a touchscreen, the normal editor. Review of a folder, also from the normal editor: keep, mark for deletion or skip each image, and delete the marked ones at the end | Robolectric tests drive every TV screen with remote keys only; on a TV, every control is reachable with the remote |
-| M8 | Optional: neural fill | Scope and gate are set by the owner before work starts |
+| M8 | Optional: neural fill, and stage 8.3: tap to select an object | Scope and gate of the neural fill are set by the owner before work starts. For 8.3: [NEURAL_FILL.md](NEURAL_FILL.md#stage-83-tap-to-select-an-object) |
 | M9 | Optional: Android AI integration (AppFunctions), in three stages: 9.1 open, describe and save; 9.2 rotate, crop to a ratio, remove an area, and the activity list; 9.3 flip, resize and remove a color region | The gate of each stage in [AI_INTEGRATION.md](AI_INTEGRATION.md#stages) passes. 9.1 starts with a spike and stops there if no caller can pass in a URI that the app can read |
-| M10 | Release: recovery after process death, accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the device checklists of M5 to M7; the app shows its licence and where to get the source |
+| M10 | Release: recovery after process death ([stage 10.1](#stage-101-recovery-of-unsaved-work)), accessibility, signed build | Unsaved work survives a killed process; the minified release APK passes the device checklists of M5 to M7; the app shows its licence and where to get the source |
+
+### Stage 10.1: recovery of unsaved work
+
+Today the tool, the image URI and the zoom come back after Android ends the process. Edits are lost.
+
+- After each history entry, write the unsaved state of the document to the private storage of the app. This runs off the main thread and does not block the next edit.
+- When the app starts with recovery data for the same URI, restore the document and its history mark, and say so in a message with a Discard action.
+- Remove the recovery data on save, on discard and when the source image is gone.
+- Limit its size. Above the limit, keep the flattened result without the history. Write an image that is made of tiles tile by tile.
+
+Gate: a Robolectric test edits, recreates the ViewModel from its saved state and finds identical pixels. Another shows that the data is gone after a save.
 
 ## Out of scope
 

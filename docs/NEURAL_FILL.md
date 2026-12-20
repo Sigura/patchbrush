@@ -133,3 +133,18 @@ On a mid-range phone from 2023 with 6 GB RAM, and on one newer phone:
 6. The size of the release APK before and after adding LiteRT.
 
 Stop M8 if the model wins fewer than half of the failed cases, if a fill takes 2 s or longer, or if it needs 300 MB or more.
+
+## Stage 8.3: tap to select an object
+
+Research first, then a prototype once the owner has chosen a model.
+
+Research: add to this document a list of segmentation models that run on the device, take a tapped point and return a mask. For each one, give the licence of the code and of the weights and whether it fits GPL-3.0, the download size, the runtime, and the speed and memory on a mid-range phone from 2023. Prefer LiteRT if stage 8.2 has added it by then. Stop there and wait for the choice.
+
+Prototype with the approved model:
+
+- A tap shows the proposed mask in magenta, and another tap adds to it.
+- The mask grows by a few pixels to cover the edges of the object.
+- Apply runs the selected engine through the existing selection Fill.
+- In TV mode, the proposed objects are targets that take the focus.
+
+The owner sets the gate of the prototype together with the model.
