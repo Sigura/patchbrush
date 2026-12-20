@@ -61,7 +61,8 @@ private val COLORS = listOf(
 fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
-            ValueSlider(R.string.option_size, s.size, BRUSH_SIZES, stringResource(R.string.value_px, s.size.roundToInt())) { onChange(s.withSize(it)) }
+            val unit = if (s.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px
+            ValueSlider(R.string.option_size, s.size, s.sizes, stringResource(unit, s.size.roundToInt())) { onChange(s.withSize(it)) }
             Choices(SizeMode.entries, s.sizeMode, { stringResource(it.label) }) { onChange(s.copy(sizeMode = it)) }
         }
         if (tool.hasBrushSize && tool != Tool.HEAL) {

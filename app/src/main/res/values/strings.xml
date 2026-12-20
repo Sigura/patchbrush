@@ -24,6 +24,7 @@
     <string name="share">Share</string>
     <string name="quality">Quality</string>
     <string name="open_file">Open from Files</string>
+    <string name="open_in_new_window">Open in new window</string>
     <string name="share_failed">The image could not be shared</string>
     <string name="save_out_of_memory">Not enough memory to save this image</string>
     <string name="reduced_title">Opened at a smaller size</string>
@@ -69,7 +70,7 @@
     <string name="no_options">This tool has no options</string>
     <string name="brush_size">Brush size</string>
     <string name="option_size">Size</string>
-    <string name="size_screen">Screen px</string>
+    <string name="size_screen">Screen dp</string>
     <string name="size_image">Image px</string>
     <string name="option_hardness">Hardness</string>
     <string name="option_opacity">Opacity</string>
@@ -122,6 +123,7 @@
     <string name="selection_none">Deselect</string>
     <string name="selection_needed">Select an area first</string>
     <string name="value_px">%1$d px</string>
+    <string name="value_dp">%1$d dp</string>
     <string name="value_degrees">%1$d°</string>
     <string name="value_percent">%1$d%%</string>
 </resources>

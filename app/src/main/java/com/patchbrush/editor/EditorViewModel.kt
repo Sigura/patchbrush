@@ -54,9 +54,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,9 +117,24 @@ class EditorViewModel(
         saved.setSavedStateProvider(KEY_VIEW) { if (canvas.image == null && savedView != null) savedView else canvas.saveView() }
         saved.get<Uri>(KEY_URI)?.let { open(it, savedView) }
         viewModelScope.launch {
-            val stored = store.load()
-            state.update { it.copy(settings = stored) }
-            ui.map { it.settings }.distinctUntilChanged().drop(1).collect(store::save)
+            var synced = store.load()
+            state.update { it.copy(settings = synced) }
+            // Both flows only tell that something changed, here or in another window. Reading the store again
+            // after that keeps a late echo of an own save from taking back a newer change.
+            merge(ui.map { it.settings }.distinctUntilChanged(), store.settings).conflate().collect {
+                val own = ui.value.settings
+                if (own != synced) {
+                    synced = own
+                    store.save(own)
+                } else {
+                    val stored = store.load()
+                    if (ui.value.settings == own) {
+                        // The frame on screen belongs to the ratio it was drawn with.
+                        synced = if (canvas.crop == null) stored else stored.copy(cropRatio = own.cropRatio)
+                        state.update { it.copy(settings = synced) }
+                    }
+                }
+            }
         }
     }
 
@@ -251,7 +267,7 @@ class EditorViewModel(
         val p = canvas.toImage(x, y)
         if (ui.value.tool.paints) return startStroke(p, keys)
         when (ui.value.tool) {
-            Tool.HEAL -> canvas.stroke = HealStroke(ui.value.settings.diameterInImage(canvas.view.scale)).apply { points.add(p) }
+            Tool.HEAL -> canvas.stroke = HealStroke(ui.value.settings.diameterInImage(canvas.view.scale, canvas.density)).apply { points.add(p) }
             Tool.RECTANGLE -> {
                 anchor = p
                 drawn = RectangleShape(LRect(p.x, p.y, 0.0, 0.0))
@@ -413,7 +429,7 @@ class EditorViewModel(
         }
         val k = image.document.width.toDouble() / image.width
         val offset = cloneOffset?.let { Point(it.x * k, it.y * k) } ?: Point(0.0, 0.0)
-        val diameter = ui.value.settings.diameterInImage(canvas.view.scale) * k
+        val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density) * k
         val selection = canvas.selection
         val settings = ui.value.settings
         val points = Channel<Point>(Channel.UNLIMITED)

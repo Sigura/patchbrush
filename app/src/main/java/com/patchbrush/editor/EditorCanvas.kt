@@ -92,7 +92,8 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL))
     }
 
-    canvas.handleReach = with(LocalDensity.current) { 24.dp.toPx() }
+    canvas.density = LocalDensity.current.density
+    canvas.handleReach = 24 * canvas.density
     val phase = rememberDashPhase(canvas)
     val outline = remember { VisibleOutline() }
 
@@ -148,7 +149,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         val cursor = canvas.cursor
         if (!tool.hasBrushSize || cursor == null) return@Canvas
         val position = Offset(cursor.x, cursor.y)
-        val radius = max(1f, (settings.diameterInImage(canvas.view.scale) * canvas.view.scale / 2).toFloat())
+        val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
         if (cursor.touch) drawLoupe(position, radius, background) { zoom -> drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom) }
     }

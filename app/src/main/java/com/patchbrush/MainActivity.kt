@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 EditorViewModel(
-                    createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData), PatchMatchInpainter(),
+                    createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
                     load = {
                         app.contentResolver.keepAccess(it)
                         loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits())
@@ -45,17 +47,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val rightClickGuard by lazy { RightClickGuard(onBackPressedDispatcher) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) imageOf(intent)?.let(model::open)
         enableEdgeToEdge()
-        setContent { EditorScreen(model, onSaved = ::returnResult, onExit = ::finish) }
+        setContent { EditorScreen(model, onSaved = ::returnResult, onNewWindow = ::openInNewWindow, onExit = ::finish) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         imageOf(intent)?.let(model::offer)
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            event.isButtonPressed(MotionEvent.BUTTON_SECONDARY)
+        ) {
+            rightClickGuard.rightPressed()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && event.actionButton == MotionEvent.BUTTON_SECONDARY) {
+            rightClickGuard.rightPressed()
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    /** The grant of a picked image ends with this window, so the new one gets its own. */
+    private fun openInNewWindow(uri: Uri) = startActivity(
+        Intent(Intent.ACTION_VIEW, uri, this, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        ),
+    )
 
     /** An app that asked for an edit gets the file it was saved to. */
     private fun returnResult(saved: Uri) {

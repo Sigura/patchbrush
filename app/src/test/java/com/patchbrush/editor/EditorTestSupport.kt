@@ -69,7 +69,7 @@ fun EditorImage.pixels() = IntArray(bitmap.width * bitmap.height).also {
 
 fun testStore(): ToolSettingsStore {
     val file = File.createTempFile("settings", ".preferences_pb").apply { delete() }
-    return ToolSettingsStore(PreferenceDataStoreFactory.create { file })
+    return ToolSettingsStore(PreferenceDataStoreFactory.create { file }, density = 1f)
 }
 
 fun testModel(
