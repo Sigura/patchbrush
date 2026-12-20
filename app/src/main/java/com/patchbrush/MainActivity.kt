@@ -21,6 +21,7 @@ import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.saveImage
 import com.patchbrush.editor.shareImage
@@ -35,7 +36,7 @@ class MainActivity : ComponentActivity() {
                     createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData), PatchMatchInpainter(),
                     load = {
                         app.contentResolver.keepAccess(it)
-                        loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it))
+                        loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits())
                     },
                     write = { image, uri -> saveImage(app.contentResolver, app.cacheDir, image, uri) },
                     share = { shareImage(app, it) },

@@ -4,6 +4,7 @@
     <string name="no_image">No image open</string>
     <string name="open_image">Open image</string>
     <string name="open_failed">This image could not be opened</string>
+    <string name="open_out_of_memory">Not enough memory to open this image</string>
     <string name="no_picker">This device has no app for choosing images</string>
     <string name="no_save_dialog">This device has no app for choosing where to save</string>
     <string name="saving">Saving…</string>
@@ -26,7 +27,7 @@
     <string name="share_failed">The image could not be shared</string>
     <string name="save_out_of_memory">Not enough memory to save this image</string>
     <string name="reduced_title">Opened at a smaller size</string>
-    <string name="reduced_text">This device cannot edit the image at its full size, so it was opened at %1$d x %2$d. The original is %3$d x %4$d and stays as it is. You can save the edited image as a new file.</string>
+    <string name="reduced_text">This device can edit images of up to %5$d megapixels, so this one was opened at %1$d x %2$d. The original is %3$d x %4$d and stays as it is. You can save the edited image as a new file.</string>
     <string name="save_as_size">Save as %1$d x %2$d</string>
     <string name="hdr_title">Ultra HDR photo</string>
     <string name="hdr_text">Edited Ultra HDR photos are saved in standard range, so bright areas will look less bright.</string>

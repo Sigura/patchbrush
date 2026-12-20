@@ -12,6 +12,19 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class MaskTest {
+    private fun floodFill(rgba: ByteArray, w: Int, h: Int, sx: Int, sy: Int, tolerance: Int) =
+        floodFill(w, h, sx, sy, tolerance) { a ->
+            ByteArray(a.w * a.h * 4) { rgba[((a.y + it / 4 / a.w) * w + a.x + it / 4 % a.w) * 4 + it % 4] }
+        }
+
+    @Test
+    fun floodFillContinuesAcrossTheStripsItReads() {
+        val img = image(3, 600) { x, y -> if (x == 1 && y != 299) intArrayOf(9, 9, 9, 255) else intArrayOf(200, 0, 0, 255) }
+        val mask = floodFill(img, 3, 600, 1, 298, 0)
+        assertEquals(299, mask.count { it.toInt() == 1 })
+        assertEquals(299, mask.sum())
+    }
+
     @Test
     fun floodFillSelectsTheContiguousRegionWithinToleranceOnly() {
         // Left half grey 100 (with one 105 pixel), a black wall in column 2, right half grey 100 again.

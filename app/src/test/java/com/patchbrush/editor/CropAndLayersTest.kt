@@ -93,7 +93,7 @@ class CropAndLayersTest {
         settle()
     }
 
-    private fun shown() = document.flatten().bitmap.let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } }
+    private fun shown() = document.flatten().toBitmap().let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } }
 
     private fun undo() {
         model.undo()
@@ -278,7 +278,7 @@ class CropAndLayersTest {
         model.pasteLayer(Uri.parse("content://test/pasted"))
         rule.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); !model.ui.value.busy }
         assertEquals(LRect(0.0, 30.0, 400.0, 240.0), document.active.place)
-        assertEquals(document.layers[0].surface.bitmap.colorSpace, document.active.surface.bitmap.colorSpace)
+        assertEquals(document.layers[0].surface.colorSpace, document.active.surface.colorSpace)
         val color = shown()[150 * 400 + 200]
         for (shift in listOf(0, 8, 16)) assertEquals((0xFF336699.toInt() shr shift and 255).toDouble(), (color shr shift and 255).toDouble(), 2.0)
     }

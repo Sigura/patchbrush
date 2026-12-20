@@ -463,7 +463,7 @@ private fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: Editor
         text = {
             Text(
                 if (reduced) {
-                    stringResource(R.string.reduced_text, document.width, document.height, image.width, image.height)
+                    stringResource(R.string.reduced_text, document.width, document.height, image.width, image.height, image.limits.pixels / 1_000_000)
                 } else {
                     stringResource(R.string.hdr_text)
                 },

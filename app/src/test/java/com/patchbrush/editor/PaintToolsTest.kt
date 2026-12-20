@@ -244,7 +244,7 @@ class PaintToolsTest {
     @Test
     fun aColourPickedFromADisplayP3PhotoPaintsTheSamePixels() {
         val bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888, true, ColorSpace.get(ColorSpace.Named.DISPLAY_P3))
-        val surface = BitmapSurface(bitmap)
+        val surface = ImageSurface(BitmapSurface(bitmap))
         val stored = byteArrayOf(120, 90, 60, -1)
         surface.write(core.IntRect(0, 0, 10, 10), ByteArray(400) { stored[it % 4] })
         val picked = EditorImage(bitmap, 10, 10).colorAt(Point(5.0, 5.0), 3)!!

@@ -44,6 +44,7 @@ import androidx.lifecycle.viewModelScope
 import com.patchbrush.editor.EditorTheme
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.ToolSettingsStore
+import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.toolSettingsData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,7 +93,7 @@ class PatchTestModel(private val app: Application) : AndroidViewModel(app) {
                 val cases = findCases(app.contentResolver, folder)
                 cases.forEachIndexed { i, case ->
                     status = "Case ${i + 1} of ${cases.size}: ${case.name} ($options)"
-                    results += runCase(app.contentResolver, case, settings, PatchMatchInpainter(), previews)
+                    results += runCase(app.contentResolver, case, settings, PatchMatchInpainter(), previews, app.imageLimits())
                 }
                 status = if (cases.isEmpty()) "The folder has no .jpg files." else "${total(results)} ($options)"
             } catch (e: IOException) {

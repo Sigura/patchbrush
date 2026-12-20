@@ -30,7 +30,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -57,7 +56,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.LRect
@@ -130,7 +128,7 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         canvas.revision
         val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke)
         val color = if (busy) FILLING else PAINTING
-        drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color)
+        clipRect { drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color) }
         if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
 
         if (!canvas.comparing) {
@@ -152,22 +150,22 @@ fun EditorCanvas(canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: 
         val position = Offset(cursor.x, cursor.y)
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
-        if (cursor.touch) drawLoupe(position, radius, background) { drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color) }
+        if (cursor.touch) drawLoupe(position, radius, background) { zoom -> drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom) }
     }
 }
 
-private fun DrawScope.drawScene(image: EditorImage, comparing: Boolean, movedTo: LRect?, view: ViewTransform, strokes: List<HealStroke>, color: Color) {
+/** `zoom` is how much larger than in `view` the scene is drawn. */
+private fun DrawScope.drawScene(
+    image: EditorImage, comparing: Boolean, movedTo: LRect?, view: ViewTransform, strokes: List<HealStroke>, color: Color, zoom: Float = 1f,
+) {
     val document = image.document
     val scale = view.scale * image.width / document.width
-    fun draw(surface: BitmapSurface, place: LRect) = withTransform({
+    fun draw(surface: ImageSurface, place: LRect) = withTransform({
         translate((view.tx + place.x * scale).toFloat(), (view.ty + place.y * scale).toFloat())
         scale((scale * place.w / surface.width).toFloat(), (scale * place.h / surface.height).toFloat(), Offset.Zero)
     }) {
-        drawImage(
-            surface.drawable,
-            dstSize = IntSize(surface.width, surface.height),
-            filterQuality = if (view.scale > 4) FilterQuality.None else FilterQuality.Medium,
-        )
+        val size = scale * max(place.w / surface.width, place.h / surface.height)
+        drawSurface(surface, size.toFloat() * zoom, smooth = view.scale <= 4)
     }
     if (comparing) {
         // After a crop or a rotation the original has another shape: it is fitted into the document.
@@ -314,7 +312,7 @@ private fun DrawScope.drawCloneSource(at: Offset) {
 }
 
 /** A magnified view of what the finger covers, above it or, near the top edge, beside it. */
-private fun DrawScope.drawLoupe(finger: Offset, brushRadius: Float, background: Color, scene: DrawScope.() -> Unit) {
+private fun DrawScope.drawLoupe(finger: Offset, brushRadius: Float, background: Color, scene: DrawScope.(zoom: Float) -> Unit) {
     val r = 56.dp.toPx()
     val gap = 40.dp.toPx()
     val above = finger.y - gap - r
@@ -332,7 +330,7 @@ private fun DrawScope.drawLoupe(finger: Offset, brushRadius: Float, background: 
             translate(centre.x, centre.y)
             scale(zoom, zoom, Offset.Zero)
             translate(-finger.x, -finger.y)
-        }) { scene() }
+        }) { scene(zoom) }
         drawOutline(centre, brushRadius * zoom)
     }
     drawCircle(Color.White, r, centre, style = Stroke(2.dp.toPx()))
