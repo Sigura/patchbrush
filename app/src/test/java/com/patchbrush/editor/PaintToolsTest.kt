@@ -194,7 +194,8 @@ class PaintToolsTest {
         rule.onNodeWithText("Set source").performClick()
         tap(30, 30)
         val source = canvas.cloneSource
-        node().performTouchInput { down(0, at(100, 150)); moveTo(0, at(110, 150)); down(1, at(300, 200)); moveTo(1, at(305, 205)); up(1); up(0) }
+        // Further than the touch slop: a shorter pinch is a two-finger tap, which undoes.
+        node().performTouchInput { down(0, at(100, 150)); moveTo(0, at(140, 150)); down(1, at(300, 200)); moveTo(1, at(305, 205)); up(1); up(0) }
         rule.waitForIdle()
         assertEquals(source, canvas.cloneSource)
         image.bitmap.setPixels(IntArray(400) { RED }, 0, 20, 20, 20, 20, 20)
