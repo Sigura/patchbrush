@@ -3,6 +3,7 @@ package com.patchbrush.editor
 import android.net.Uri
 import androidx.annotation.StringRes
 import com.patchbrush.R
+import core.brush.TipShape
 import core.mask.MaskOp
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -71,6 +72,7 @@ data class ToolSettings(
     val sizeImage: Float = 60f,
     val sizeMode: SizeMode = SizeMode.SCREEN,
     val hardness: Float = 0.8f,
+    val tipShape: TipShape = TipShape.ROUND,
     val opacity: Float = 1f,
     val flow: Float = 1f,
     /** Distance between dabs as a share of the diameter. */

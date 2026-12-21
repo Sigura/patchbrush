@@ -894,6 +894,7 @@ class EditorViewModel(
     ): PaintStroke<*> {
         val tip = Tip(
             diameter, s.hardness.toDouble(), s.spacing.toDouble(), s.flow.toDouble(), s.opacity.toDouble(), s.pressureSize, s.pressureFlow,
+            s.tipShape,
         )
         val layer = document.active
         val layers = document.layers

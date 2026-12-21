@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import core.brush.TipShape
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,6 +30,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             sizeImage = p[SIZE_IMAGE] ?: d.sizeImage,
             sizeMode = SizeMode.entries.find { it.name == p[SIZE_MODE] } ?: d.sizeMode,
             hardness = p[HARDNESS] ?: d.hardness,
+            tipShape = TipShape.entries.find { it.name == p[TIP_SHAPE] } ?: d.tipShape,
             opacity = p[OPACITY] ?: d.opacity,
             flow = p[FLOW] ?: d.flow,
             spacing = p[SPACING] ?: d.spacing,
@@ -63,6 +65,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[SIZE_IMAGE] = s.sizeImage
             it[SIZE_MODE] = s.sizeMode.name
             it[HARDNESS] = s.hardness
+            it[TIP_SHAPE] = s.tipShape.name
             it[OPACITY] = s.opacity
             it[FLOW] = s.flow
             it[SPACING] = s.spacing
@@ -97,6 +100,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val SIZE_IMAGE = floatPreferencesKey("size_image")
         val SIZE_MODE = stringPreferencesKey("size_mode")
         val HARDNESS = floatPreferencesKey("hardness")
+        val TIP_SHAPE = stringPreferencesKey("tip_shape")
         val OPACITY = floatPreferencesKey("opacity")
         val FLOW = floatPreferencesKey("flow")
         val SPACING = floatPreferencesKey("spacing")

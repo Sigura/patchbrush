@@ -113,6 +113,23 @@ class StrokesTest {
     }
 
     @Test
+    fun aSquareTipCoversItsCornersAndAFlatOneRunsFromLowerLeftToUpperRight() {
+        fun dot(shape: TipShape) = solid(60, 60, 0, 0, 0, 255).also {
+            BrushStroke(it, Tip(20.0, 1.0, 0.1, 1.0, 1.0, shape = shape), null, red).draw(points(30.0 to 30.0))
+        }
+        val round = dot(TipShape.ROUND)
+        val square = dot(TipShape.SQUARE)
+        val flat = dot(TipShape.FLAT)
+        assertEquals(0, round.pixel(38, 38)[0])
+        assertEquals(255, square.pixel(38, 38)[0])
+        assertEquals(0, square.pixel(41, 30)[0])
+        assertEquals("upper right", 255, flat.pixel(35, 25)[0])
+        assertEquals("lower left", 255, flat.pixel(24, 35)[0])
+        assertEquals("across the chisel", 0, flat.pixel(35, 35)[0])
+        assertEquals(255, round.pixel(35, 35)[0])
+    }
+
+    @Test
     fun theEraserLeavesTransparency() {
         val surface = solid(40, 40, 200, 100, 50, 255)
         BrushStroke(surface, tip(opacity = 0.5), null, null).draw(points(20.0 to 20.0))

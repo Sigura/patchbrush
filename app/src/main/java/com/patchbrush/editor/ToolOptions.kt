@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.brush.TipShape
 import core.document.Turn
 import core.layer.cropResult
 import core.mask.MaskOp
@@ -72,6 +73,9 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
         }
         val paints = tool.hasBrushSize && tool != Tool.HEAL
         if (paints) {
+            Labelled(R.string.option_tip_shape) {
+                Choices(TipShape.entries, s.tipShape, { stringResource(it.label) }) { onChange(s.copy(tipShape = it)) }
+            }
             Percent(R.string.option_hardness, s.hardness, 0f) { onChange(s.copy(hardness = it)) }
             Percent(R.string.option_opacity, s.opacity, 0.01f) { onChange(s.copy(opacity = it)) }
         }
@@ -299,4 +303,10 @@ private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Uni
             .background(Color(color), CircleShape)
             .border(if (selected) 3.dp else 1.dp, ring, CircleShape),
     )
+}
+
+private val TipShape.label get() = when (this) {
+    TipShape.ROUND -> R.string.tip_round
+    TipShape.SQUARE -> R.string.tip_square
+    TipShape.FLAT -> R.string.tip_flat
 }

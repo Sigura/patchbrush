@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.LRect
 import core.Point
+import core.brush.TipShape
 import core.brush.strokeBounds
 import core.layer.Corner
 import core.layer.CropHandle
@@ -188,11 +190,12 @@ fun EditorCanvas(
         }
         if (!tool.hasBrushSize) return@Canvas
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density) * canvas.view.scale / 2).toFloat())
-        drawOutline(position, radius)
+        val shape = if (tool == Tool.HEAL) TipShape.ROUND else settings.tipShape
+        drawOutline(position, radius, shape)
         if (cursor.touch) {
             // A large brush is shown smaller, so its outline still fits.
             val zoom = min(2f, 0.85f * LOUPE_RADIUS.toPx() / radius)
-            drawLoupe(position, zoom, background, { scene(it) }) { drawOutline(it, radius * zoom) }
+            drawLoupe(position, zoom, background, { scene(it) }) { drawOutline(it, radius * zoom, shape) }
         }
     }
 }
@@ -337,9 +340,18 @@ private fun DrawScope.drawSelection(canvas: CanvasState, image: EditorImage, out
     }
 }
 
-private fun DrawScope.drawOutline(centre: Offset, radius: Float) {
-    drawCircle(Color(0x99000000), radius, centre, style = Stroke(3.dp.toPx()))
-    drawCircle(Color(0xE6FFFFFF), radius, centre, style = Stroke(1.dp.toPx()))
+private fun DrawScope.drawOutline(centre: Offset, radius: Float, shape: TipShape) {
+    for ((color, width) in listOf(Color(0x99000000) to 3.dp, Color(0xE6FFFFFF) to 1.dp)) {
+        val style = Stroke(width.toPx())
+        when (shape) {
+            TipShape.ROUND -> drawCircle(color, radius, centre, style = style)
+            TipShape.SQUARE -> drawRect(color, centre - Offset(radius, radius), Size(2 * radius, 2 * radius), style = style)
+            // The chisel runs from lower left to upper right, a quarter as wide as long.
+            TipShape.FLAT -> rotate(-45f, centre) {
+                drawOval(color, centre - Offset(radius, radius / 4), Size(2 * radius, radius / 2), style = style)
+            }
+        }
+    }
 }
 
 private fun screenPoint(view: ViewTransform, image: EditorImage, p: Point): Offset {

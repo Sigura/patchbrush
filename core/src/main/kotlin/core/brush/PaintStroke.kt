@@ -4,14 +4,18 @@ import core.IntRect
 import core.document.PixelChange
 import core.document.PixelSurface
 import core.intersect
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** The outline of a tip. FLAT is a chisel: an ellipse a quarter as wide as long, from lower left to upper right. */
+enum class TipShape { ROUND, SQUARE, FLAT }
+
 /**
- * A round brush. Shares run from 0 to 1, `spacing` is a share of the diameter. `diameter` and `flow`
+ * A brush tip. Shares run from 0 to 1, `spacing` is a share of the diameter. `diameter` and `flow`
  * are those at full pressure.
  */
 class Tip(
@@ -22,6 +26,7 @@ class Tip(
     val opacity: Double,
     private val pressureSize: Boolean = false,
     private val pressureFlow: Boolean = false,
+    private val shape: TipShape = TipShape.ROUND,
 ) {
     val followsPressure = pressureSize || pressureFlow
 
@@ -33,18 +38,33 @@ class Tip(
     /** Distance from a dab to the next one. */
     fun step(pressure: Double) = max(0.5, spacing * size(pressure))
 
-    fun at(pressure: Double) = Print(max(0.5, size(pressure) / 2), hardness, if (pressureFlow) pressure else 1.0)
+    fun at(pressure: Double) = Print(max(0.5, size(pressure) / 2), hardness, if (pressureFlow) pressure else 1.0, shape)
 }
 
 /** What the tip leaves at one pressure; `most` is its strength in the middle. */
-class Print(radius: Double, hardness: Double, private val most: Double) {
+class Print(radius: Double, hardness: Double, private val most: Double, private val shape: TipShape = TipShape.ROUND) {
     /** Half a pixel more than the radius, so hard edges are smooth and the smallest brush hits a pixel. */
     val reach = radius + 0.5
     private val fade = max(1.0, (1 - hardness) * radius + 0.5)
 
-    /** How strongly a dab covers a point at this squared distance from its centre. */
-    fun strength(distance2: Double): Double =
-        if (distance2 >= reach * reach) 0.0 else most * min(1.0, (reach - sqrt(distance2)) / fade)
+    /** How strongly a dab covers a point this far from its centre. */
+    fun strength(dx: Double, dy: Double): Double {
+        val distance = when (shape) {
+            TipShape.ROUND -> sqrt(dx * dx + dy * dy)
+            TipShape.SQUARE -> max(abs(dx), abs(dy))
+            TipShape.FLAT -> {
+                val along = (dx - dy) * HALF_SQRT2
+                val across = (dx + dy) * HALF_SQRT2 * FLAT_RATIO
+                sqrt(along * along + across * across)
+            }
+        }
+        return if (distance >= reach) 0.0 else most * min(1.0, (reach - distance) / fade)
+    }
+
+    private companion object {
+        const val HALF_SQRT2 = 0.7071067811865476
+        const val FLAT_RATIO = 4.0
+    }
 }
 
 /** Limits a stroke to a selection: `mask` has rows of `width`, its corner lies at (`left`, `top`) of the surface. */
@@ -163,7 +183,7 @@ abstract class PaintStroke<T : Any>(private val surface: PixelSurface, protected
                 val dy = y + 0.5 - dab.y
                 for (x in part.x until part.x + part.w) {
                     val dx = x + 0.5 - dab.x
-                    val strength = print.strength(dx * dx + dy * dy)
+                    val strength = print.strength(dx, dy)
                     if (strength > 0 && clip?.contains(x, y) != false) {
                         paint(state, (y - tile.area.y) * tile.area.w + x - tile.area.x, x, y, strength)
                     }
