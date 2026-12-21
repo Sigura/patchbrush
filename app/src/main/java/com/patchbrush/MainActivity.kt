@@ -33,6 +33,7 @@ import com.patchbrush.editor.CanvasWindow
 import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
+import com.patchbrush.editor.ErrorLog
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
@@ -52,6 +53,7 @@ import java.io.File
 
 /** Shared by every window, so that two with the same image keep their changes apart. Only used on the main thread. */
 private var recoveries: RecoveryStore? = null
+private var errorLog: ErrorLog? = null
 
 /** Of every window. Only used on the main thread. */
 private val openCanvases = mutableSetOf<CanvasState>()
@@ -84,6 +86,7 @@ open class MainActivity : ComponentActivity() {
                     },
                     // Not in the backup: it would not fit, and the image is not on the next device.
                     recoveries ?: RecoveryStore(File(app.noBackupFilesDir, RECOVERY_FOLDER)).also { recoveries = it },
+                    errorLog ?: ErrorLog(File(app.filesDir, "error_log.txt"), app::getString).also { errorLog = it },
                 ).also {
                     val canvas = it.canvas
                     own = canvas

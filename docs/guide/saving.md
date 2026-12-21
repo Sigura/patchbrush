@@ -31,6 +31,10 @@ Back asks "Save your changes?" when there are unsaved changes.
 
 After each edit, the unsaved state is written to the app's private storage. If Android ends the app, or it crashes, opening the same image again brings the changes and the undo history back, with the message "Unsaved changes are back" and a Discard button. The data is removed on save and on discard, and after 30 days. Above 256 MB only the result is kept, without the undo history.
 
+## Error log
+
+Messages about a failed open, save, copy or fill have a Details button. It opens the error log: the last 200 such errors with the time, the image, the message and the technical cause. The log is also in the save menu under "Error log". Copy puts it on the clipboard for a bug report, and Clear empties it. It stays on the device.
+
 ## Crash screen
 
 If Patchbrush stops because of an error, it shows "Patchbrush stopped" with the error report instead of closing. The report names the version, the device, the time and where in the code the error happened.

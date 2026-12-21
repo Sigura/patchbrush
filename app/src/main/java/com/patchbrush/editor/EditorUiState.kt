@@ -129,7 +129,7 @@ val QUALITIES = 10f..100f
 enum class SaveStep { HDR_NOTICE, REDUCED_SIZE, ASK_ACCESS, CHOOSE_FILE }
 
 /** Not a data class: the same text shown again is a new message. */
-enum class MessageAction { UNDO, DISCARD }
+enum class MessageAction { UNDO, DISCARD, DETAILS }
 
 class Message(@StringRes val text: Int, val action: MessageAction? = null)
 

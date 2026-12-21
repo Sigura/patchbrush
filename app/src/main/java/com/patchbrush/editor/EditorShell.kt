@@ -1,5 +1,7 @@
 package com.patchbrush.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Build
 import android.view.DragEvent
@@ -91,6 +93,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -118,6 +121,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -136,6 +140,8 @@ import com.patchbrush.R
 import core.document.Turn
 import core.Point
 import core.mask.MaskOp
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -204,6 +210,7 @@ class EditorActions(
     val saveThenOpen: (Uri) -> Unit = {},
     val declineOffer: () -> Unit = {},
     val exit: () -> Unit = {},
+    val errorLog: ErrorLog? = null,
 )
 
 private val Tool.icon: ImageVector
@@ -236,6 +243,7 @@ fun EditorShell(
     var stripOpen by rememberSaveable { mutableStateOf(false) }
     var helpOpen by rememberSaveable { mutableStateOf(false) }
     var openByDefaultHelp by rememberSaveable { mutableStateOf(false) }
+    var errorsOpen by rememberSaveable { mutableStateOf(false) }
     val canvasFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     var canvasFocused by remember { mutableStateOf(false) }
@@ -278,7 +286,7 @@ fun EditorShell(
                 scaleY = scaleX
             },
         ) {
-            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen, { openByDefaultHelp = true }) { helpOpen = true }
+            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen, { openByDefaultHelp = true }, { errorsOpen = true }) { helpOpen = true }
             // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
             Box(Modifier.weight(1f)) {
                 Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -288,7 +296,7 @@ fun EditorShell(
                             CanvasArea(
                                 ui, canvas, input, actions, Modifier.weight(1f),
                                 Modifier.focusRequester(canvasFocus).onFocusChanged { canvasFocused = it.isFocused },
-                            )
+                            ) { errorsOpen = true }
                         } else {
                             // Takes the focus in place of the canvas, so this window still gets keys.
                             Box(Modifier.weight(1f).fillMaxWidth().focusRequester(canvasFocus).focusable())
@@ -342,7 +350,7 @@ fun EditorShell(
 
     canvasWindow?.invoke {
         Surface(Modifier.fillMaxSize().onKeyEvent(keys::onKey)) {
-            CanvasArea(ui, canvas, input, actions, Modifier, Modifier.onFocusChanged { canvasFocused = it.isFocused })
+            CanvasArea(ui, canvas, input, actions, Modifier, Modifier.onFocusChanged { canvasFocused = it.isFocused }) { errorsOpen = true }
         }
     }
 
@@ -354,6 +362,7 @@ fun EditorShell(
     SaveStepDialog(ui.saveStep, canvas.image, actions)
     if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null)) { helpOpen = false }
     if (openByDefaultHelp) OpenByDefaultDialog { openByDefaultHelp = false }
+    actions.errorLog?.let { if (errorsOpen) ErrorLogDialog(it) { errorsOpen = false } }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
     ui.offered?.let {
@@ -365,7 +374,7 @@ fun EditorShell(
 @Composable
 private fun EditorTopBar(
     ui: EditorUiState, canvas: CanvasState, labels: Boolean, actions: EditorActions, confirmThen: (() -> Unit) -> Unit,
-    onOpenByDefault: () -> Unit, onHelp: () -> Unit,
+    onOpenByDefault: () -> Unit, onErrors: () -> Unit, onHelp: () -> Unit,
 ) {
     val press = remember { MutableInteractionSource() }
     val comparing by press.collectIsPressedAsState()
@@ -403,6 +412,7 @@ private fun EditorTopBar(
                     actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
                     MenuItem(R.string.open_by_default, true) { menuOpen = false; onOpenByDefault() }
                     MenuItem(R.string.shortcuts, true) { menuOpen = false; onHelp() }
+                    if (actions.errorLog != null) MenuItem(R.string.error_log, true) { menuOpen = false; onErrors() }
                 }
             }
         },
@@ -555,6 +565,7 @@ private fun ToolButton(tool: Tool, selected: Boolean, onSelect: (Tool) -> Unit) 
 @Composable
 private fun CanvasArea(
     ui: EditorUiState, canvas: CanvasState, input: ToolInput, actions: EditorActions, modifier: Modifier, canvasModifier: Modifier,
+    onDetails: () -> Unit,
 ) {
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var focused by remember { mutableStateOf(false) }
@@ -589,6 +600,7 @@ private fun CanvasArea(
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(ui.message?.text ?: R.string.no_image), Modifier.padding(16.dp))
                 Button(actions.openImage, Modifier.focusRequester(openFocus).hand()) { Text(stringResource(R.string.open_image)) }
+                if (ui.message?.action == MessageAction.DETAILS) TextButton(onDetails, Modifier.hand()) { Text(stringResource(R.string.error_details)) }
             }
             return@Box
         }
@@ -610,6 +622,7 @@ private fun CanvasArea(
             ui.message, actions, Modifier.align(Alignment.BottomCenter),
             Modifier.focusRequester(undoFocus).onFocusChanged { undoFocused = it.isFocused }.focusProperties { up = canvasFocus },
             onUndoShown = { shown -> undoButtons += if (shown) 1 else -1 },
+            onDetails = onDetails,
         )
         menuAt?.let { at -> Box(Modifier.offset { at.round() }) { CanvasMenu(ui, canvas, at, actions) { menuAt = null } } }
     }
@@ -659,12 +672,14 @@ internal fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit
 @Composable
 internal fun MessageBar(
     message: Message?, actions: EditorActions, modifier: Modifier, undoModifier: Modifier = Modifier, onUndoShown: (Boolean) -> Unit = {},
+    onDetails: () -> Unit = {},
 ) {
     val host = remember { SnackbarHostState() }
     val text = message?.let { stringResource(it.text) }
     val label = when (message?.action) {
         MessageAction.UNDO -> stringResource(R.string.undo)
         MessageAction.DISCARD -> stringResource(R.string.discard)
+        MessageAction.DETAILS -> stringResource(R.string.error_details)
         null -> null
     }
     LaunchedEffect(message) {
@@ -675,7 +690,11 @@ internal fun MessageBar(
             host.showSnackbar(text)
         }
         if (result == SnackbarResult.ActionPerformed) {
-            if (message.action == MessageAction.DISCARD) actions.discardRestored() else actions.undo()
+            when (message.action) {
+                MessageAction.DISCARD -> actions.discardRestored()
+                MessageAction.DETAILS -> onDetails()
+                else -> actions.undo()
+            }
         }
         actions.messageShown(message)
     }
@@ -847,6 +866,46 @@ private fun ShortcutsDialog(available: List<Shortcut>, onClose: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+@Composable
+private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
+    val entries by log.entries.collectAsState()
+    val context = LocalContext.current
+    val title = stringResource(R.string.error_log)
+    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
+    fun LoggedError.lines() = listOf(format.format(Date(time)) + if (image.isEmpty()) "" else "  $image", message, cause)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (entries.isEmpty()) Text(stringResource(R.string.error_log_empty))
+                for (entry in entries.asReversed()) {
+                    val (heading, message, cause) = entry.lines()
+                    // Without a pointer, the focus is what scrolls the list.
+                    Column(Modifier.fillMaxWidth().focusRing().focusable().padding(4.dp)) {
+                        Text(heading, style = MaterialTheme.typography.labelMedium)
+                        Text(message)
+                        Text(cause, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        dismissButton = {
+            Row {
+                TextButton(
+                    {
+                        val report = entries.asReversed().joinToString("\n\n") { it.lines().joinToString("\n") }
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, report))
+                    },
+                    Modifier.hand(), enabled = entries.isNotEmpty(),
+                ) { Text(stringResource(R.string.copy)) }
+                TextButton(log::clear, Modifier.hand(), enabled = entries.isNotEmpty()) { Text(stringResource(R.string.error_log_clear)) }
+            }
+        },
     )
 }
 

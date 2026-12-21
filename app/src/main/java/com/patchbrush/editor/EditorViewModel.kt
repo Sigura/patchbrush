@@ -82,6 +82,7 @@ class EditorViewModel(
     private val share: suspend (Rendering) -> Uri,
     private val toClipboard: suspend (Rendering) -> Unit,
     private val recoveries: RecoveryStore,
+    val errors: ErrorLog,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
@@ -264,7 +265,11 @@ class EditorViewModel(
 
     private fun showMessage(message: Int, cause: Throwable) {
         Log.w(TAG, "An action failed and shows a message", cause)
-        showMessage(message)
+        val uri = opened.value
+        // While another image opens, the canvas still shows the previous one.
+        val name = canvas.image?.source?.takeIf { it.uri == uri }?.name ?: uri?.lastPathSegment
+        errors.add(message, name.orEmpty(), cause)
+        state.update { it.copy(message = Message(message, MessageAction.DETAILS)) }
     }
 
     fun messageShown(message: Message) = state.update { if (it.message === message) it.copy(message = null) else it }

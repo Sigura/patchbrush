@@ -134,6 +134,7 @@ fun EditorScreen(
         saveThenOpen = { model.openAfterSave(it); model.requestSave() },
         declineOffer = model::declineOffer,
         cancelFill = model::cancelFill,
+        errorLog = model.errors,
         applyMask = model::applyMask,
         clearMask = model::clearMask,
         fillSelection = model::fillSelection,
