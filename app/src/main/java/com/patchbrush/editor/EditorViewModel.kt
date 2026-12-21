@@ -199,15 +199,15 @@ class EditorViewModel(
                 resetCrop()
                 state.update { it.copy(message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null, selectionPresent = false) }
                 showHistory(image)
-            } catch (_: FileNotFoundException) {
+            } catch (e: FileNotFoundException) {
                 recoveries.forget(uri)
-                showMessage(R.string.open_failed)
-            } catch (_: IOException) {
-                showMessage(R.string.open_failed)
-            } catch (_: SecurityException) {
-                showMessage(R.string.open_failed)
-            } catch (_: OutOfMemoryError) {
-                showMessage(R.string.open_out_of_memory)
+                showMessage(R.string.open_failed, e)
+            } catch (e: IOException) {
+                showMessage(R.string.open_failed, e)
+            } catch (e: SecurityException) {
+                showMessage(R.string.open_failed, e)
+            } catch (e: OutOfMemoryError) {
+                showMessage(R.string.open_out_of_memory, e)
             }
         }
     }
@@ -261,6 +261,11 @@ class EditorViewModel(
     fun declineOffer() = state.update { it.copy(offered = null) }
 
     fun showMessage(message: Int) = state.update { it.copy(message = Message(message)) }
+
+    private fun showMessage(message: Int, cause: Throwable) {
+        Log.w(TAG, "An action failed and shows a message", cause)
+        showMessage(message)
+    }
 
     fun messageShown(message: Message) = state.update { if (it.message === message) it.copy(message = null) else it }
 
@@ -333,12 +338,12 @@ class EditorViewModel(
                     document.addLayer(pasted.source?.name.orEmpty(), surface, place)
                 }
                 documentChanged(image)
-            } catch (_: IOException) {
-                showMessage(failed)
-            } catch (_: SecurityException) {
-                showMessage(failed)
-            } catch (_: OutOfMemoryError) {
-                showMessage(R.string.undo_out_of_memory)
+            } catch (e: IOException) {
+                showMessage(failed, e)
+            } catch (e: SecurityException) {
+                showMessage(failed, e)
+            } catch (e: OutOfMemoryError) {
+                showMessage(R.string.undo_out_of_memory, e)
             } finally {
                 state.update { it.copy(busy = false) }
             }
@@ -392,10 +397,10 @@ class EditorViewModel(
             strokeJob?.join()
             selecting.children.forEach { it.join() }
             if (canvas.image === image) action(image)
-        } catch (_: IOException) {
-            showMessage(R.string.copy_failed)
-        } catch (_: OutOfMemoryError) {
-            showMessage(R.string.undo_out_of_memory)
+        } catch (e: IOException) {
+            showMessage(R.string.copy_failed, e)
+        } catch (e: OutOfMemoryError) {
+            showMessage(R.string.undo_out_of_memory, e)
         } finally {
             state.update { it.copy(busy = false) }
         }
@@ -440,7 +445,7 @@ class EditorViewModel(
             }
             Tool.LASSO -> drawn = LassoShape().apply { points.add(p) }
             Tool.CROP -> grabCrop(p)
-            Tool.MOVE -> grabLayer(p)
+            Tool.MOVE -> grabLayer(p, keepAspect = !keys.shift)
             Tool.WAND -> drawn = WandShape(p, ui.value.settings.tolerance)
             else -> Unit
         }
@@ -547,7 +552,7 @@ class EditorViewModel(
         }
     }
 
-    private fun grabLayer(at: Point) {
+    private fun grabLayer(at: Point, keepAspect: Boolean) {
         val image = canvas.image ?: return
         val start = image.document.active.place
         val from = image.toDocument(at)
@@ -563,7 +568,7 @@ class EditorViewModel(
             val place = if (corner == null) {
                 start.copy(x = start.x + dx.roundToInt(), y = start.y + dy.roundToInt())
             } else {
-                resizeByCorner(start, corner.first, corner.second.x + dx, corner.second.y + dy, keepAspect = true)
+                resizeByCorner(start, corner.first, corner.second.x + dx, corner.second.y + dy, keepAspect)
             }
             if (image.document.allows(place)) canvas.movedTo = place
         }
@@ -721,13 +726,13 @@ class EditorViewModel(
             }
             canvas.pixelsChanged()
             throw e
-        } catch (_: OutOfMemoryError) {
+        } catch (e: OutOfMemoryError) {
             withContext(Dispatchers.Default) {
                 stroke?.revert()
                 document.cancelStroke()
             }
             canvas.pixelsChanged()
-            showMessage(R.string.undo_out_of_memory)
+            showMessage(R.string.undo_out_of_memory, e)
         }
     }
 
@@ -792,8 +797,8 @@ class EditorViewModel(
             try {
                 val selection = withContext(Dispatchers.Default) { image.selection(change(image, old)) }
                 if (canvas.image === image) setSelection(selection, ready = selectJob === coroutineContext[Job])
-            } catch (_: OutOfMemoryError) {
-                showMessage(R.string.undo_out_of_memory)
+            } catch (e: OutOfMemoryError) {
+                showMessage(R.string.undo_out_of_memory, e)
                 if (canvas.image === image) setSelection(old, ready = selectJob === coroutineContext[Job])
             } finally {
                 if (canvas.dragged === shape) canvas.dragged = null
@@ -898,8 +903,8 @@ class EditorViewModel(
                 }
             } catch (_: NotEnoughSurroundingsException) {
                 showMessage(R.string.fill_no_surroundings)
-            } catch (_: OutOfMemoryError) {
-                showMessage(R.string.fill_out_of_memory)
+            } catch (e: OutOfMemoryError) {
+                showMessage(R.string.fill_out_of_memory, e)
             } finally {
                 onEnd(applied)
                 state.update { it.copy(busy = false, progress = null) }
@@ -960,8 +965,8 @@ class EditorViewModel(
                     image.document.layers.forEach { it.surface.reduce() }
                 }
                 documentChanged(image)
-            } catch (_: OutOfMemoryError) {
-                showMessage(R.string.undo_out_of_memory)
+            } catch (e: OutOfMemoryError) {
+                showMessage(R.string.undo_out_of_memory, e)
             } finally {
                 after()
                 state.update { it.copy(busy = false) }
@@ -1053,15 +1058,15 @@ class EditorViewModel(
                     state.update { it.copy(busy = false) }
                 }
                 use(rendering, mark)
-            } catch (_: IOException) {
+            } catch (e: IOException) {
                 afterSave = null
-                showMessage(failed)
-            } catch (_: SecurityException) {
+                showMessage(failed, e)
+            } catch (e: SecurityException) {
                 denied = true
-                showMessage(failed)
-            } catch (_: OutOfMemoryError) {
+                showMessage(failed, e)
+            } catch (e: OutOfMemoryError) {
                 afterSave = null
-                showMessage(R.string.save_out_of_memory)
+                showMessage(R.string.save_out_of_memory, e)
             } finally {
                 state.update { it.copy(saving = false) }
             }
