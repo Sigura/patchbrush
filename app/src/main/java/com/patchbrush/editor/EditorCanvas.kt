@@ -159,7 +159,7 @@ fun EditorCanvas(
         val lineColor = Color(settings.color).copy(alpha = settings.opacity)
         fun DrawScope.scene(zoom: Float = 1f) {
             drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom)
-            if (line != null) drawLinePreview(canvas.view, line, settings.diameterInImage(canvas.view.scale, density), lineColor)
+            if (line != null) drawLinePreview(canvas.view, line, settings.diameterInImage(canvas.view.scale, density, canvas.image), lineColor)
         }
         clipRect { scene() }
         if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
@@ -189,7 +189,7 @@ fun EditorCanvas(
             return@Canvas
         }
         if (!tool.hasBrushSize) return@Canvas
-        val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density) * canvas.view.scale / 2).toFloat())
+        val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density, canvas.image) * canvas.view.scale / 2).toFloat())
         val shape = if (tool == Tool.HEAL) TipShape.ROUND else settings.tipShape
         drawOutline(position, radius, shape)
         if (cursor.touch) {

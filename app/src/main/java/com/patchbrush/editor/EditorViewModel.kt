@@ -495,7 +495,7 @@ class EditorViewModel(
             return
         }
         if (keys.shift && ui.value.tool.hasBrushSize) {
-            shiftPress = ShiftPress(x, y, pressure, eraser, ui.value.settings.size)
+            shiftPress = ShiftPress(x, y, pressure, eraser, ui.value.settings.sizeIn(canvas.image))
             return
         }
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
@@ -509,7 +509,7 @@ class EditorViewModel(
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
             Tool.HEAL -> ui.value.settings.let { s ->
-                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density), s.pressureMask, if (s.showMask) startLayer() else null)
+                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density, canvas.image), s.pressureMask, if (s.showMask) startLayer() else null)
                     .apply { add(p, pressure.toDouble()) }.also(::showMask)
             }
             Tool.RECTANGLE -> {
@@ -756,7 +756,7 @@ class EditorViewModel(
         val settings = ui.value.settings
         // The outline grows by as much as the pointer moved to the right.
         val perPixel = if (settings.sizeMode == SizeMode.SCREEN) 1f / canvas.density else (1 / canvas.view.scale).toFloat()
-        changeSettings(settings.withSize((press.size + dx * perPixel).roundToInt().toFloat().coerceIn(settings.sizes)))
+        changeSettings(settings.withSize((press.size + dx * perPixel).roundToInt().toFloat().coerceIn(settings.sizes(canvas.image))))
     }
 
     /** Starts the stroke of a Shift + click: from the end of the last stroke when there is one, else where it was clicked. */
@@ -793,7 +793,7 @@ class EditorViewModel(
         }
         val k = image.document.width.toDouble() / image.width
         val offset = cloneOffset?.let { Point(it.x * k, it.y * k) } ?: Point(0.0, 0.0)
-        val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density) * k
+        val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density, image) * k
         val selection = canvas.selection
         val settings = ui.value.settings
         val samples = Channel<Sample>(Channel.UNLIMITED)

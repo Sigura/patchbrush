@@ -108,11 +108,28 @@ class EditorStateTest {
     @Test
     fun screenSizedBrushesKeepTheirSizeAtAnyZoom() {
         val screen = ToolSettings(sizeScreen = 60f, sizeMode = SizeMode.SCREEN)
-        assertEquals(60.0, screen.diameterInImage(0.25, 1f) * 0.25, 1e-9)
-        assertEquals(60.0, screen.diameterInImage(8.0, 1f) * 8, 1e-9)
-        assertEquals(180.0, screen.diameterInImage(8.0, 3f) * 8, 1e-9)
-        val image = ToolSettings(sizeImage = 60f, sizeMode = SizeMode.IMAGE)
-        assertEquals(60.0, image.diameterInImage(8.0, 3f), 0.0)
+        assertEquals(60.0, screen.diameterInImage(0.25, 1f, null) * 0.25, 1e-9)
+        assertEquals(60.0, screen.diameterInImage(8.0, 1f, null) * 8, 1e-9)
+        assertEquals(180.0, screen.diameterInImage(8.0, 3f, null) * 8, 1e-9)
+        val image = ToolSettings(sizeImage = 40f, sizeMode = SizeMode.IMAGE)
+        assertEquals(40.0, image.diameterInImage(8.0, 3f, testImage()), 0.0)
+    }
+
+    @Test
+    fun imageSizedBrushesReachATenthOfTheShorterSideAndAtLeast50Px() {
+        val s = ToolSettings(sizeImage = 400f, sizeMode = SizeMode.IMAGE)
+        assertEquals(1f..150f, s.sizes(testImage(2000, 1500)))
+        assertEquals(1f..50f, s.sizes(testImage(640, 480)))
+        assertEquals("a size from a larger image is the largest this one allows", 50.0, s.diameterInImage(1.0, 1f, testImage(640, 480)), 0.0)
+        assertEquals(1f..200f, s.copy(sizeMode = SizeMode.SCREEN).sizes(testImage(640, 480)))
+    }
+
+    @Test
+    fun theSizeSliderReachesEveryWholeSizeAtTheSmallEnd() {
+        for (size in 1..300) assertEquals(size.toFloat(), sliderToSize(sizeToSlider(size.toFloat())))
+        val range = sizeSliderRange(1f..300f)
+        val half = sliderToSize((range.start + range.endInclusive) / 2)
+        assertEquals("half the slider is below 18 px", 17f, half)
     }
 
     @Test

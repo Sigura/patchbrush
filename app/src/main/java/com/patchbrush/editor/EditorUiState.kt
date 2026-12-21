@@ -6,7 +6,9 @@ import com.patchbrush.R
 import core.brush.TipShape
 import core.mask.MaskOp
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -111,27 +113,44 @@ data class ToolSettings(
     val moreOptions: Boolean = false,
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
-    val sizes: ClosedFloatingPointRange<Float> get() = if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else IMAGE_SIZES
+
+    /** In the image, up to a tenth of its shorter side, and at least [SMALLEST_TOP] px. */
+    fun sizes(image: EditorImage?): ClosedFloatingPointRange<Float> =
+        if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else 1f..max(SMALLEST_TOP, (image?.let { min(it.width, it.height) } ?: 0) / 10).toFloat()
+
+    /** [size] as far as `image` allows it. */
+    fun sizeIn(image: EditorImage?) = size.coerceIn(sizes(image))
 
     fun withColor(color: Int) = copy(color = color, recentColors = (listOf(color) + (recentColors - color)).take(RECENT_COLORS))
 
     fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
 
-    /** One step of about 15%, and at least one whole unit. */
-    fun resized(larger: Boolean): ToolSettings {
-        val next = if (larger) max((size * 1.15f).roundToInt(), floor(size).toInt() + 1) else min((size / 1.15f).roundToInt(), ceil(size).toInt() - 1)
-        return withSize(next.toFloat().coerceIn(sizes))
+    /** One notch of the size slider: about 10%, and at least one whole unit. */
+    fun resized(larger: Boolean, image: EditorImage?): ToolSettings {
+        val size = sizeIn(image)
+        val next = if (larger) max((size * STEP).roundToInt(), floor(size).toInt() + 1) else min((size / STEP).roundToInt(), ceil(size).toInt() - 1)
+        return withSize(next.toFloat().coerceIn(sizes(image)))
     }
 
-    /** Brush diameter in image pixels at a zoom of `scale` on a screen with `density` pixels per dp. */
-    fun diameterInImage(scale: Double, density: Float): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen * density / scale else sizeImage.toDouble()
+    /** Brush diameter in pixels of `image` at a zoom of `scale` on a screen with `density` pixels per dp. */
+    fun diameterInImage(scale: Double, density: Float, image: EditorImage?): Double =
+        if (sizeMode == SizeMode.SCREEN) sizeScreen * density / scale else sizeIn(image).toDouble()
 }
 
 private const val RECENT_COLORS = 8
 
 val SCREEN_SIZES = 1f..200f
 
-val IMAGE_SIZES = 1f..500f
+private const val SMALLEST_TOP = 50
+
+private const val STEP = 1.1f
+
+/** Where a size sits on the size slider: equal distances multiply it, so small sizes get as much room as large ones. */
+fun sizeToSlider(size: Float) = ln(size)
+
+fun sliderToSize(position: Float) = exp(position).roundToInt().toFloat()
+
+fun sizeSliderRange(sizes: ClosedFloatingPointRange<Float>) = ln(sizes.start)..ln(sizes.endInclusive)
 
 val PATCH_RADII = 2f..8f
 

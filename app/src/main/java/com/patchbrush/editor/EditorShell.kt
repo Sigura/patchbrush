@@ -698,7 +698,7 @@ private fun CanvasArea(
             return@Box
         }
         if (ui.tool.hasBrushSize) {
-            BrushSizeSlider(ui.settings, actions.changeSettings, bars.align(Alignment.CenterStart), Modifier.focusRequester(sizeFocus).focusProperties { right = canvasFocus })
+            BrushSizeSlider(ui.settings, image, actions.changeSettings, bars.align(Alignment.CenterStart), Modifier.focusRequester(sizeFocus).focusProperties { right = canvasFocus })
         }
         if (canvas.pointer != null || focused && isTelevision) {
             Chip(Modifier.align(Alignment.BottomStart)) { Text(stringResource(remoteHint(canvas, ui.tool)), style = MaterialTheme.typography.labelMedium) }
@@ -830,14 +830,16 @@ private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifi
 
 /** A Material slider turned upright: its left end is at the bottom. */
 @Composable
-private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
+private fun BrushSizeSlider(settings: ToolSettings, image: EditorImage, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
     val name = stringResource(R.string.brush_size)
+    val range = sizeSliderRange(settings.sizes(image))
+    val position = sizeToSlider(settings.sizeIn(image))
     Box(modifier.systemGestureExclusion()) {
         Slider(
-            settings.size,
-            { onChange(settings.withSize(it)) },
+            position,
+            { onChange(settings.withSize(sliderToSize(it))) },
             sliderModifier
-                .sliderKeys(settings.size, settings.sizes, upright = true) { onChange(settings.withSize(it)) }
+                .sliderKeys(position, range, upright = true, step = { onChange(settings.resized(it > 0, image)) }) { onChange(settings.withSize(sliderToSize(it))) }
                 .focusRing()
                 .semantics { contentDescription = name }
                 .graphicsLayer {
@@ -850,7 +852,7 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
                 }
                 .width(200.dp)
                 .height(48.dp),
-            valueRange = settings.sizes,
+            valueRange = range,
         )
     }
 }

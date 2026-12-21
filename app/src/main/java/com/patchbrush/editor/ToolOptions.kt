@@ -64,9 +64,14 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             val unit = if (s.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px
-            ValueSlider(R.string.option_size, s.size, s.sizes, stringResource(unit, s.size.roundToInt())) { onChange(s.withSize(it)) }
+            val image = canvas.image
+            val size = s.sizeIn(image)
+            ValueSlider(
+                R.string.option_size, sizeToSlider(size), sizeSliderRange(s.sizes(image)), stringResource(unit, size.roundToInt()),
+                onStep = { onChange(s.resized(it > 0, image)) },
+            ) { onChange(s.withSize(sliderToSize(it))) }
             Choices(SizeMode.entries, s.sizeMode, { stringResource(it.label) }) { onChange(s.copy(sizeMode = it)) }
-            val inImage = s.diameterInImage(canvas.view.scale, canvas.density)
+            val inImage = s.diameterInImage(canvas.view.scale, canvas.density, image)
             val other = if (s.sizeMode == SizeMode.SCREEN) stringResource(R.string.size_in_image, inImage)
             else stringResource(R.string.size_on_screen, inImage * canvas.view.scale / canvas.density)
             Text(other, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -243,13 +248,14 @@ internal fun ValueSlider(
     range: ClosedFloatingPointRange<Float>,
     text: String,
     steps: Int = 0,
+    onStep: ((Int) -> Unit)? = null,
     onChange: (Float) -> Unit,
 ) {
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
         Slider(
-            value, onChange, Modifier.weight(1f).sliderKeys(value, range, onChange = onChange).focusRing().semantics { contentDescription = name },
+            value, onChange, Modifier.weight(1f).sliderKeys(value, range, step = onStep, onChange = onChange).focusRing().semantics { contentDescription = name },
             valueRange = range, steps = steps,
         )
         Text(text, Modifier.padding(start = 8.dp).width(56.dp), style = MaterialTheme.typography.labelMedium)

@@ -141,7 +141,8 @@ class EditorShellTest {
         rule.onNodeWithContentDescription("Show tool options").performClick()
         val before = ui.settings.size
         rule.onNodeWithContentDescription("Size").performTouchInput { click(Offset(width * 0.8f, -1.5f)) }
-        assertTrue("size stayed $before", ui.settings.size > before + 100)
+        // The slider is logarithmic: 80% of the way is about 70 dp.
+        assertTrue("size stayed $before", ui.settings.size > before * 2)
     }
 
     @Test
@@ -162,7 +163,7 @@ class EditorShellTest {
     @Test
     fun theSizeShowsWhatItIsInTheOtherUnitAtThisZoom() {
         layout = EditorLayout.EXTRA_LARGE
-        ui = ui.copy(settings = ToolSettings(sizeScreen = 24f, sizeImage = 60f, sizeMode = SizeMode.SCREEN))
+        ui = ui.copy(settings = ToolSettings(sizeScreen = 24f, sizeImage = 40f, sizeMode = SizeMode.SCREEN))
         show(Tool.BRUSH)
         rule.waitForIdle()
         zoomTo(4.0)
@@ -170,7 +171,7 @@ class EditorShellTest {
         zoomTo(2.0)
         rule.onNodeWithText("12.0 px in the image at this zoom").assertExists()
         ui = ui.copy(settings = ui.settings.copy(sizeMode = SizeMode.IMAGE))
-        rule.onNodeWithText("120.0 dp on screen at this zoom").assertExists()
+        rule.onNodeWithText("80.0 dp on screen at this zoom").assertExists()
     }
 
     @Test

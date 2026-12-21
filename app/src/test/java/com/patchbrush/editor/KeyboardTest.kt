@@ -322,26 +322,27 @@ class KeyboardTest {
     @Test
     fun bracketsResizeTheBrushInItsUnit() {
         show(Tool.BRUSH)
-        model.changeSettings(ui.settings.copy(sizeMode = SizeMode.IMAGE, sizeImage = 100f, sizeScreen = 20f))
+        model.changeSettings(ui.settings.copy(sizeMode = SizeMode.IMAGE, sizeImage = 40f, sizeScreen = 20f))
         rule.waitForIdle()
         press(Key.RightBracket)
-        assertEquals(115f, ui.settings.sizeImage)
+        assertEquals(44f, ui.settings.sizeImage)
         assertEquals(20f, ui.settings.sizeScreen)
         model.changeSettings(ui.settings.copy(sizeMode = SizeMode.SCREEN))
         rule.waitForIdle()
         press(Key.LeftBracket)
-        assertEquals(17f, ui.settings.sizeScreen)
-        assertEquals(115f, ui.settings.sizeImage)
+        assertEquals(18f, ui.settings.sizeScreen)
+        assertEquals(44f, ui.settings.sizeImage)
     }
 
     @Test
     fun everyBrushSizeCanBeReachedAndLeft() {
         for (mode in SizeMode.entries) {
             var s = ToolSettings(sizeMode = mode).withSize(1f)
-            assertEquals(1f, s.resized(larger = false).size)
-            while (s.size < s.sizes.endInclusive) s = s.resized(larger = true).also { assertTrue("${s.size}", it.size > s.size) }
-            assertEquals(s.sizes.endInclusive, s.resized(larger = true).size)
-            while (s.size > 1f) s = s.resized(larger = false).also { assertTrue("${s.size}", it.size < s.size) }
+            val image = testImage(2000, 1500)
+            assertEquals(1f, s.resized(larger = false, image).size)
+            while (s.size < s.sizes(image).endInclusive) s = s.resized(larger = true, image).also { assertTrue("${s.size}", it.size > s.size) }
+            assertEquals(s.sizes(image).endInclusive, s.resized(larger = true, image).size)
+            while (s.size > 1f) s = s.resized(larger = false, image).also { assertTrue("${s.size}", it.size < s.size) }
         }
     }
 

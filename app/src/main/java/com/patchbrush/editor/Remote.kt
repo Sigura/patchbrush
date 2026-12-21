@@ -105,16 +105,25 @@ class RemoteKeys(private val canvas: CanvasState, private val input: ToolInput) 
 
 /**
  * The arrows along a slider change it, which Material leaves out; the other two go on to the next
- * control. One press is 1%, or one unit of a longer range, and a held key speeds up.
+ * control. One press is 1%, or one unit of a longer range, and a held key speeds up. `step`, when
+ * given, takes a press instead, with +1 or -1.
  */
-internal fun Modifier.sliderKeys(value: Float, range: ClosedFloatingPointRange<Float>, upright: Boolean = false, onChange: (Float) -> Unit) =
+internal fun Modifier.sliderKeys(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    upright: Boolean = false,
+    step: ((Int) -> Unit)? = null,
+    onChange: (Float) -> Unit,
+) =
     onKeyEvent { event ->
         val sign = when (event.key) {
             if (upright) Key.DirectionUp else Key.DirectionRight -> 1
             if (upright) Key.DirectionDown else Key.DirectionLeft -> -1
             else -> return@onKeyEvent false
         }
-        if (event.type == KeyEventType.KeyDown) {
+        if (event.type == KeyEventType.KeyDown && step != null) {
+            step(sign)
+        } else if (event.type == KeyEventType.KeyDown) {
             val unit = if (range.endInclusive - range.start <= 1f) 0.01f else 1f
             onChange((value + sign * unit * (1 + event.nativeKeyEvent.repeatCount / 4)).coerceIn(range))
         }

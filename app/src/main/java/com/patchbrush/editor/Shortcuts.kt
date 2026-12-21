@@ -206,8 +206,8 @@ class ShortcutKeys(
             }
             Shortcut.NUDGE -> nudge(key, 1)
             Shortcut.NUDGE_FAR -> nudge(key, 10)
-            Shortcut.SMALLER_BRUSH -> actions.changeSettings(ui.settings.resized(larger = false))
-            Shortcut.LARGER_BRUSH -> actions.changeSettings(ui.settings.resized(larger = true))
+            Shortcut.SMALLER_BRUSH -> actions.changeSettings(ui.settings.resized(larger = false, canvas.image))
+            Shortcut.LARGER_BRUSH -> actions.changeSettings(ui.settings.resized(larger = true, canvas.image))
             Shortcut.FIT -> canvas.fit()
             Shortcut.ACTUAL_SIZE -> canvas.zoomBy((1 / canvas.view.scale).toFloat())
             Shortcut.ZOOM_IN -> canvas.zoomBy(ZOOM_STEP)
