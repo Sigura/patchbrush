@@ -147,6 +147,17 @@ class EditorShellTest {
     }
 
     @Test
+    fun theMenuShowsTheLicenceAndWhereToGetTheSource() {
+        show()
+        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithText("About Patchbrush").performScrollTo().performClick()
+        rule.onNodeWithText("GNU General Public License, version 3 or any later version", substring = true).assertExists()
+        rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertExists()
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun backAsksOnlyWhenThereAreUnsavedChanges() {
         show()
         rule.onNodeWithContentDescription("Back").performClick()

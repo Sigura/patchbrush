@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.patchbrush.R
+import com.patchbrush.editor.AboutDialog
 
 private val ACCESS = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
@@ -99,6 +100,8 @@ fun TvStart(
     if (!allowed) return AccessPanel(safeArea) { allowed = it }
 
     var leftFolder by rememberSaveable { mutableStateOf<Long?>(null) }
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
+    if (aboutOpen) AboutDialog { aboutOpen = false }
     val goBack: () -> Unit = {
         if (folder != null) {
             leftFolder = folder
@@ -134,14 +137,14 @@ fun TvStart(
                 Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleMedium)
             }
             else -> Column {
-                if (folder != null || onLeave != null) {
-                    Row(Modifier.padding(safeArea).padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
-                        if (onLeave != null) OutlinedButton(goBack, Modifier.tvFocus()) { Text(stringResource(R.string.back)) }
-                        if (folder != null) {
-                            Button({ onReview(folder) }, Modifier.tvFocus()) {
-                                Text(stringResource(if (started) R.string.review_continue else R.string.review_start))
-                            }
+                Row(Modifier.padding(safeArea).padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+                    if (onLeave != null) OutlinedButton(goBack, Modifier.tvFocus()) { Text(stringResource(R.string.back)) }
+                    if (folder != null) {
+                        Button({ onReview(folder) }, Modifier.tvFocus()) {
+                            Text(stringResource(if (started) R.string.review_continue else R.string.review_start))
                         }
+                    } else {
+                        OutlinedButton({ aboutOpen = true }, Modifier.tvFocus()) { Text(stringResource(R.string.about)) }
                     }
                 }
                 TileGrid(library, shown, if (folder == null) leftFolder ?: lastViewed else lastViewed, safeArea)

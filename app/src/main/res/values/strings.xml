@@ -146,6 +146,13 @@
 
     <string name="close">Close</string>
     <string name="shortcuts">Keyboard shortcuts</string>
+    <string name="about">About Patchbrush</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_licence">Patchbrush is free software: you can share it and change it under the GNU General Public License, version 3 or any later version. It comes with no warranty.</string>
+    <string name="about_source">Source code: %1$s</string>
+    <string name="about_licence_text">Text of the licence: %1$s</string>
+    <string name="source_url" translatable="false">https://github.com/Sigura/patchbrush</string>
+    <string name="licence_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.html</string>
     <string name="shortcuts_tools">Tools</string>
     <string name="shortcuts_edit">Edit</string>
     <string name="shortcuts_view">View</string>

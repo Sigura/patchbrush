@@ -118,6 +118,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -236,6 +237,7 @@ fun EditorShell(
     var stripOpen by rememberSaveable { mutableStateOf(false) }
     var helpOpen by rememberSaveable { mutableStateOf(false) }
     var openByDefaultHelp by rememberSaveable { mutableStateOf(false) }
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val canvasFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     var canvasFocused by remember { mutableStateOf(false) }
@@ -278,7 +280,7 @@ fun EditorShell(
                 scaleY = scaleX
             },
         ) {
-            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen, { openByDefaultHelp = true }) { helpOpen = true }
+            EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen, { openByDefaultHelp = true }, { aboutOpen = true }) { helpOpen = true }
             // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
             Box(Modifier.weight(1f)) {
                 Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -354,6 +356,7 @@ fun EditorShell(
     SaveStepDialog(ui.saveStep, canvas.image, actions)
     if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null)) { helpOpen = false }
     if (openByDefaultHelp) OpenByDefaultDialog { openByDefaultHelp = false }
+    if (aboutOpen) AboutDialog { aboutOpen = false }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
     ui.offered?.let {
@@ -365,7 +368,7 @@ fun EditorShell(
 @Composable
 private fun EditorTopBar(
     ui: EditorUiState, canvas: CanvasState, labels: Boolean, actions: EditorActions, confirmThen: (() -> Unit) -> Unit,
-    onOpenByDefault: () -> Unit, onHelp: () -> Unit,
+    onOpenByDefault: () -> Unit, onAbout: () -> Unit, onHelp: () -> Unit,
 ) {
     val press = remember { MutableInteractionSource() }
     val comparing by press.collectIsPressedAsState()
@@ -403,6 +406,7 @@ private fun EditorTopBar(
                     actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
                     MenuItem(R.string.open_by_default, true) { menuOpen = false; onOpenByDefault() }
                     MenuItem(R.string.shortcuts, true) { menuOpen = false; onHelp() }
+                    MenuItem(R.string.about, true) { menuOpen = false; onAbout() }
                 }
             }
         },
@@ -860,6 +864,31 @@ private fun OpenByDefaultDialog(onClose: () -> Unit) {
                 for (text in listOf(R.string.open_by_default_choose, R.string.open_by_default_clear, R.string.open_by_default_share)) {
                     // Without a pointer, the focus is what scrolls the text.
                     Text(stringResource(text), Modifier.focusRing().focusable())
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+@Composable
+internal fun AboutDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.about)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val texts = listOf(
+                    stringResource(R.string.about_version, version),
+                    stringResource(R.string.about_licence),
+                    stringResource(R.string.about_source, stringResource(R.string.source_url)),
+                    stringResource(R.string.about_licence_text, stringResource(R.string.licence_url)),
+                )
+                for (text in texts) {
+                    // Without a pointer, the focus is what scrolls the text.
+                    Text(text, Modifier.focusRing().focusable())
                 }
             }
         },
