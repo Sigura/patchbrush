@@ -9,7 +9,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -60,8 +59,8 @@ class TwoScreensTest {
         rule.waitForIdle()
         // The options of the tool take room from the canvas, so the tool stays the same while the view is compared.
         rule.onNodeWithTag("tool-${Tool.BRUSH.name}").performScrollTo().performClick()
-        // On a phone, Brush first offers to pick a colour from the image.
-        rule.onNodeWithText("Skip").performClick()
+        // Brush first offers to pick a colour from the image, unless an earlier test in this process stored that it should not.
+        model.skipColorPick()
         rule.waitForIdle()
         val onPhone = model.canvas.view
 

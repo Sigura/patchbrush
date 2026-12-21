@@ -107,6 +107,22 @@ class EditorShellTest {
     }
 
     @Test
+    fun theToolbarCanBeReorderedAndToolsHidden() {
+        show()
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("Edit toolbar").performClick()
+        rule.onNodeWithContentDescription("Move Brush up").performClick()
+        rule.onNodeWithContentDescription("Show Wet").performClick()
+        rule.onNodeWithText("Close").performClick()
+
+        assertEquals(listOf(RailItem.BRUSH, RailItem.HEAL), ui.settings.railOrder.take(2))
+        rule.onNodeWithTag("tool-WET").assertDoesNotExist()
+        val brush = rule.onNodeWithTag("tool-BRUSH").fetchSemanticsNode().boundsInRoot.left
+        val heal = rule.onNodeWithTag("tool-HEAL").fetchSemanticsNode().boundsInRoot.left
+        assertTrue("Brush comes first", brush < heal)
+    }
+
+    @Test
     fun controlsAreAtLeast48DpAndNamed() {
         show()
         val interactive = hasClickAction() or SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)

@@ -87,14 +87,15 @@ class EditorStateTest {
 
     @Test
     fun toolSettingsAreStored() = runBlocking {
-        val store = testStore()
+        val store = testStore(pickOnSelect = true)
         assertEquals(ToolSettings(), store.load())
         val changed = ToolSettings(
             sizeScreen = 12f, sizeImage = 34f, sizeMode = SizeMode.IMAGE, hardness = 0.1f, opacity = 0.2f, flow = 0.3f,
             spacing = 0.4f, pressureSize = false, pressureFlow = true, wetness = 0.6f, mix = 0.7f, cloneMerged = true,
             color = 0xFF123456.toInt(), recentColors = listOf(0xFF123456.toInt(), -1), sampleSize = 5, tolerance = 99, cropRatio = CropRatio.R16_9, cropSnap = 64,
             searchArea = SearchArea.WIDE, patchRadius = 7, healStrength = 0.65f, autoApply = false, showMask = false,
-            quality = 70, hdrNoticeSeen = true, moreOptions = true,
+            quality = 70, hdrNoticeSeen = true, moreOptions = true, pickOnSelect = false,
+            railOrder = ToolSettings().withRailItemMoved(RailItem.HEAL, 1).railOrder, railHidden = setOf(RailItem.WET, RailItem.PAN),
         )
         val model = testModel(store = store)
         waitFor("settings load") { runBlocking { store.load() } == ToolSettings() }
@@ -103,6 +104,16 @@ class EditorStateTest {
             model.changeSettings(changed)
             runBlocking { store.load() } == changed
         }
+    }
+
+    @Test
+    fun railButtonsSwapWithTheirNeighbourAndStayPutAtTheEnds() {
+        val s = ToolSettings()
+        assertEquals(listOf(RailItem.BRUSH, RailItem.HEAL, RailItem.LINE), s.withRailItemMoved(RailItem.HEAL, 1).railOrder.take(3))
+        assertEquals(s, s.withRailItemMoved(RailItem.HEAL, -1))
+        assertEquals(s, s.withRailItemMoved(RailItem.PAN, 1))
+        assertEquals(setOf(RailItem.CLONE), s.withRailItemShown(RailItem.CLONE, false).railHidden)
+        assertEquals(s, s.withRailItemShown(RailItem.CLONE, false).withRailItemShown(RailItem.CLONE, true))
     }
 
     @Test

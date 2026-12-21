@@ -56,6 +56,10 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             hdrNoticeSeen = p[HDR_NOTICE_SEEN] ?: d.hdrNoticeSeen,
             gestureHintSeen = p[GESTURE_HINT_SEEN] ?: d.gestureHintSeen,
             moreOptions = p[MORE_OPTIONS] ?: d.moreOptions,
+            pickOnSelect = p[PICK_ON_SELECT] ?: d.pickOnSelect,
+            // Buttons added in a later version join at the end.
+            railOrder = p[RAIL_ORDER]?.let { saved -> railItems(saved).let { it + (RailItem.entries - it.toSet()) } } ?: d.railOrder,
+            railHidden = p[RAIL_HIDDEN]?.let { railItems(it).toSet() } ?: d.railHidden,
         )
     }
 
@@ -91,8 +95,13 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[HDR_NOTICE_SEEN] = s.hdrNoticeSeen
             it[GESTURE_HINT_SEEN] = s.gestureHintSeen
             it[MORE_OPTIONS] = s.moreOptions
+            it[PICK_ON_SELECT] = s.pickOnSelect
+            it[RAIL_ORDER] = s.railOrder.joinToString(",") { item -> item.name }
+            it[RAIL_HIDDEN] = s.railHidden.joinToString(",") { item -> item.name }
         }
     }
+
+    private fun railItems(names: String) = names.split(',').mapNotNull { name -> RailItem.entries.find { it.name == name } }
 
     private companion object {
         val SIZE_SCREEN_PX = floatPreferencesKey("size_screen")
@@ -126,5 +135,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val HDR_NOTICE_SEEN = booleanPreferencesKey("hdr_notice_seen")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
         val MORE_OPTIONS = booleanPreferencesKey("more_options")
+        val PICK_ON_SELECT = booleanPreferencesKey("pick_on_select")
+        val RAIL_ORDER = stringPreferencesKey("rail_order")
+        val RAIL_HIDDEN = stringPreferencesKey("rail_hidden")
     }
 }

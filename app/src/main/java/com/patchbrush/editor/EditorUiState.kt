@@ -41,6 +41,12 @@ enum class Tool(@param:StringRes val label: Int, val hasBrushSize: Boolean = fal
     val picksColorFirst: Boolean get() = this == BRUSH || this == LINE || this == WET
 }
 
+/** A button of the tool rail. Select stands for Rectangle, Lasso and Wand, and shows the one used last. */
+enum class RailItem(val tool: Tool?) {
+    HEAL(Tool.HEAL), BRUSH(Tool.BRUSH), LINE(Tool.LINE), ERASER(Tool.ERASER), WET(Tool.WET), CLONE(Tool.CLONE),
+    EYEDROPPER(Tool.EYEDROPPER), SELECT(null), CROP(Tool.CROP), MOVE(Tool.MOVE), PAN(Tool.PAN),
+}
+
 enum class SizeMode(@param:StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
 
 /** How far around the hole Smart Patch looks for material, as a share of the hole's longer side. */
@@ -111,6 +117,10 @@ data class ToolSettings(
     val gestureHintSeen: Boolean = false,
     /** The tool options show the settings that are seldom changed. */
     val moreOptions: Boolean = false,
+    /** Choosing Brush, Line or Wet, even again, starts by picking a colour from the image. */
+    val pickOnSelect: Boolean = true,
+    val railOrder: List<RailItem> = RailItem.entries,
+    val railHidden: Set<RailItem> = emptySet(),
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
 
@@ -122,6 +132,16 @@ data class ToolSettings(
     fun sizeIn(image: EditorImage?) = size.coerceIn(sizes(image))
 
     fun withColor(color: Int) = copy(color = color, recentColors = (listOf(color) + (recentColors - color)).take(RECENT_COLORS))
+
+    /** Swaps `item` with its neighbour `by` places away; at an end nothing moves. */
+    fun withRailItemMoved(item: RailItem, by: Int): ToolSettings {
+        val from = railOrder.indexOf(item)
+        val to = from + by
+        if (to !in railOrder.indices) return this
+        return copy(railOrder = railOrder.toMutableList().apply { this[from] = this[to]; this[to] = item })
+    }
+
+    fun withRailItemShown(item: RailItem, shown: Boolean) = copy(railHidden = if (shown) railHidden - item else railHidden + item)
 
     fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
 
@@ -189,10 +209,8 @@ data class EditorUiState(
     /** An image another app sent while this one has unsaved changes. */
     val offered: Uri? = null,
     val message: Message? = null,
-    /** Brush and Wet start by picking a colour from the image, as the window is a phone's. */
-    val pickFirst: Boolean = false,
-    /** A colour was picked, chosen or skipped since the image was opened. */
-    val colorChosen: Boolean = false,
+    /** The window is a phone's, where touch gestures are worth a hint. */
+    val compact: Boolean = false,
     /** The next tap on the image picks a colour instead of painting. */
     val pickingColor: Boolean = false,
 )

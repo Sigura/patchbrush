@@ -178,7 +178,7 @@ class EditorViewModel(
         saved.get<Uri>(KEY_URI)?.let { open(it, savedView) }
         viewModelScope.launch {
             var synced = store.load()
-            state.update { it.copy(settings = synced) }
+            state.update { it.copy(settings = synced, pickingColor = it.pickingColor && synced.pickOnSelect) }
             settingsLoaded = true
             offerGestureHint()
             // Both flows only tell that something changed, here or in another window. Reading the store again
@@ -225,7 +225,7 @@ class EditorViewModel(
                 resetCrop()
                 state.update {
                     val message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null
-                    it.copy(message = message, selectionPresent = false, colorChosen = false, pickingColor = it.pickFirst && it.tool.picksColorFirst)
+                    it.copy(message = message, selectionPresent = false, pickingColor = it.picksFirst(it.tool))
                 }
                 offerGestureHint()
                 showHistory(image)
@@ -305,14 +305,15 @@ class EditorViewModel(
 
     fun selectTool(tool: Tool) {
         saved[KEY_TOOL] = tool.name
-        state.update { it.copy(tool = tool, pickingColor = it.picksFirst(tool)) }
+        // Choosing Clone, even again, makes the next tap set its source.
+        state.update { it.copy(tool = tool, pickingColor = it.picksFirst(tool), settingCloneSource = tool == Tool.CLONE) }
         resetCrop()
     }
 
-    private fun EditorUiState.picksFirst(tool: Tool) = pickFirst && !colorChosen && tool.picksColorFirst
+    private fun EditorUiState.picksFirst(tool: Tool) = settings.pickOnSelect && tool.picksColorFirst
 
-    fun setPickFirst(on: Boolean) {
-        state.update { it.copy(pickFirst = on, pickingColor = on && !it.colorChosen && it.tool.picksColorFirst) }
+    fun setCompact(on: Boolean) {
+        state.update { it.copy(compact = on) }
         offerGestureHint()
     }
 
@@ -321,7 +322,7 @@ class EditorViewModel(
     /** Once, on a phone, when an image is open and no other message is showing. */
     private fun offerGestureHint() {
         val ui = ui.value
-        if (!settingsLoaded || !ui.pickFirst || ui.settings.gestureHintSeen || canvas.image == null || ui.message != null) return
+        if (!settingsLoaded || !ui.compact || ui.settings.gestureHintSeen || canvas.image == null || ui.message != null) return
         changeSettings(ui.settings.copy(gestureHintSeen = true))
         state.update { it.copy(message = Message(R.string.gesture_hint, MessageAction.GESTURES)) }
     }
@@ -329,12 +330,14 @@ class EditorViewModel(
     /** The next tap on the image picks the colour. */
     fun startColorPick() = state.update { it.copy(pickingColor = true) }
 
-    fun skipColorPick() = state.update { it.copy(colorChosen = true, pickingColor = false) }
+    fun skipColorPick() = state.update { it.copy(pickingColor = false) }
 
     fun changeSettings(settings: ToolSettings) {
         val ratio = ui.value.settings.cropRatio
         state.update {
-            if (settings.color == it.settings.color) it.copy(settings = settings) else it.copy(settings = settings, colorChosen = true, pickingColor = false)
+            val switchedOff = it.settings.pickOnSelect && !settings.pickOnSelect
+            val picking = it.pickingColor && settings.color == it.settings.color && !switchedOff
+            it.copy(settings = settings, pickingColor = picking)
         }
         if (settings.cropRatio != ratio) resetCrop()
     }
@@ -722,7 +725,7 @@ class EditorViewModel(
             val color = withContext(Dispatchers.Default) { image.colorAt(p, ui.value.settings.sampleSize) }
             if (color == null) return@launch
             changeSettings(ui.value.settings.withColor(color))
-            state.update { it.copy(colorChosen = true, pickingColor = false) }
+            state.update { it.copy(pickingColor = false) }
         }
     }
 

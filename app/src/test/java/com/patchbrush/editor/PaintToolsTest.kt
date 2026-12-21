@@ -229,12 +229,15 @@ class PaintToolsTest {
     }
 
     @Test
-    fun cloneNeedsASourceAndKeepsItsDistance() {
+    fun choosingCloneSetsTheSourceWithTheFirstTapAndTheDistanceStays() {
         for (x in 0 until 40) for (y in 0 until 40) image.bitmap.setPixel(x, y, 0xFF000000.toInt() or (x * 6 shl 8) or y * 6)
         show(Tool.CLONE)
+        assertTrue(model.ui.value.settingCloneSource)
+        rule.onNodeWithText("Set source").performClick()
         tap(200, 200)
         assertEquals(R.string.clone_needs_source, model.ui.value.message?.text)
-        rule.onNodeWithText("Set source").performClick()
+        model.selectTool(Tool.HEAL)
+        model.selectTool(Tool.CLONE)
         tap(20, 20)
         assertNotNull(canvas.cloneSource)
         assertFalse(model.ui.value.settingCloneSource)
@@ -251,7 +254,6 @@ class PaintToolsTest {
     @Test
     fun aPinchDoesNotFixTheCloneDistance() {
         show(Tool.CLONE)
-        rule.onNodeWithText("Set source").performClick()
         tap(30, 30)
         val source = canvas.cloneSource
         // Further than the touch slop: a shorter pinch is a two-finger tap, which undoes.

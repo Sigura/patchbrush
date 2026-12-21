@@ -70,7 +70,7 @@ class LargeImageTest {
         }
     }
 
-    private val settings = ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, color = Color.RED)
+    private val settings = ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, color = Color.RED, pickOnSelect = false)
 
     private fun modelOf(file: File, limits: ImageLimits) = testModel(
         PatchMatchInpainter(),

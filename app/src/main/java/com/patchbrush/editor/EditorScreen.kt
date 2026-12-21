@@ -143,7 +143,7 @@ fun EditorScreen(
         declineOffer = model::declineOffer,
         cancelFill = model::cancelFill,
         errorLog = model.errors,
-        setPickFirst = model::setPickFirst,
+        setCompact = model::setCompact,
         startColorPick = model::startColorPick,
         skipColorPick = model::skipColorPick,
         applyMask = model::applyMask,

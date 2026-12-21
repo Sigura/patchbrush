@@ -14,15 +14,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,6 +124,7 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             }
             TextButton({ picking = true }, Modifier.hand()) { Text(stringResource(R.string.other_color)) }
             if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
+            if (tool.picksColorFirst) Toggle(R.string.option_pick_on_select, s.pickOnSelect) { onChange(s.copy(pickOnSelect = it)) }
         }
         if (!tool.hasBrushSize && !tool.selects && !tool.usesColor) return@Column
         val more = s.moreOptions
@@ -292,6 +299,45 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
         },
         confirmButton = { TextButton({ onPick(chosen); onClose() }, Modifier.hand()) { Text(stringResource(R.string.use_color)) } },
         dismissButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Each button can be hidden and moved; changes apply at once. */
+@Composable
+internal fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.edit_toolbar)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                s.railOrder.forEachIndexed { i, item ->
+                    val tool = item.tool
+                    val name = stringResource(tool?.label ?: R.string.tool_select)
+                    val shown = item !in s.railHidden
+                    Row(Modifier.testTag("toolbar-${item.name}"), verticalAlignment = Alignment.CenterVertically) {
+                        val show = stringResource(R.string.toolbar_show, name)
+                        // The last button stays, so the rail never goes empty.
+                        val last = shown && s.railHidden.size == s.railOrder.size - 1
+                        Checkbox(shown, { onChange(s.withRailItemShown(item, it)) }, Modifier.hand().semantics { contentDescription = show }, enabled = !last)
+                        Icon((tool ?: Tool.RECTANGLE).icon, null, Modifier.padding(end = 8.dp))
+                        Text(name, Modifier.weight(1f))
+                        TipIconButton(Icons.Outlined.ArrowUpward, stringResource(R.string.toolbar_move_up, name), enabled = i > 0) {
+                            onChange(s.withRailItemMoved(item, -1))
+                        }
+                        TipIconButton(Icons.Outlined.ArrowDownward, stringResource(R.string.toolbar_move_down, name), enabled = i < s.railOrder.lastIndex) {
+                            onChange(s.withRailItemMoved(item, 1))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        dismissButton = {
+            val d = ToolSettings()
+            TextButton({ onChange(s.copy(railOrder = d.railOrder, railHidden = d.railHidden)) }, Modifier.hand()) {
+                Text(stringResource(R.string.toolbar_reset))
+            }
+        },
     )
 }
 

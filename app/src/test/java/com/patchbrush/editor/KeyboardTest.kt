@@ -82,7 +82,7 @@ class KeyboardTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val inpainter = CountingInpainter()
-    private val store = testStore().also { runBlocking { it.save(ToolSettings(tolerance = 50)) } }
+    private val store = testStore().also { runBlocking { it.save(ToolSettings(tolerance = 50, pickOnSelect = false)) } }
     private val model = testModel(inpainter, store = store)
     private val canvas get() = model.canvas
     private val ui get() = model.ui.value

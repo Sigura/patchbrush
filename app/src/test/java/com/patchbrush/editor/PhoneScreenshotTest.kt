@@ -35,7 +35,7 @@ class PhoneScreenshotTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val model = testModel()
+    private val model = testModel(store = testStore(pickOnSelect = true))
     private val canvas get() = model.canvas
 
     private fun show(tool: Tool, image: Boolean = true, recent: List<RecentImage> = emptyList()) {
@@ -51,7 +51,7 @@ class PhoneScreenshotTest {
                         applyMask = model::applyMask, clearMask = model::clearMask, fillSelection = model::fillSelection,
                         deselect = model::deselect, setSelectionMode = model::setSelectionMode, clearSelection = model::clearSelection,
                         invertSelection = model::invertSelection, selectAll = model::selectAll, messageShown = model::messageShown,
-                        setPickFirst = model::setPickFirst, startColorPick = model::startColorPick, skipColorPick = model::skipColorPick,
+                        setCompact = model::setCompact, startColorPick = model::startColorPick, skipColorPick = model::skipColorPick,
                         recentImages = { recent }, recentThumbnail = { _, _ -> picture.bitmap },
                     ))
                 }

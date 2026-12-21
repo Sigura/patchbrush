@@ -120,6 +120,12 @@
     <string name="use_color">Use color</string>
     <string name="pick_color_hint">Tap the image to pick a color</string>
     <string name="pick_color">Pick a color from the image</string>
+    <string name="option_pick_on_select">Pick a color when choosing the tool</string>
+    <string name="edit_toolbar">Edit toolbar</string>
+    <string name="toolbar_show">Show %1$s</string>
+    <string name="toolbar_move_up">Move %1$s up</string>
+    <string name="toolbar_move_down">Move %1$s down</string>
+    <string name="toolbar_reset">Reset</string>
     <string name="skip">Skip</string>
     <string name="color_hue">Hue</string>
     <string name="color_saturation">Saturation</string>
