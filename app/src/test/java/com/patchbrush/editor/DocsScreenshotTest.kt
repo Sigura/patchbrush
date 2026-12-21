@@ -161,10 +161,10 @@ class DocsScreenshotTest {
     }
 }
 
-private fun wireY(x: Int) = 120 - x / 12 + (x - 300) * (x - 300) / 3000
+internal fun wireY(x: Int) = 120 - x / 12 + (x - 300) * (x - 300) / 3000
 
 /** Sky, sun, hills and a wire across the sky to remove. */
-private fun landscape(width: Int = 600, height: Int = 400): EditorImage {
+internal fun landscape(width: Int = 600, height: Int = 400): EditorImage {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val c = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
