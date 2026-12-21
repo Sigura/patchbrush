@@ -1,0 +1,57 @@
+# The editor
+
+[Back to the README](../../README.md)
+
+## Layout
+
+The layout follows the width of the window, not the type of device. A phone turned sideways, a tablet in split screen and a desktop window that is resized all switch layout at the same widths.
+
+| Window width | Tools | Tool options | Layers |
+| --- | --- | --- | --- |
+| Under 600 dp | Bar at the bottom | Strip above the bar, opened with "Show tool options" | A sheet opened from the strip |
+| 600 to 839 dp | Rail on the left | Strip under the image | A pane next to the image, opened from the strip |
+| 840 to 1599 dp | Rail on the left | Pane on the right | In the same pane, below the options |
+| 1600 dp and wider | Rail on the left | Pane on the right | A pane of its own |
+
+On a foldable that is half open, the image goes on one half and the controls on the other.
+
+| Phone | Tablet |
+| --- | --- |
+| ![Brush options on a phone](../images/editor-phone.png) | ![A rectangle selection on a tablet](../images/selection.png) |
+
+The top bar holds Back, Undo, Redo, Compare and the save menu (the disk icon). Hold Compare to see the image as it was opened.
+
+## Tools
+
+| Tool | Key | What it does |
+| --- | --- | --- |
+| Pan | H | Moves the image. Any tool pans with two fingers, the middle mouse button or Space + drag |
+| Brush | B | Paints with size, hardness, opacity, flow and spacing. Pen pressure can set size and flow |
+| Eraser | E | Makes pixels transparent, with the brush options |
+| Wet | R | Smudges the colours that are there and mixes in the brush colour (wetness and mix) |
+| Clone | S | Copies from a source point. Tap "Set source" or Alt + click to set it |
+| Heal | J | Smart Patch: fills what you paint over. See [Smart Patch](smart-patch.md) |
+| Eyedropper | I | Picks a colour from 1, 3 × 3 or 5 × 5 pixels and keeps recent colours |
+| Crop | C | Crops to a free frame, the original ratio, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 or 9:16, with sizes that can snap to multiples of 8 or 64. Also rotates and flips the image |
+| Move | V | Moves and scales the active layer. Arrow keys move it by 1 px, Shift + arrows by 10 px |
+| Rectangle select | M | Selects a rectangle |
+| Lasso | L | Selects a freehand shape |
+| Wand | W | Selects touching pixels of a similar colour, with a tolerance |
+
+Brush size is set in screen dp (the same on screen at any zoom) or in image pixels. `[` and `]` change it.
+
+Selections combine with Replace, Add or Subtract; Shift adds and Alt subtracts with a mouse. With a selection, painting stays inside it, and the options offer Fill (Smart Patch), Clear (to transparent), Invert, All and Deselect.
+
+![The crop frame at 16:9 on a tablet](../images/crop.png)
+
+## Layers
+
+A photo opens as one layer named Background. An image pasted from the clipboard or dropped from another app becomes a new layer. The layers list can show or hide each layer, move it up or down, merge it down and delete it, and has Cut, Copy and Paste image. Dragging a layer out of the list hands it to another app as a PNG.
+
+## Opening images
+
+- From the save menu: "Open image" (the Photo Picker), "Open from Files" and "Browse and review folders".
+- From another app: Patchbrush appears under Open with, Edit with and Share for PNG, JPEG and WebP images. "Open photos with Patchbrush" in the save menu explains how to make it the default.
+- When an image arrives while another one has unsaved changes, the editor asks whether to save, discard or keep working.
+- On a desktop, or in a window wider than 600 dp, "Open in new window" (Ctrl + N) opens another image next to the first.
+- An image too large for the memory of the device opens at a smaller size. The original stays as it is, and the result can be saved as a new file.

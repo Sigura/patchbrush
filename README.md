@@ -1,0 +1,57 @@
+# Patchbrush
+
+A raster image editor for Android with layers, brushes, selections, crop and Smart Patch: paint over a wire, a scratch or a logo and it is rebuilt from its surroundings. One APK runs on phones, tablets, foldables, Chromebooks, Samsung DeX and Android TV, with touch, pen, mouse, keyboard or a TV remote.
+
+![The editor in a wide window, with a wire marked for Smart Patch](docs/images/editor-desktop.png)
+
+## Contents
+
+- [The editor](docs/guide/editor.md): screen layouts, tools, layers, opening images
+- [Smart Patch](docs/guide/smart-patch.md): removing objects with the Heal tool or a selection
+- [Touch, pen, mouse and keyboard](docs/guide/input.md): gestures and shortcuts
+- [Saving and recovery](docs/guide/saving.md): where files go, formats, unsaved changes, the crash screen
+- [Android TV](docs/guide/tv.md): the TV start screen, viewer and folder review
+- [Testing on a device](docs/TESTING.md) and the [project brief](docs/BRIEF.md) with the milestones
+
+## Install
+
+There is no store release yet. Build the APK yourself (below) and install it with a USB or Wi-Fi debugging connection:
+
+```bash
+adb install -r release/patchbrush-debug.apk
+```
+
+`./build-apk.sh --install` builds and installs in one step.
+
+## Build
+
+You need JDK 17 or newer and an Android SDK with platform 37 (`ANDROID_HOME` set, or the SDK in a usual place).
+
+```bash
+./build-apk.sh                       # debug APK in release/patchbrush-debug.apk
+./build-apk.sh --variant release     # minified APK, signed with the debug key for now
+./build-apk.sh --help                # all options
+```
+
+`build-apk.sh` finds Java and the SDK on its own and says how to install them when they are missing.
+
+## Develop
+
+```bash
+scripts/check.sh               # core tests, app tests and lint: run before calling work done
+scripts/core-tests.sh          # core tests with only a JDK and curl, no Android SDK
+./gradlew :core:test --tests '*InpaintTest'   # one test class
+scripts/docs-screenshots.sh    # renders the pictures in docs/images
+```
+
+The code is in three modules:
+
+- `core`: pure Kotlin with no Android imports: Smart Patch, masks, brush dabs, layer maths, the document model and undo. Tested on the JVM.
+- `app`: the Compose UI and Android input and output.
+- `migan`: optional neural fill and tap-to-select models, used only by test screens in debug builds.
+
+The pictures in `docs/images` are rendered by `DocsScreenshotTest` and `TvModeTest` in Robolectric, so they show the current UI without a device.
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](LICENSE).
