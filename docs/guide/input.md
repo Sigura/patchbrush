@@ -12,7 +12,8 @@ Every action works by touch, by mouse and keyboard, and by TV remote.
 | Second finger during a stroke | Cancels the stroke and zooms instead |
 | Two-finger tap | Undo |
 | Three-finger tap | Redo |
-| Double tap | Switches between fitting the image and 100%, for tools that do nothing on a tap (Pan, Crop, Move, Rectangle select, Lasso) |
+| Four-finger tap | Full screen on and off |
+| Double tap | Switches between fitting the image and 100%, for tools that do nothing on a tap (Pan, Crop, Move, Rectangle and Lasso select) |
 | Long press with Brush, Eraser, Wet or Clone | Cancels the stroke and picks the colour under the finger |
 | Hold Compare in the top bar | Shows the image as it was opened |
 
@@ -40,7 +41,7 @@ With a brush-sized tool the pointer shows the brush outline.
 
 ## Keyboard
 
-Press `?` or choose "Keyboard shortcuts" in the save menu to see the list. Android's own shortcut list (Meta + /) shows it too.
+Press `?` or choose "Gestures and shortcuts" in the menu (⋮) to see the list, with the touch gestures first. Android's own shortcut list (Meta + /) shows it too.
 
 ![The keyboard shortcuts dialog](../images/shortcuts.png)
 
@@ -54,10 +55,10 @@ Press `?` or choose "Keyboard shortcuts" in the save menu to see the list. Andro
 | Ctrl + X, Ctrl + C, Ctrl + V | Cut, copy, paste as a layer |
 | Ctrl + A, Ctrl + Shift + I | Select all, invert the selection |
 | Ctrl + D or Esc | Deselect |
-| Delete or Backspace | Clear the selection to transparent |
-| Shift + Backspace | Fill the selection with Smart Patch |
+| Delete or Backspace | Erase the selection to transparent |
+| Shift + Backspace | Remove the object in the selection with Smart Patch |
 | Enter, Esc | Apply or cancel a crop |
-| Esc | Cancel the current stroke or the running fill |
+| Esc | Cancel the current stroke or the running fill, or keep the colour instead of picking one |
 | Arrows, Shift + arrows | Move the layer by 1 or 10 px with Move |
 | Ctrl + 0, Ctrl + 1 | Fit the image, zoom to 100% |
 | Ctrl + `+`, Ctrl + `-` | Zoom in and out |

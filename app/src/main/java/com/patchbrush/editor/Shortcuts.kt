@@ -19,7 +19,7 @@ import com.patchbrush.R
 import core.layer.cropResult
 
 /** When a shortcut applies. Several can hold at once; a key goes to the first one that has something to do. */
-enum class KeyContext { FILL, STROKE, CROP, SELECTION, MOVE, BRUSH, ANY }
+enum class KeyContext { FILL, STROKE, CROP, SELECTION, MOVE, BRUSH, PICK, ANY }
 
 private val LETTERS = AndroidKeyEvent.KEYCODE_A..AndroidKeyEvent.KEYCODE_Z
 
@@ -104,6 +104,7 @@ enum class Shortcut(
     FILL_SELECTION(ShortcutGroup.EDIT, R.string.shortcut_fill_selection, KeyContext.SELECTION, listOf(Chord(Key.Backspace, shift = true))),
     APPLY_CROP(ShortcutGroup.EDIT, R.string.shortcut_apply_crop, KeyContext.CROP, listOf(Chord(Key.Enter)), also = listOf(Chord(Key.NumPadEnter))),
     CANCEL_CROP(ShortcutGroup.EDIT, R.string.shortcut_cancel_crop, KeyContext.CROP, listOf(Chord(Key.Escape))),
+    SKIP_COLOR_PICK(ShortcutGroup.EDIT, R.string.shortcut_skip_color_pick, KeyContext.PICK, listOf(Chord(Key.Escape))),
     CANCEL_STROKE(ShortcutGroup.EDIT, R.string.shortcut_cancel_stroke, KeyContext.STROKE, listOf(Chord(Key.Escape))),
     CANCEL_FILL(ShortcutGroup.EDIT, R.string.shortcut_cancel_fill, KeyContext.FILL, listOf(Chord(Key.Escape))),
     NUDGE(ShortcutGroup.EDIT, R.string.shortcut_nudge, KeyContext.MOVE, arrows(shift = false), repeats = true),
@@ -183,6 +184,7 @@ class ShortcutKeys(
                 KeyContext.CROP -> canvas.crop != null
                 KeyContext.SELECTION -> ui.selectionPresent
                 KeyContext.BRUSH -> ui.tool.hasBrushSize
+                KeyContext.PICK -> ui.pickingColor
                 else -> true
             }
         }
@@ -230,6 +232,7 @@ class ShortcutKeys(
             Shortcut.SELECT_ALL -> actions.selectAll()
             Shortcut.INVERT_SELECTION -> actions.invertSelection()
             Shortcut.DESELECT -> actions.deselect()
+            Shortcut.SKIP_COLOR_PICK -> actions.skipColorPick()
             Shortcut.CLEAR_SELECTION -> actions.clearSelection()
             Shortcut.FILL_SELECTION -> actions.fillSelection()
             Shortcut.APPLY_CROP -> if (canvas.cropChanges(ui.settings.cropSnap)) actions.applyCrop() else return false

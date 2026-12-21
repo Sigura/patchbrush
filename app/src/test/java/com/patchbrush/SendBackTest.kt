@@ -84,7 +84,7 @@ class SendBackTest {
     private fun window(intent: Intent): ActivityController<MainActivity> {
         val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
         waitFor("the image") { controller.model.canvas.image != null }
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         return controller
     }
 

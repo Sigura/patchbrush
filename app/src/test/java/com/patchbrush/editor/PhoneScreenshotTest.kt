@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,8 @@ class PhoneScreenshotTest {
                         selectTool = model::selectTool, changeSettings = model::changeSettings, undo = model::undo, redo = model::redo,
                         applyMask = model::applyMask, clearMask = model::clearMask, fillSelection = model::fillSelection,
                         deselect = model::deselect, setSelectionMode = model::setSelectionMode, clearSelection = model::clearSelection,
-                        invertSelection = model::invertSelection, selectAll = model::selectAll,
+                        invertSelection = model::invertSelection, selectAll = model::selectAll, messageShown = model::messageShown,
+                        setPickFirst = model::setPickFirst, startColorPick = model::startColorPick, skipColorPick = model::skipColorPick,
                     ))
                 }
             }
@@ -73,8 +75,15 @@ class PhoneScreenshotTest {
     }
 
     @Test
+    fun pickColorFirst() {
+        show(Tool.BRUSH)
+        capture("phone-pick-color")
+    }
+
+    @Test
     fun brushOptions() {
         show(Tool.BRUSH)
+        model.skipColorPick()
         rule.onNodeWithContentDescription("Show tool options").performClick()
         settle()
         capture("phone-brush-options")
@@ -83,6 +92,7 @@ class PhoneScreenshotTest {
     @Test
     fun whileDrawing() {
         show(Tool.BRUSH)
+        model.skipColorPick()
         rule.onNodeWithTag("canvas").performTouchInput {
             advanceEventTime(1_000)
             down(at(100, 200))
@@ -115,8 +125,25 @@ class PhoneScreenshotTest {
     @Test
     fun saveMenu() {
         show(Tool.BRUSH)
-        rule.onNode(hasContentDescription("Save menu")).performClick()
+        rule.onNode(hasContentDescription("More options")).performClick()
         settle()
         capture("phone-menu")
+    }
+
+    @Test
+    fun fullScreen() {
+        show(Tool.HEAL)
+        rule.onNode(hasContentDescription("Full screen")).performClick()
+        settle()
+        capture("phone-full-screen")
+    }
+
+    @Test
+    fun gesturesAndShortcuts() {
+        show(Tool.HEAL)
+        rule.onNode(hasContentDescription("More options")).performClick()
+        rule.onNodeWithText("Gestures and shortcuts").performClick()
+        settle()
+        capture("phone-gestures")
     }
 }

@@ -153,8 +153,8 @@ class DocsScreenshotTest {
     @Test
     fun shortcuts() {
         show(Tool.BRUSH, EditorLayout.EXPANDED, desktop)
-        rule.onNode(hasText("Save menu") or hasContentDescription("Save menu")).performClick()
-        rule.onNodeWithText("Keyboard shortcuts").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("Gestures and shortcuts").performScrollTo().performClick()
         settle()
         rule.onNodeWithText("Ctrl+Z").assertExists()
         save("shortcuts")

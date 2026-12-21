@@ -81,12 +81,29 @@ class EditorShellTest {
         show()
         for (l in EditorLayout.entries) {
             layout = l
-            for (tool in Tool.entries.reversed()) {
+            for (tool in listOf(Tool.MOVE, Tool.CROP, Tool.EYEDROPPER, Tool.CLONE, Tool.WET, Tool.ERASER, Tool.BRUSH, Tool.HEAL)) {
                 rule.onNodeWithTag("tool-${tool.name}").performScrollTo().performClick()
                 rule.onNodeWithTag("tool-${tool.name}").assertIsSelected()
                 assertEquals(tool, ui.tool)
             }
+            rule.onNodeWithTag("tool-SELECT").performScrollTo().performClick()
+            rule.onNodeWithTag("tool-SELECT").assertIsSelected()
+            for ((name, tool) in listOf("Wand" to Tool.WAND, "Lasso" to Tool.LASSO, "Rectangle" to Tool.RECTANGLE)) {
+                rule.onNodeWithText(name).performClick()
+                assertEquals(tool, ui.tool)
+            }
+            rule.onNodeWithTag("tool-PAN").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun selectComesBackToTheKindUsedLast() {
+        show()
+        rule.onNodeWithTag("tool-SELECT").performScrollTo().performClick()
+        rule.onNodeWithText("Lasso").performClick()
+        rule.onNodeWithTag("tool-BRUSH").performScrollTo().performClick()
+        rule.onNodeWithTag("tool-SELECT").performScrollTo().performClick()
+        assertEquals(Tool.LASSO, ui.tool)
     }
 
     @Test
@@ -132,14 +149,15 @@ class EditorShellTest {
         show()
         rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
         rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("Save").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Save as").assertIsNotEnabled()
     }
 
     @Test
     fun theMenuExplainsHowToOpenPhotosByDefault() {
         show()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Open photos with Patchbrush").performScrollTo().performClick()
         rule.onNodeWithText("choose Patchbrush and then Always", substring = true).assertExists()
         rule.onNodeWithText("Close").performClick()

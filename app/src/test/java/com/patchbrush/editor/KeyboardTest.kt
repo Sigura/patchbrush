@@ -392,8 +392,8 @@ class KeyboardTest {
         show(Tool.BRUSH)
         node().assertIsFocused()
         val missing = mutableMapOf(
-            "a tool" to hasTestTag("tool-WAND"), "an option" to hasContentDescription("Hardness"), "a layer" to hasTestTag("layer-0"),
-            "the top bar" to hasText("Save menu"),
+            "a tool" to hasTestTag("tool-SELECT"), "an option" to hasContentDescription("Hardness"), "a layer" to hasTestTag("layer-0"),
+            "the top bar" to hasContentDescription("More options"),
         )
         var plain = 0
         repeat(80) {
@@ -408,7 +408,7 @@ class KeyboardTest {
     @Test
     fun theFocusedControlHasARing() {
         show(Tool.BRUSH)
-        val tool = rule.onNodeWithTag("tool-WAND")
+        val tool = rule.onNodeWithTag("tool-SELECT")
         val without = rule.activity.draw(tool)
         tool.requestFocus()
         rule.waitForIdle()

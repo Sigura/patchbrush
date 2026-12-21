@@ -152,6 +152,7 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
         Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
+            Choices(listOf(Tool.RECTANGLE, Tool.LASSO, Tool.WAND), ui.tool, { stringResource(it.selectLabel) }, actions.selectTool)
             Choices(MaskOp.entries, ui.selectionMode, { stringResource(it.label) }, actions.setSelectionMode)
             FlowRow {
                 ActionButton(R.string.selection_fill, ready, actions.fillSelection)
@@ -181,6 +182,13 @@ private fun Labelled(label: Int, content: @Composable () -> Unit) {
         content()
     }
 }
+
+private val Tool.selectLabel: Int
+    get() = when (this) {
+        Tool.LASSO -> R.string.select_lasso
+        Tool.WAND -> R.string.select_wand
+        else -> R.string.select_rectangle
+    }
 
 private val MaskOp.label: Int
     get() = when (this) {

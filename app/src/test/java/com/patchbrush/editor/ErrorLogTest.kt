@@ -76,7 +76,7 @@ class ErrorLogTest {
         rule.onNodeWithText("No errors so far").assertExists()
         rule.onNodeWithText("Close").performClick()
 
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Error log").performScrollTo().performClick()
         rule.onNodeWithText("No errors so far").assertExists()
     }

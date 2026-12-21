@@ -18,7 +18,9 @@
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
     <string name="compare">Hold to compare</string>
-    <string name="save_menu">Save menu</string>
+    <string name="more_options">More options</string>
+    <string name="full_screen">Full screen</string>
+    <string name="leave_full_screen">Leave full screen</string>
     <string name="save">Save</string>
     <string name="save_as">Save as</string>
     <string name="share">Share</string>
@@ -81,6 +83,10 @@
     <string name="tool_rectangle">Rectangle select</string>
     <string name="tool_lasso">Lasso</string>
     <string name="tool_wand">Wand</string>
+    <string name="tool_select">Select</string>
+    <string name="select_rectangle">Rectangle</string>
+    <string name="select_lasso">Lasso</string>
+    <string name="select_wand">Wand</string>
 
     <string name="no_options">This tool has no options</string>
     <string name="brush_size">Brush size</string>
@@ -103,6 +109,9 @@
     <string name="recent_colors">Recent colors</string>
     <string name="other_color">Other color</string>
     <string name="use_color">Use color</string>
+    <string name="pick_color_hint">Tap the image to pick a color</string>
+    <string name="pick_color">Pick a color from the image</string>
+    <string name="skip">Skip</string>
     <string name="color_hue">Hue</string>
     <string name="color_saturation">Saturation</string>
     <string name="color_brightness">Brightness</string>
@@ -133,8 +142,8 @@
     <string name="selection_replace">Replace</string>
     <string name="selection_add">Add</string>
     <string name="selection_subtract">Subtract</string>
-    <string name="selection_fill">Fill</string>
-    <string name="selection_clear">Clear</string>
+    <string name="selection_fill">Remove object</string>
+    <string name="selection_clear">Erase to transparent</string>
     <string name="selection_invert">Invert</string>
     <string name="selection_all">All</string>
     <string name="selection_none">Deselect</string>
@@ -145,7 +154,20 @@
     <string name="value_percent">%1$d%%</string>
 
     <string name="close">Close</string>
-    <string name="shortcuts">Keyboard shortcuts</string>
+    <string name="shortcuts">Gestures and shortcuts</string>
+    <string name="gestures">Touch</string>
+    <string name="gesture_undo_how">Tap with two fingers</string>
+    <string name="gesture_redo_how">Tap with three fingers</string>
+    <string name="gesture_zoom">Zoom and move the image</string>
+    <string name="gesture_zoom_how">Pinch or drag with two fingers</string>
+    <string name="gesture_fit">Zoom in or fit the image</string>
+    <string name="gesture_fit_how">Double tap with Crop, Move or Select</string>
+    <string name="gesture_pick">Pick a color from the image</string>
+    <string name="gesture_pick_how">Hold the finger still while painting</string>
+    <string name="gesture_compare_how">Hold the Compare button</string>
+    <string name="gesture_full_screen_how">Tap with four fingers</string>
+    <string name="gesture_hint">Tap with two fingers to undo, three to redo</string>
+    <string name="all_gestures">All gestures</string>
     <string name="error_details">Details</string>
     <string name="error_log">Error log</string>
     <string name="error_log_empty">No errors so far</string>
@@ -164,8 +186,9 @@
     <string name="shortcut_larger_brush">Larger brush</string>
     <string name="shortcut_select_all">Select all</string>
     <string name="shortcut_invert_selection">Invert selection</string>
-    <string name="shortcut_clear_selection">Clear selection</string>
-    <string name="shortcut_fill_selection">Fill selection</string>
+    <string name="shortcut_clear_selection">Erase selection to transparent</string>
+    <string name="shortcut_skip_color_pick">Keep the color instead of picking one</string>
+    <string name="shortcut_fill_selection">Remove object in selection</string>
     <string name="shortcut_apply_crop">Apply crop</string>
     <string name="shortcut_cancel_crop">Cancel crop</string>
     <string name="shortcut_cancel_stroke">Cancel the current stroke</string>

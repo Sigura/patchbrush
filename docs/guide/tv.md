@@ -32,6 +32,6 @@ To crop, left and right choose the ratio, up and down move the frame, and OK cro
 
 Nothing is deleted during the review. At the end a summary counts the kept, marked and skipped images and lists the marked ones; choose one to keep it after all. "Delete marked" deletes the rest. "Show skipped again" goes through the skipped images, "Start over" begins again, and "Not now" keeps the review for "Continue the review" later.
 
-The normal editor can review a folder too: "Browse and review folders" in the save menu.
+The normal editor can review a folder too: "Browse and review folders" in the menu (⋮).
 
 ![A folder review on a TV](../images/review.png)

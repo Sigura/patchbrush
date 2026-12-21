@@ -32,6 +32,9 @@ enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
 
     /** A single tap already does something, so two of them must not zoom. */
     val actsOnTap: Boolean get() = hasBrushSize || this == WAND || this == EYEDROPPER
+
+    /** Paints with the chosen colour, so a phone has it picked from the image first. */
+    val picksColorFirst: Boolean get() = this == BRUSH || this == WET
 }
 
 enum class SizeMode(@StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
@@ -97,6 +100,8 @@ data class ToolSettings(
     val quality: Int = 95,
     /** The user knows that edited Ultra HDR photos are saved in standard range. */
     val hdrNoticeSeen: Boolean = false,
+    /** The user has seen the hint about touch gestures. */
+    val gestureHintSeen: Boolean = false,
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
     val sizes: ClosedFloatingPointRange<Float> get() = if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else IMAGE_SIZES
@@ -129,7 +134,7 @@ val QUALITIES = 10f..100f
 enum class SaveStep { HDR_NOTICE, REDUCED_SIZE, ASK_ACCESS, CHOOSE_FILE }
 
 /** Not a data class: the same text shown again is a new message. */
-enum class MessageAction { UNDO, DISCARD, DETAILS }
+enum class MessageAction { UNDO, DISCARD, DETAILS, GESTURES }
 
 class Message(@StringRes val text: Int, val action: MessageAction? = null)
 
@@ -158,4 +163,10 @@ data class EditorUiState(
     /** An image another app sent while this one has unsaved changes. */
     val offered: Uri? = null,
     val message: Message? = null,
+    /** Brush and Wet start by picking a colour from the image, as the window is a phone's. */
+    val pickFirst: Boolean = false,
+    /** A colour was picked, chosen or skipped since the image was opened. */
+    val colorChosen: Boolean = false,
+    /** The next tap on the image picks a colour instead of painting. */
+    val pickingColor: Boolean = false,
 )

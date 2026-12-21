@@ -81,7 +81,7 @@ class FoldTest {
 
     private fun assertTabletop() {
         assertTrue("canvas ${bounds("canvas")}", bounds("canvas").bottom <= 542f && bounds("canvas").height > 400f)
-        for (tag in listOf("tool-${Tool.PAN}", "options-pane", "layers-pane")) assertTrue("$tag ${bounds(tag)}", bounds(tag).top >= 562f)
+        for (tag in listOf("tool-${Tool.HEAL}", "options-pane", "layers-pane")) assertTrue("$tag ${bounds(tag)}", bounds(tag).top >= 562f)
         assertEquals(emptyList<Rect>(), controls().filter { it.top < 562f && it.bottom > 542f })
     }
 

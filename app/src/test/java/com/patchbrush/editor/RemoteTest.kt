@@ -192,7 +192,7 @@ class RemoteTest {
     @Test
     fun theArrowsReachEverythingInTheSaveMenuAndTheColorDialog() {
         show(Tool.BRUSH)
-        rule.onNodeWithText("Save menu").requestFocus()
+        rule.onNodeWithContentDescription("More options").requestFocus()
         ok()
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(emptyList<String>(), unreachable(hasAnyAncestor(isPopup())))

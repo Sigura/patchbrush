@@ -261,7 +261,7 @@ class DesktopWindowsTest {
     @Config(qualifiers = "w1000dp-h900dp-mdpi")
     fun aNewWindowGetsThePickedImageInItsOwnTask() {
         val activity = window().get()
-        rule.onNodeWithText("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Open in new window").performClick()
         rule.waitForIdle()
         val request = shadowOf(activity).nextStartedActivityForResult
@@ -295,7 +295,7 @@ class DesktopWindowsTest {
     @Test
     fun aNarrowPhoneWindowOffersNoSecondWindow() {
         window()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Open image").assertExists()
         rule.onNodeWithText("Open in new window").assertDoesNotExist()
     }
