@@ -35,6 +35,10 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "2g"
+            // Robolectric needs Java 21 to run Android 16, which the AppFunctions tests use. The code stays on Java 17.
+            it.javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+            // Robolectric reaches file descriptor internals of the JDK when a test passes data through a pipe.
+            it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
             // -Pscreenshots=DIR makes the UI tests save what they show.
             project.findProperty("screenshots")?.let { dir -> it.systemProperty("screenshots", dir) }
         }
@@ -68,6 +72,7 @@ dependencies {
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.appfunctions.testing)
     testImplementation(libs.androidx.window.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)

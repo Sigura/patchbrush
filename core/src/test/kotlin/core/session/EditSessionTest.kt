@@ -137,6 +137,24 @@ class EditSessionTest {
     }
 
     @Test
+    fun theNextCloseFollowsTheOldestCall() {
+        assertNull(session.nextCloseAt())
+        run { open("content://a") }
+        time = 4 * 60_000
+        run { open("content://b") }
+        assertEquals(10 * 60_000L, session.nextCloseAt())
+        time = 5 * 60_000
+        run { describe("1") }
+        assertEquals(14 * 60_000L, session.nextCloseAt())
+        time = 14 * 60_000
+        session.closeIdle()
+        assertEquals(15 * 60_000L, session.nextCloseAt())
+        time = 15 * 60_000
+        session.closeIdle()
+        assertNull(session.nextCloseAt())
+    }
+
+    @Test
     fun aFileThatDoesNotOpenTakesNoPlace() {
         failure = OutOfMemoryError()
         repeat(3) { assertThrows(EditError.OutOfMemory::class.java) { run { open("content://a") } } }

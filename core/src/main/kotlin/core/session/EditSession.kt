@@ -82,8 +82,11 @@ class EditSession<S : PixelSurface>(
 
     /** Drops the documents that nobody has used for [IDLE_MINUTES], with their unsaved edits. */
     fun closeIdle() {
-        documents.values.removeAll { now() - it.lastUse >= IDLE_MINUTES * 60_000L }
+        documents.values.removeAll { now() - it.lastUse >= IDLE_MS }
     }
+
+    /** When [closeIdle] has the next document to drop, in the time of `now`. Null while none is open. */
+    fun nextCloseAt(): Long? = documents.values.minOfOrNull { it.lastUse }?.plus(IDLE_MS)
 
     private suspend fun <T> use(id: String, action: suspend (Open) -> T): T {
         closeIdle()
@@ -107,5 +110,6 @@ class EditSession<S : PixelSurface>(
 
     private companion object {
         const val MAX_DOCUMENTS = 2
+        const val IDLE_MS = IDLE_MINUTES * 60_000L
     }
 }

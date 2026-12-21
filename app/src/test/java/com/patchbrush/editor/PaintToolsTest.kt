@@ -122,6 +122,42 @@ class PaintToolsTest {
         assertFalse(model.ui.value.canUndo)
     }
 
+    private fun shiftMouse(points: List<Offset>) = node().performMultiModalInput {
+        key { keyDown(Key.ShiftLeft) }
+        mouse { moveTo(points[0]); press(); points.drop(1).forEach { moveTo(it) }; release() }
+        key { keyUp(Key.ShiftLeft) }
+    }
+
+    @Test
+    fun shiftClickDrawsAStraightLineFromTheEndOfTheLastStroke() {
+        show(Tool.BRUSH)
+        stroke(100, 150, 100, 152)
+        assertEquals(start[150 * 400 + 200], pixel(200, 150))
+        val mark = image.document.historyMark()
+        shiftMouse(listOf(at(300, 150)))
+        awaitStep(mark)
+        for (x in listOf(150, 200, 250, 295)) assertEquals("x $x", RED, pixel(x, 150))
+        assertEquals("rows away from the line keep their pixels", start[100 * 400 + 200], pixel(200, 100))
+        model.undo()
+        waitUntil { !model.ui.value.busy }
+        assertEquals("the line is one step", start[150 * 400 + 200], pixel(200, 150))
+    }
+
+    @Test
+    fun shiftDragSetsTheBrushSizeAndPaintsNothing() {
+        show(Tool.BRUSH)
+        val from = at(200, 150)
+        shiftMouse(listOf(from, from + Offset(30f, 0f), from + Offset(60f, 0f)))
+        rule.waitForIdle()
+        val larger = model.ui.value.settings.size
+        assertTrue("size $larger", larger > 20f)
+        shiftMouse(listOf(from, from - Offset(30f, 0f), from - Offset(60f, 0f)))
+        rule.waitForIdle()
+        assertTrue("size ${model.ui.value.settings.size}", model.ui.value.settings.size < larger)
+        assertArrayEquals(start, image.pixels())
+        assertFalse(model.ui.value.dirty)
+    }
+
     @Test
     fun quickStrokesAreAllPaintedAndUndoneOneByOne() {
         show(Tool.BRUSH)
