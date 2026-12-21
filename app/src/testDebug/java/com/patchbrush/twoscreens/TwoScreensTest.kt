@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -57,6 +58,11 @@ class TwoScreensTest {
         val model = ViewModelProvider(controller.get())[EditorViewModel::class.java]
         model.canvas.show(testImage())
         rule.waitForIdle()
+        // The options of the tool take room from the canvas, so the tool stays the same while the view is compared.
+        rule.onNodeWithTag("tool-${Tool.BRUSH.name}").performScrollTo().performClick()
+        // On a phone, Brush first offers to pick a colour from the image.
+        rule.onNodeWithText("Skip").performClick()
+        rule.waitForIdle()
         val onPhone = model.canvas.view
 
         val id = ShadowDisplayManager.addDisplay("w1280dp-h720dp-mdpi", EXTERNAL)
@@ -69,7 +75,6 @@ class TwoScreensTest {
         assertTrue(presentation.isShowing)
         assertTrue("the image fits the larger display", model.canvas.view.scale > onPhone.scale)
 
-        rule.onNodeWithTag("tool-${Tool.BRUSH.name}").performScrollTo().performClick()
         rule.onNodeWithTag("canvas").assertIsDisplayed().performTouchInput { swipe(center, center + Offset(100f, 0f)) }
         assertEquals(Tool.BRUSH, model.ui.value.tool)
         waitFor("the stroke") { model.ui.value.canUndo }

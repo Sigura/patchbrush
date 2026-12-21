@@ -194,7 +194,7 @@ class SelectionToolsTest {
     @Test
     fun invertAllAndClear() {
         show(Tool.RECTANGLE)
-        rule.onNodeWithText("Clear").assertIsNotEnabled()
+        rule.onNodeWithText("Erase to transparent").assertIsNotEnabled()
         rule.onNodeWithText("All").performClick()
         awaitSelection()
         assertEquals(400 * 300, selectedPixels())
@@ -209,7 +209,7 @@ class SelectionToolsTest {
 
         val before = image.pixels()
         val mask = canvas.selection!!.mask
-        rule.onNodeWithText("Clear").performClick()
+        rule.onNodeWithText("Erase to transparent").performClick()
         waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
         val after = image.pixels()
         for (i in after.indices) if (after[i] != if (mask[i].toInt() != 0) 0 else before[i]) throw AssertionError("pixel $i is ${after[i]}")
@@ -230,7 +230,7 @@ class SelectionToolsTest {
         val states = mutableListOf(image.pixels())
         repeat(2) {
             val mark = image.document.historyMark()
-            rule.onNodeWithText("Fill").performClick()
+            rule.onNodeWithText("Remove object").performClick()
             waitUntil { image.document.historyMark() != mark && !model.ui.value.busy }
             states.add(image.pixels())
         }

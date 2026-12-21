@@ -608,7 +608,7 @@ class TvModeTest {
     @Config(qualifiers = "w400dp-h800dp-mdpi-finger")
     fun aFingerReviewsAFolderFromTheNormalEditor() {
         show()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Browse and review folders").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("tv-grid").performScrollToNode(hasText("Trips (3)"))
@@ -635,7 +635,7 @@ class TvModeTest {
         rule.onNodeWithText("photo7.png").performClick()
         waitForImage(7)
         rule.onNodeWithTag("tv-grid").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Save menu").assertExists()
+        rule.onNodeWithContentDescription("More options").assertExists()
     }
 
     /** Checks that all text has at least 12 sp and stays out of the outer 5%, where only a grid may scroll it to. */

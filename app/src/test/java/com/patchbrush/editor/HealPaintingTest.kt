@@ -252,14 +252,14 @@ class HealPaintingTest {
         val image = markedImage()
         val before = image.pixels()
         show(Tool.RECTANGLE, image)
-        rule.onNodeWithText("Fill").assertIsNotEnabled()
+        rule.onNodeWithText("Remove object").assertIsNotEnabled()
         rule.onNodeWithText("Select an area first").assertExists()
 
         node().performTouchInput { down(at(225.0, 185.0)); moveTo(at(200.0, 150.0)); moveTo(at(175.0, 135.0)); up() }
         waitUntil { model.ui.value.selectionPresent }
         rule.onNodeWithText("Select an area first").assertDoesNotExist()
         capture("selection")
-        rule.onNodeWithText("Fill").performClick()
+        rule.onNodeWithText("Remove object").performClick()
         waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
         val after = image.pixels()
         assertEquals("red pixels left", 0, after.count(::isRed))
@@ -268,7 +268,7 @@ class HealPaintingTest {
 
         rule.onNodeWithText("Deselect").performClick()
         assertNull(canvas.selection)
-        rule.onNodeWithText("Fill").assertIsNotEnabled()
+        rule.onNodeWithText("Remove object").assertIsNotEnabled()
     }
 
     @Test

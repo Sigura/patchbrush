@@ -41,6 +41,8 @@ android {
             it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
             // -Pscreenshots=DIR makes the UI tests save what they show.
             project.findProperty("screenshots")?.let { dir -> it.systemProperty("screenshots", dir) }
+            // -Proborazzi=record, compare or verify runs the Roborazzi screenshot tests; without it they capture nothing.
+            project.findProperty("roborazzi")?.let { mode -> it.systemProperty("roborazzi.test.$mode", "true") }
         }
     }
 
@@ -73,6 +75,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.appfunctions.testing)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.window.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)

@@ -107,7 +107,7 @@ class MouseAndTrackpadTest {
         node().performMouseInput { rightClick(pointer) }
         menuItem("Undo").assertIsNotEnabled()
         menuItem("Redo").assertIsNotEnabled()
-        for (text in listOf("Fill", "Clear", "Invert", "Deselect")) menuItem(text).assertDoesNotExist()
+        for (text in listOf("Remove object", "Erase to transparent", "Invert", "Deselect")) menuItem(text).assertDoesNotExist()
         val shown = rule.onNodeWithTag("canvas-menu").fetchSemanticsNode().positionOnScreen
         val expected = node().fetchSemanticsNode().positionOnScreen + pointer
         assertEquals(expected.x, shown.x, 2f)
@@ -128,12 +128,12 @@ class MouseAndTrackpadTest {
         waitUntil { model.ui.value.selectionPresent }
 
         node().performMouseInput { rightClick(at(150.0, 150.0)) }
-        menuItem("Fill").assertIsEnabled()
+        menuItem("Remove object").assertIsEnabled()
         for ((text, keys) in mapOf(
-            "Undo" to "Ctrl+Z", "Redo" to "Ctrl+Shift+Z", "Fill" to "Shift+Backspace", "Clear" to "Delete",
+            "Undo" to "Ctrl+Z", "Redo" to "Ctrl+Shift+Z", "Remove object" to "Shift+Backspace", "Erase to transparent" to "Delete",
             "Invert" to "Ctrl+Shift+I", "Deselect" to "Ctrl+D",
         )) menuItem(text).assert(hasText(keys))
-        menuItem("Clear").performClick()
+        menuItem("Erase to transparent").performClick()
         waitUntil { model.ui.value.run { canUndo && !busy } }
         val cleared = image.pixels()
         assertEquals(0, cleared[150 * 400 + 150])
@@ -222,7 +222,7 @@ class MouseAndTrackpadTest {
         node().performMouseInput { moveTo(center + Offset(5f, 5f)) }
         assertIcon(PointerIcon.TYPE_NULL)
         assertNotNull(canvas.cursor)
-        rule.onNodeWithContentDescription("Save menu").performMouseInput { moveTo(center) }
+        rule.onNodeWithContentDescription("More options").performMouseInput { moveTo(center) }
         assertIcon(PointerIcon.TYPE_HAND)
     }
 

@@ -183,6 +183,7 @@ private fun Modifier.canvasPointerInput(
                     continue
                 }
                 gesture.add(event, device)
+                if (event.changes.any { device.isMouse(it) }) canvas.mouseSeen = true
                 for (change in event.changes) {
                     if (!device.isPen(change)) continue
                     canvas.penSeen = true
@@ -238,10 +239,12 @@ private fun Modifier.canvasPointerInput(
                     event.changes.forEach { it.consume() }
                 }
                 canvas.touched = mode != Mode.IDLE
+                canvas.drawing = mode == Mode.TOOL && gesture.moved
             }
         } finally {
             if (mode == Mode.TOOL) tool.cancel()
             canvas.touched = false
+            canvas.drawing = false
         }
     }
 }

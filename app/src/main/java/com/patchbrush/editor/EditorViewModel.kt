@@ -88,7 +88,7 @@ class EditorViewModel(
     val canvas = CanvasState()
 
     private val state = MutableStateFlow(
-        EditorUiState(tool = Tool.entries.find { it.name == saved.get<String>(KEY_TOOL) } ?: Tool.PAN),
+        EditorUiState(tool = Tool.entries.find { it.name == saved.get<String>(KEY_TOOL) } ?: Tool.HEAL),
     )
     val ui: StateFlow<EditorUiState> = state.asStateFlow()
 
@@ -134,6 +134,9 @@ class EditorViewModel(
     /** The stroke under the finger. */
     private var painting: Painting? = null
 
+    /** The finger that is down picks a colour when it is lifted. */
+    private var picksOnUp = false
+
     /** Where the last stroke of a painting tool ended, for a straight line to the next Shift + click. */
     private var strokeEnd: Pair<EditorImage, Point>? = null
 
@@ -166,6 +169,8 @@ class EditorViewModel(
         viewModelScope.launch {
             var synced = store.load()
             state.update { it.copy(settings = synced) }
+            settingsLoaded = true
+            offerGestureHint()
             // Both flows only tell that something changed, here or in another window. Reading the store again
             // after that keeps a late echo of an own save from taking back a newer change.
             merge(ui.map { it.settings }.distinctUntilChanged(), store.settings).conflate().collect {
@@ -208,7 +213,11 @@ class EditorViewModel(
                 canvas.show(image, savedView)
                 cloneOffset = null
                 resetCrop()
-                state.update { it.copy(message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null, selectionPresent = false) }
+                state.update {
+                    val message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null
+                    it.copy(message = message, selectionPresent = false, colorChosen = false, pickingColor = it.pickFirst && it.tool.picksColorFirst)
+                }
+                offerGestureHint()
                 showHistory(image)
             } catch (e: FileNotFoundException) {
                 recoveries.forget(uri)
@@ -286,13 +295,37 @@ class EditorViewModel(
 
     fun selectTool(tool: Tool) {
         saved[KEY_TOOL] = tool.name
-        state.update { it.copy(tool = tool) }
+        state.update { it.copy(tool = tool, pickingColor = it.picksFirst(tool)) }
         resetCrop()
     }
 
+    private fun EditorUiState.picksFirst(tool: Tool) = pickFirst && !colorChosen && tool.picksColorFirst
+
+    fun setPickFirst(on: Boolean) {
+        state.update { it.copy(pickFirst = on, pickingColor = on && !it.colorChosen && it.tool.picksColorFirst) }
+        offerGestureHint()
+    }
+
+    private var settingsLoaded = false
+
+    /** Once, on a phone, when an image is open and no other message is showing. */
+    private fun offerGestureHint() {
+        val ui = ui.value
+        if (!settingsLoaded || !ui.pickFirst || ui.settings.gestureHintSeen || canvas.image == null || ui.message != null) return
+        changeSettings(ui.settings.copy(gestureHintSeen = true))
+        state.update { it.copy(message = Message(R.string.gesture_hint, MessageAction.GESTURES)) }
+    }
+
+    /** The next tap on the image picks the colour. */
+    fun startColorPick() = state.update { it.copy(pickingColor = true) }
+
+    fun skipColorPick() = state.update { it.copy(colorChosen = true, pickingColor = false) }
+
     fun changeSettings(settings: ToolSettings) {
         val ratio = ui.value.settings.cropRatio
-        state.update { it.copy(settings = settings) }
+        state.update {
+            if (settings.color == it.settings.color) it.copy(settings = settings) else it.copy(settings = settings, colorChosen = true, pickingColor = false)
+        }
         if (settings.cropRatio != ratio) resetCrop()
     }
 
@@ -446,6 +479,10 @@ class EditorViewModel(
     override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) {
         lastMove = Triple(x, y, pressure)
         if (ui.value.busy || canvas.image == null) return
+        if (ui.value.pickingColor) {
+            picksOnUp = true
+            return
+        }
         if (keys.shift && ui.value.tool.hasBrushSize) {
             shiftPress = ShiftPress(x, y, pressure, eraser, ui.value.settings.size)
             return
@@ -515,7 +552,8 @@ class EditorViewModel(
         dragged?.invoke(p)
         dragged = null
         canvas.movedTo?.let { place -> step(after = { canvas.movedTo = null }) { it.setPlace(it.activeIndex, place) } }
-        if (ui.value.tool == Tool.EYEDROPPER && !ui.value.busy) pickColor(p)
+        if ((ui.value.tool == Tool.EYEDROPPER || picksOnUp) && !ui.value.busy) pickColor(p)
+        picksOnUp = false
         when (val shape = drawn) {
             // A tap gives an empty rectangle, which removes the selection or leaves it as it is.
             is RectangleShape -> select(RectangleShape(rectTo(p)))
@@ -533,6 +571,7 @@ class EditorViewModel(
     }
 
     override fun cancel() {
+        picksOnUp = false
         shiftPress = null
         canvas.sizingAt = null
         painting?.let {
@@ -637,7 +676,11 @@ class EditorViewModel(
     }
 
     override fun fingerTap(fingers: Int) {
-        if (fingers == 2) undo() else if (fingers == 3) redo()
+        when (fingers) {
+            2 -> undo()
+            3 -> redo()
+            4 -> canvas.fullScreen = !canvas.fullScreen
+        }
     }
 
     fun setCloneSource(on: Boolean) = state.update { it.copy(settingCloneSource = on) }
@@ -647,7 +690,9 @@ class EditorViewModel(
         viewModelScope.launch {
             strokeJob?.join()
             val color = withContext(Dispatchers.Default) { image.colorAt(p, ui.value.settings.sampleSize) }
-            if (color != null) changeSettings(ui.value.settings.withColor(color))
+            if (color == null) return@launch
+            changeSettings(ui.value.settings.withColor(color))
+            state.update { it.copy(colorChosen = true, pickingColor = false) }
         }
     }
 

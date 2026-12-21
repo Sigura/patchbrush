@@ -56,12 +56,16 @@ private val COLORS = listOf(
 /** The options of `tool`, as a column that the caller makes scrollable. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolOptions(tool: Tool, s: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
+fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             val unit = if (s.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px
             ValueSlider(R.string.option_size, s.size, s.sizes, stringResource(unit, s.size.roundToInt())) { onChange(s.withSize(it)) }
             Choices(SizeMode.entries, s.sizeMode, { stringResource(it.label) }) { onChange(s.copy(sizeMode = it)) }
+            val inImage = s.diameterInImage(canvas.view.scale, canvas.density)
+            val other = if (s.sizeMode == SizeMode.SCREEN) stringResource(R.string.size_in_image, inImage)
+            else stringResource(R.string.size_on_screen, inImage * canvas.view.scale / canvas.density)
+            Text(other, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (tool.hasBrushSize && tool != Tool.HEAL) {
             Percent(R.string.option_hardness, s.hardness, 0f) { onChange(s.copy(hardness = it)) }
@@ -152,6 +156,7 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
         Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
+            Choices(listOf(Tool.RECTANGLE, Tool.LASSO, Tool.WAND), ui.tool, { stringResource(it.selectLabel) }, actions.selectTool)
             Choices(MaskOp.entries, ui.selectionMode, { stringResource(it.label) }, actions.setSelectionMode)
             FlowRow {
                 ActionButton(R.string.selection_fill, ready, actions.fillSelection)
@@ -181,6 +186,13 @@ private fun Labelled(label: Int, content: @Composable () -> Unit) {
         content()
     }
 }
+
+private val Tool.selectLabel: Int
+    get() = when (this) {
+        Tool.LASSO -> R.string.select_lasso
+        Tool.WAND -> R.string.select_wand
+        else -> R.string.select_rectangle
+    }
 
 private val MaskOp.label: Int
     get() = when (this) {

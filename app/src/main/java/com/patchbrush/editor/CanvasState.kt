@@ -181,6 +181,15 @@ class CanvasState {
     /** A pen touched or hovered over the canvas since the app was started. */
     var penSeen by mutableStateOf(false)
 
+    /** A mouse moved over the canvas since the app was started. */
+    var mouseSeen by mutableStateOf(false)
+
+    /** A finger, pen or mouse is drawing or dragging on the image. */
+    var drawing by mutableStateOf(false)
+
+    /** Only the image shows, without bars or panes. */
+    var fullScreen by mutableStateOf(false)
+
     /** The newest pointer that went down is a pen. */
     var penDown = false
 

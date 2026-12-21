@@ -81,12 +81,29 @@ class EditorShellTest {
         show()
         for (l in EditorLayout.entries) {
             layout = l
-            for (tool in Tool.entries.reversed()) {
+            for (tool in listOf(Tool.MOVE, Tool.CROP, Tool.EYEDROPPER, Tool.CLONE, Tool.WET, Tool.ERASER, Tool.BRUSH, Tool.HEAL)) {
                 rule.onNodeWithTag("tool-${tool.name}").performScrollTo().performClick()
                 rule.onNodeWithTag("tool-${tool.name}").assertIsSelected()
                 assertEquals(tool, ui.tool)
             }
+            rule.onNodeWithTag("tool-SELECT").performScrollTo().performClick()
+            rule.onNodeWithTag("tool-SELECT").assertIsSelected()
+            for ((name, tool) in listOf("Wand" to Tool.WAND, "Lasso" to Tool.LASSO, "Rectangle" to Tool.RECTANGLE)) {
+                rule.onNodeWithText(name).performClick()
+                assertEquals(tool, ui.tool)
+            }
+            rule.onNodeWithTag("tool-PAN").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun selectComesBackToTheKindUsedLast() {
+        show()
+        rule.onNodeWithTag("tool-SELECT").performScrollTo().performClick()
+        rule.onNodeWithText("Lasso").performClick()
+        rule.onNodeWithTag("tool-BRUSH").performScrollTo().performClick()
+        rule.onNodeWithTag("tool-SELECT").performScrollTo().performClick()
+        assertEquals(Tool.LASSO, ui.tool)
     }
 
     @Test
@@ -132,14 +149,34 @@ class EditorShellTest {
         show()
         rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
         rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("Save").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Save as").assertIsNotEnabled()
+    }
+
+    private fun zoomTo(scale: Double) {
+        rule.runOnIdle { model.canvas.zoomBy((scale / model.canvas.view.scale).toFloat()) }
+        assertEquals(scale, model.canvas.view.scale, 1e-4)
+    }
+
+    @Test
+    fun theSizeShowsWhatItIsInTheOtherUnitAtThisZoom() {
+        layout = EditorLayout.EXTRA_LARGE
+        ui = ui.copy(settings = ToolSettings(sizeScreen = 24f, sizeImage = 60f, sizeMode = SizeMode.SCREEN))
+        show(Tool.BRUSH)
+        rule.waitForIdle()
+        zoomTo(4.0)
+        rule.onNodeWithText("6.0 px in the image at this zoom").assertExists()
+        zoomTo(2.0)
+        rule.onNodeWithText("12.0 px in the image at this zoom").assertExists()
+        ui = ui.copy(settings = ui.settings.copy(sizeMode = SizeMode.IMAGE))
+        rule.onNodeWithText("120.0 dp on screen at this zoom").assertExists()
     }
 
     @Test
     fun theMenuExplainsHowToOpenPhotosByDefault() {
         show()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Open photos with Patchbrush").performScrollTo().performClick()
         rule.onNodeWithText("choose Patchbrush and then Always", substring = true).assertExists()
         rule.onNodeWithText("Close").performClick()
@@ -149,7 +186,7 @@ class EditorShellTest {
     @Test
     fun theMenuShowsTheLicenceAndWhereToGetTheSource() {
         show()
-        rule.onNodeWithContentDescription("Save menu").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("About Patchbrush").performScrollTo().performClick()
         rule.onNodeWithText("GNU General Public License, version 3 or any later version", substring = true).assertExists()
         rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertExists()

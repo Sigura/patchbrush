@@ -4,7 +4,7 @@
 
 ## Save, Save as and Share
 
-The save menu is the disk icon in the top bar.
+Save is the disk icon in the top bar. The other commands are in the menu (⋮) next to it.
 
 - **Save** (Ctrl + S) writes over the original when Patchbrush may write to it, can write its format and holds it complete. For a photo in the gallery, Android 11 and later ask for permission to change it. Otherwise Save opens the system dialog to save a copy, named like `photo-edited.jpg`. Photos from the Photo Picker are read-only, so they are always saved as a copy. If writing fails, the original is put back.
 - **Save as** (Ctrl + Shift + S) always saves a copy.
@@ -33,7 +33,7 @@ After each edit, the unsaved state is written to the app's private storage. If A
 
 ## Error log
 
-Messages about a failed open, save, copy or fill have a Details button. It opens the error log: the last 200 such errors with the time, the image, the message and the technical cause. The log is also in the save menu under "Error log". Copy puts it on the clipboard for a bug report, and Clear empties it. It stays on the device.
+Messages about a failed open, save, copy or fill have a Details button. It opens the error log: the last 200 such errors with the time, the image, the message and the technical cause. The log is also in the menu (⋮) under "Error log". Copy puts it on the clipboard for a bug report, and Clear empties it. It stays on the device.
 
 ## Crash screen
 

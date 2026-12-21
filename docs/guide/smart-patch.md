@@ -18,7 +18,7 @@ A second finger during a stroke cancels it and zooms instead.
 
 ## With a selection
 
-Select the area with Rectangle select, Lasso or Wand and press Fill (Shift + Backspace). The fill uses the Heal options.
+Select the area with Rectangle select, Lasso or Wand and press Remove object (Shift + Backspace). The fill uses the Heal options.
 
 ## Options
 
