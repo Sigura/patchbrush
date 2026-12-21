@@ -6,11 +6,13 @@ import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.StrictMode
 import android.view.InputDevice
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
@@ -95,6 +97,10 @@ open class MainActivity : ComponentActivity() {
     private val rightClickGuard by lazy { RightClickGuard(onBackPressedDispatcher) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // Reports disk work on the main thread, which pixel work, decoding and saving must avoid.
+            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().penaltyLog().build())
+        }
         super.onCreate(savedInstanceState)
         if (CrashHandler.hasPending(this)) {
             startActivity(Intent(this, CrashActivity::class.java))
