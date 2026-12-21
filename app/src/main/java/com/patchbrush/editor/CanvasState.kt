@@ -166,6 +166,9 @@ class CanvasState {
     /** True while a finger, the pen or a mouse button is down on the canvas. */
     var touched by mutableStateOf(false)
     var cursor by mutableStateOf<BrushCursor?>(null)
+
+    /** Where Shift + drag started; the brush outline stays there while the size changes. */
+    var sizingAt by mutableStateOf<Offset?>(null)
     var comparing by mutableStateOf(false)
 
     /** Where a remote works on the canvas, in canvas pixels; null while its arrows move the focus. */

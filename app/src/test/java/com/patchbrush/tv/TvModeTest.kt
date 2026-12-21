@@ -259,6 +259,17 @@ class TvModeTest {
     }
 
     @Test
+    fun theRemoteReachesTheLicenceFromTheStartScreen() {
+        show()
+        goTo("About Patchbrush", KeyEvent.KEYCODE_DPAD_UP)
+        ok()
+        rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertExists()
+        press(KeyEvent.KEYCODE_BACK)
+        rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertDoesNotExist()
+        assertEquals("About Patchbrush", focused)
+    }
+
+    @Test
     fun aFolderOpensAndBackReturnsToItsTile() {
         show()
         goTo("Camera (5)", KeyEvent.KEYCODE_DPAD_DOWN)

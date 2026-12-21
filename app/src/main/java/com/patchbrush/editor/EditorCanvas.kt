@@ -161,7 +161,7 @@ fun EditorCanvas(
         }
         val pointer = canvas.pointer
         if (pointer != null && tool != Tool.PAN && !tool.hasBrushSize) drawCross(pointer)
-        val cursor = if (pointer == null) canvas.cursor else BrushCursor(pointer.x, pointer.y, touch = false)
+        val cursor = (canvas.sizingAt ?: pointer)?.let { BrushCursor(it.x, it.y, touch = false) } ?: canvas.cursor
         if (!tool.hasBrushSize || cursor == null) return@Canvas
         val position = Offset(cursor.x, cursor.y)
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density) * canvas.view.scale / 2).toFloat())
