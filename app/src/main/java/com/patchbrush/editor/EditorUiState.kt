@@ -102,6 +102,8 @@ data class ToolSettings(
     val hdrNoticeSeen: Boolean = false,
     /** The user has seen the hint about touch gestures. */
     val gestureHintSeen: Boolean = false,
+    /** The tool options show the settings that are seldom changed. */
+    val moreOptions: Boolean = false,
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
     val sizes: ClosedFloatingPointRange<Float> get() = if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else IMAGE_SIZES

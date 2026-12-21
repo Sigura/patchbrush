@@ -52,6 +52,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             quality = p[QUALITY] ?: d.quality,
             hdrNoticeSeen = p[HDR_NOTICE_SEEN] ?: d.hdrNoticeSeen,
             gestureHintSeen = p[GESTURE_HINT_SEEN] ?: d.gestureHintSeen,
+            moreOptions = p[MORE_OPTIONS] ?: d.moreOptions,
         )
     }
 
@@ -84,6 +85,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[QUALITY] = s.quality
             it[HDR_NOTICE_SEEN] = s.hdrNoticeSeen
             it[GESTURE_HINT_SEEN] = s.gestureHintSeen
+            it[MORE_OPTIONS] = s.moreOptions
         }
     }
 
@@ -116,5 +118,6 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val QUALITY = intPreferencesKey("quality")
         val HDR_NOTICE_SEEN = booleanPreferencesKey("hdr_notice_seen")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
+        val MORE_OPTIONS = booleanPreferencesKey("more_options")
     }
 }

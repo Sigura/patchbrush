@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MergeType
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,16 +55,18 @@ fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, mo
         for (i in layers.indices.reversed()) LayerRow(layers[i], i, i == active, !ui.busy, canvas.revision, actions)
         FlowRow {
             val ready = !ui.busy
-            ActionButton(R.string.layer_up, ready && active < layers.lastIndex) { actions.moveLayer(active, active + 1) }
-            ActionButton(R.string.layer_down, ready && active > 0) { actions.moveLayer(active, active - 1) }
-            ActionButton(R.string.layer_merge, ready && active > 0) { actions.mergeLayerDown(active) }
-            ActionButton(R.string.layer_delete, ready && layers.size > 1) { actions.removeLayer(active) }
-            ActionButton(R.string.cut, ready, actions.cut)
-            ActionButton(R.string.copy, ready, actions.copy)
-            ActionButton(R.string.layer_paste, ready, actions.pasteLayer)
+            LayerButton(Icons.Outlined.ArrowUpward, R.string.layer_up, ready && active < layers.lastIndex) { actions.moveLayer(active, active + 1) }
+            LayerButton(Icons.Outlined.ArrowDownward, R.string.layer_down, ready && active > 0) { actions.moveLayer(active, active - 1) }
+            LayerButton(Icons.AutoMirrored.Outlined.MergeType, R.string.layer_merge, ready && active > 0) { actions.mergeLayerDown(active) }
+            LayerButton(Icons.Outlined.Delete, R.string.layer_delete, ready && layers.size > 1) { actions.removeLayer(active) }
+            LayerButton(Icons.Outlined.ContentPaste, R.string.layer_paste, ready, actions.pasteLayer)
         }
     }
 }
+
+@Composable
+private fun LayerButton(icon: ImageVector, label: Int, enabled: Boolean, onClick: () -> Unit) =
+    TipIconButton(icon, stringResource(label), enabled = enabled, onClick = onClick)
 
 @Composable
 private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, enabled: Boolean, revision: Int, actions: EditorActions) {

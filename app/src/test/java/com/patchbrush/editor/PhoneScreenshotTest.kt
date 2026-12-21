@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import android.net.Uri
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -36,8 +38,9 @@ class PhoneScreenshotTest {
     private val model = testModel()
     private val canvas get() = model.canvas
 
-    private fun show(tool: Tool) {
-        canvas.show(landscape())
+    private fun show(tool: Tool, image: Boolean = true, recent: List<RecentImage> = emptyList()) {
+        val picture = landscape()
+        if (image) canvas.show(picture)
         model.selectTool(tool)
         rule.setContent {
             val ui by model.ui.collectAsState()
@@ -49,6 +52,7 @@ class PhoneScreenshotTest {
                         deselect = model::deselect, setSelectionMode = model::setSelectionMode, clearSelection = model::clearSelection,
                         invertSelection = model::invertSelection, selectAll = model::selectAll, messageShown = model::messageShown,
                         setPickFirst = model::setPickFirst, startColorPick = model::startColorPick, skipColorPick = model::skipColorPick,
+                        recentImages = { recent }, recentThumbnail = { _, _ -> picture.bitmap },
                     ))
                 }
             }
@@ -145,5 +149,38 @@ class PhoneScreenshotTest {
         rule.onNodeWithText("Gestures and shortcuts").performClick()
         settle()
         capture("phone-gestures")
+    }
+
+    @Test
+    fun start() {
+        val names = listOf("beach.jpg", "wire-over-the-hills.png", "IMG_2041.jpg", "scan.webp", "portrait.jpg")
+        show(Tool.HEAL, image = false, recent = names.mapIndexed { i, name -> RecentImage(Uri.parse("content://test/$i"), name) })
+        capture("phone-start")
+    }
+
+    @Test
+    fun healOptions() {
+        show(Tool.HEAL)
+        rule.onNodeWithContentDescription("Show tool options").performClick()
+        settle()
+        capture("phone-heal-options")
+    }
+
+    @Test
+    fun layers() {
+        show(Tool.HEAL)
+        rule.onNodeWithContentDescription("Layers").performClick()
+        settle()
+        capture("phone-layers")
+    }
+
+    @Test
+    fun brushMoreSettings() {
+        show(Tool.BRUSH)
+        model.skipColorPick()
+        rule.onNodeWithContentDescription("Show tool options").performClick()
+        rule.onNodeWithText("More settings").performScrollTo().performClick()
+        settle()
+        capture("phone-brush-more")
     }
 }

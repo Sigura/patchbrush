@@ -94,7 +94,7 @@ class EditorStateTest {
             spacing = 0.4f, pressureSize = false, pressureFlow = true, wetness = 0.6f, mix = 0.7f, cloneMerged = true,
             color = 0xFF123456.toInt(), recentColors = listOf(0xFF123456.toInt(), -1), sampleSize = 5, tolerance = 99, cropRatio = CropRatio.R16_9, cropSnap = 64,
             searchArea = SearchArea.WIDE, patchRadius = 7, autoApply = false, showMask = false,
-            quality = 70, hdrNoticeSeen = true,
+            quality = 70, hdrNoticeSeen = true, moreOptions = true,
         )
         val model = testModel(store = store)
         waitFor("settings load") { runBlocking { store.load() } == ToolSettings() }

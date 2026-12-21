@@ -12,7 +12,7 @@ Smart Patch removes something from a photo and rebuilds the area from its surrou
 2. Paint over what has to go, a little wider than the object. The marked area shows in magenta.
 3. When you lift the finger, the fill starts. A chip shows "Filling" with the progress and a Cancel button; Esc cancels too.
 
-Turn off "Auto-apply on release" to mark several places first. Apply then fills them all at once, and Clear removes the marks.
+Under "More settings", turn off "Fill when you lift the finger" to mark several places first. Apply then fills them all at once, and Clear removes the marks.
 
 A second finger during a stroke cancels it and zooms instead.
 
@@ -26,9 +26,9 @@ Select the area with Rectangle select, Lasso or Wand and press Remove object (Sh
 | --- | --- |
 | Search area | How far around the area Smart Patch looks for material: Near, Normal (the default) or Wide. Wide needs more time and memory |
 | Detail size | The size of the squares it compares and copies: a square of 2 × detail size + 1 px, from 2 to 8 (default 3) |
-| Auto-apply on release | Fills after each stroke. Off: strokes collect until Apply |
+| Fill when you lift the finger | Fills after each stroke. Off: strokes collect until Apply |
 | Show mask | Shows the marked area while you paint |
-| Pressure sets the mask width | With a pen, pressing harder marks a wider stroke |
+| Pen pressure sets the mask width | With a pen, pressing harder marks a wider stroke |
 
 ## Results
 

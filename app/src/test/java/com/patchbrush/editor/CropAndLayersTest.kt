@@ -84,6 +84,11 @@ class CropAndLayersTest {
         rule.waitForIdle()
     }
 
+    private fun pressLayer(label: String) {
+        rule.onNodeWithContentDescription(label).performScrollTo().performClick()
+        settle()
+    }
+
     private fun press(text: String) {
         rule.onNodeWithText(text).performScrollTo().performClick()
         settle()
@@ -135,7 +140,7 @@ class CropAndLayersTest {
 
         press("1:1")
         rule.onNodeWithText("300 x 300").assertExists()
-        press("Snap ÷64")
+        press("Round to 64 px")
         rule.onNodeWithText("256 x 256").assertExists()
         press("Apply")
         assertEquals(256 to 256, document.width to document.height)
@@ -221,10 +226,10 @@ class CropAndLayersTest {
     fun everyLayerActionWorksByTouch() {
         show(Tool.PAN)
         val background = shown()
-        rule.onNodeWithText("Merge down").assertIsNotEnabled()
-        rule.onNodeWithText("Delete").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Merge down").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Delete").assertIsNotEnabled()
 
-        press("Paste image")
+        pressLayer("Paste image")
         assertEquals(listOf("", "Pasted"), names())
         assertEquals("in the middle", LRect(150.0, 125.0, 100.0, 50.0), document.active.place)
         assertEquals(RED, shown()[150 * 400 + 200])
@@ -236,10 +241,10 @@ class CropAndLayersTest {
         rule.onNodeWithContentDescription("Show Pasted").performScrollTo().performClick()
         settle()
 
-        press("Move down")
+        pressLayer("Move down")
         assertEquals(listOf("Pasted", ""), names())
         assertArrayEquals("behind the background", background, shown())
-        press("Move up")
+        pressLayer("Move up")
         assertEquals(listOf("", "Pasted"), names())
 
         rule.onNodeWithTag("layer-0").performScrollTo().performClick()
@@ -249,13 +254,13 @@ class CropAndLayersTest {
         settle()
 
         val layered = shown()
-        press("Merge down")
+        pressLayer("Merge down")
         assertEquals(listOf(""), names())
         assertArrayEquals(layered, shown())
         undo()
         assertEquals(listOf("", "Pasted"), names())
 
-        press("Delete")
+        pressLayer("Delete")
         assertEquals(listOf(""), names())
         assertArrayEquals(background, shown())
         undo()
@@ -269,7 +274,7 @@ class CropAndLayersTest {
         rule.onNodeWithContentDescription("Layers").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("layer-0").assertIsSelected()
-        rule.onNodeWithText("Paste image").assertIsEnabled()
+        rule.onNodeWithContentDescription("Paste image").assertIsEnabled()
     }
 
     @Test
@@ -289,7 +294,7 @@ class CropAndLayersTest {
     @Test
     fun moveDragsTheLayerAndItsCornerScalesIt() {
         show(Tool.MOVE)
-        press("Paste image")
+        pressLayer("Paste image")
         drag(200, 150, 230, 110)
         assertEquals(LRect(180.0, 85.0, 100.0, 50.0), document.active.place)
         assertNull(canvas.movedTo)
@@ -308,7 +313,7 @@ class CropAndLayersTest {
     @Test
     fun shiftLetsTheCornerScaleTheLayerFreely() {
         show(Tool.MOVE)
-        press("Paste image")
+        pressLayer("Paste image")
         drag(200, 150, 230, 110)
         rule.onNodeWithTag("canvas").performMultiModalInput {
             key { keyDown(Key.ShiftLeft) }
@@ -326,7 +331,7 @@ class CropAndLayersTest {
     @Test
     fun strokesAndFillsLandWhereTheyArePaintedOnAMovedAndScaledLayer() {
         show(Tool.MOVE)
-        press("Paste image")
+        pressLayer("Paste image")
         document.setPlace(1, LRect(200.0, 100.0, 160.0, 80.0))
         val layered = shown()
         model.selectTool(Tool.BRUSH)

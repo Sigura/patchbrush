@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -53,7 +56,7 @@ private val COLORS = listOf(
     0xFF388E3C, 0xFF00897B, 0xFF1976D2, 0xFF512DA8, 0xFFC2185B, 0xFF6D4C41,
 ).map { it.toInt() }
 
-/** The options of `tool`, as a column that the caller makes scrollable. */
+/** The options of `tool`, as a column that the caller makes scrollable. Those that are seldom changed wait under "More settings". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
@@ -67,22 +70,16 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             else stringResource(R.string.size_on_screen, inImage * canvas.view.scale / canvas.density)
             Text(other, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (tool.hasBrushSize && tool != Tool.HEAL) {
+        val paints = tool.hasBrushSize && tool != Tool.HEAL
+        if (paints) {
             Percent(R.string.option_hardness, s.hardness, 0f) { onChange(s.copy(hardness = it)) }
             Percent(R.string.option_opacity, s.opacity, 0.01f) { onChange(s.copy(opacity = it)) }
-            Percent(R.string.option_flow, s.flow, 0.01f) { onChange(s.copy(flow = it)) }
-            Percent(R.string.option_spacing, s.spacing, 0.02f) { onChange(s.copy(spacing = it)) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Toggle(R.string.option_pressure_size, s.pressureSize) { onChange(s.copy(pressureSize = it)) }
-                Toggle(R.string.option_pressure_flow, s.pressureFlow) { onChange(s.copy(pressureFlow = it)) }
-            }
         }
         when (tool) {
             Tool.WET -> {
                 Percent(R.string.option_wetness, s.wetness, 0f) { onChange(s.copy(wetness = it)) }
                 Percent(R.string.option_mix, s.mix, 0f) { onChange(s.copy(mix = it)) }
             }
-            Tool.CLONE -> Toggle(R.string.option_sample_merged, s.cloneMerged) { onChange(s.copy(cloneMerged = it)) }
             Tool.CROP -> {
                 Choices(CropRatio.entries, s.cropRatio, { it.text() }) { onChange(s.copy(cropRatio = it)) }
                 Choices(
@@ -94,24 +91,12 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             Tool.WAND -> ValueSlider(R.string.option_tolerance, s.tolerance.toFloat(), 0f..255f, s.tolerance.toString()) {
                 onChange(s.copy(tolerance = it.roundToInt()))
             }
-            Tool.HEAL -> {
-                Labelled(R.string.option_search_area) {
-                    Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
-                }
-                ValueSlider(
-                    R.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
-                    stringResource(R.string.value_px, s.patchRadius), steps = 5,
-                ) { onChange(s.copy(patchRadius = it.roundToInt())) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Toggle(R.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
-                    Toggle(R.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
-                    Toggle(R.string.option_pressure_mask, s.pressureMask) { onChange(s.copy(pressureMask = it)) }
-                }
+            Tool.HEAL -> Labelled(R.string.option_search_area) {
+                Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
             }
             Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
             else -> Unit
         }
-        if (tool.hasBrushSize || tool.selects) Toggle(R.string.option_pen_only, s.penOnly) { onChange(s.copy(penOnly = it)) }
         if (tool.usesColor) {
             var picking by rememberSaveable { mutableStateOf(false) }
             FlowRow { COLORS.forEach { Swatch(R.string.option_color, it, it == s.color) { onChange(s.withColor(it)) } } }
@@ -121,6 +106,36 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             }
             TextButton({ picking = true }, Modifier.hand()) { Text(stringResource(R.string.other_color)) }
             if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
+        }
+        if (!tool.hasBrushSize && !tool.selects && !tool.usesColor) return@Column
+        val more = s.moreOptions
+        TextButton({ onChange(s.copy(moreOptions = !more)) }, Modifier.hand()) {
+            Icon(if (more) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+            Text(stringResource(if (more) R.string.fewer_settings else R.string.more_settings), Modifier.padding(start = 8.dp))
+        }
+        if (!more) return@Column
+        if (paints) {
+            Percent(R.string.option_flow, s.flow, 0.01f) { onChange(s.copy(flow = it)) }
+            Percent(R.string.option_spacing, s.spacing, 0.02f) { onChange(s.copy(spacing = it)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Toggle(R.string.option_pressure_size, s.pressureSize) { onChange(s.copy(pressureSize = it)) }
+                Toggle(R.string.option_pressure_flow, s.pressureFlow) { onChange(s.copy(pressureFlow = it)) }
+            }
+        }
+        if (tool == Tool.CLONE) Toggle(R.string.option_sample_merged, s.cloneMerged) { onChange(s.copy(cloneMerged = it)) }
+        if (tool == Tool.HEAL) {
+            ValueSlider(
+                R.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
+                stringResource(R.string.value_px, s.patchRadius), steps = 5,
+            ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Toggle(R.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
+                Toggle(R.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
+                Toggle(R.string.option_pressure_mask, s.pressureMask) { onChange(s.copy(pressureMask = it)) }
+            }
+        }
+        if (tool.hasBrushSize || tool.selects) Toggle(R.string.option_pen_only, s.penOnly) { onChange(s.copy(penOnly = it)) }
+        if (tool.usesColor) {
             Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
         }
     }
@@ -161,6 +176,8 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
             FlowRow {
                 ActionButton(R.string.selection_fill, ready, actions.fillSelection)
                 ActionButton(R.string.selection_clear, ready, actions.clearSelection)
+                ActionButton(R.string.cut, ready, actions.cut)
+                ActionButton(R.string.copy, ready, actions.copy)
                 ActionButton(R.string.selection_invert, !ui.busy, actions.invertSelection)
                 ActionButton(R.string.selection_all, !ui.busy, actions.selectAll)
                 ActionButton(R.string.selection_none, ready, actions.deselect)

@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.view.DragEvent
@@ -180,6 +181,11 @@ class EditorActions(
     val changeSettings: (ToolSettings) -> Unit = {},
     val openImage: () -> Unit = {},
     val openFile: () -> Unit = {},
+    /** Opens the image on the clipboard. */
+    val pasteImage: () -> Unit = {},
+    val recentImages: suspend () -> List<RecentImage> = { emptyList() },
+    val recentThumbnail: suspend (uri: Uri, size: Int) -> Bitmap? = { _, _ -> null },
+    val openRecent: (Uri) -> Unit = {},
     /** Shows the folders, where a folder can be reviewed. */
     val browse: () -> Unit = {},
     /** Null where windows do not fit side by side. */
@@ -686,11 +692,7 @@ private fun CanvasArea(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && image != null && canvas.penSeen) StrokeLayerView(canvas)
         EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, oneTap, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier.then(links))
         if (image == null) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(ui.message?.text ?: R.string.no_image), Modifier.padding(16.dp))
-                Button(actions.openImage, Modifier.focusRequester(openFocus).hand()) { Text(stringResource(R.string.open_image)) }
-                if (ui.message?.action == MessageAction.DETAILS) TextButton(onDetails, Modifier.hand()) { Text(stringResource(R.string.error_details)) }
-            }
+            StartScreen(ui.message, actions, openFocus, onDetails, Modifier.align(Alignment.Center))
             return@Box
         }
         if (ui.tool.hasBrushSize) {

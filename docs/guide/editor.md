@@ -21,7 +21,7 @@ In a window under 600 dp, the bars fade out while a finger draws on the image an
 | --- | --- |
 | ![Brush options on a phone](../images/editor-phone.png) | ![A rectangle selection on a tablet](../images/selection.png) |
 
-The top bar holds Back, Undo, Redo, Compare, Save (the disk icon), Full screen and the menu (⋮) with Save as, Share, opening images, "Gestures and shortcuts" and the error log. Hold Compare to see the image as it was opened.
+The top bar holds Back, Undo, Redo, Compare, Save (the disk icon), Full screen and the menu (⋮) with Save as, Share, opening images, "Gestures and shortcuts", the error log and "About Patchbrush", which shows the version, the licence (GPL 3.0 or later) and where to get the source code. Hold Compare to see the image as it was opened.
 
 ## Tools
 
@@ -44,7 +44,7 @@ The tool bar starts with Heal. Rectangle, Lasso and Wand share one Select button
 
 In a window under 600 dp, Brush and Wet start by picking their colour from the image: the first tap picks it, and the next stroke paints. Skip (or Esc) keeps the colour. This happens once for each image that is opened; the eyedropper button next to the colour in the tool options picks again. The colour dot there opens the options.
 
-Brush size is set in screen dp (the same on screen at any zoom, the default) or in image pixels. A line under the slider gives the size in the other unit at the current zoom. `[` and `]` change it.
+Brush size is set "On screen" in dp (the same on screen at any zoom, the default) or "In image" in pixels. A line under the slider gives the size in the other unit at the current zoom. `[` and `]` change it. The tool options show the settings used most; "More settings" opens the rest (flow, spacing, pen pressure, pen only and the size of the colour sample), and the editor remembers whether it is open.
 
 Selections combine with Replace, Add or Subtract; Shift adds and Alt subtracts with a mouse. With a selection, painting stays inside it, and the options offer Remove object (Smart Patch), Erase to transparent, Invert, All and Deselect.
 
@@ -52,11 +52,12 @@ Selections combine with Replace, Add or Subtract; Shift adds and Alt subtracts w
 
 ## Layers
 
-A photo opens as one layer named Background. An image pasted from the clipboard or dropped from another app becomes a new layer. The layers list can show or hide each layer, move it up or down, merge it down and delete it, and has Cut, Copy and Paste image. Dragging a layer out of the list hands it to another app as a PNG.
+A photo opens as one layer named Background. An image pasted from the clipboard or dropped from another app becomes a new layer. The layers list can show or hide each layer. Its icon buttons move the active layer up or down, merge it down, delete it and paste an image from the clipboard as a new layer. Cut and Copy sit with the selection buttons. Dragging a layer out of the list hands it to another app as a PNG.
 
 ## Opening images
 
-- From the menu (⋮): "Open image" (the Photo Picker), "Open from Files" and "Browse and review folders".
+- With no image open, the editor shows "Open image" (the Photo Picker), "Open from Files", "Paste" (the image on the clipboard) and the last 8 images opened from the picker or Files. Patchbrush keeps the access the picker gave to those, so it needs no permission. An image that was deleted or can no longer be read drops off the list.
+- From the menu (⋮): "Open image", "Open from Files" and "Browse and review folders".
 - From another app: Patchbrush appears under Open with, Edit with and Share for PNG, JPEG and WebP images. "Open photos with Patchbrush" in the menu explains how to make it the default.
 - When an image arrives while another one has unsaved changes, the editor asks whether to save, discard or keep working.
 - On a desktop, or in a window wider than 600 dp, "Open in new window" (Ctrl + N) opens another image next to the first.
