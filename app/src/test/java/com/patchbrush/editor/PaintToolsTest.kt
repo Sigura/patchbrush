@@ -206,11 +206,14 @@ class PaintToolsTest {
     }
 
     @Test
-    fun theEraserMakesPixelsTransparentEvenInAnOpaquePhoto() {
+    fun theEraserBringsBackTheOpenedPhotoOnTheBackground() {
         image.bitmap.setHasAlpha(false)
-        show(Tool.ERASER)
+        show(Tool.BRUSH)
         stroke(100, 150, 200, 150)
-        assertEquals(0, pixel(150, 150))
+        assertEquals(RED, pixel(150, 150))
+        model.selectTool(Tool.ERASER)
+        stroke(100, 150, 200, 150)
+        assertEquals(start[150 * 400 + 150], pixel(150, 150))
         assertEquals(start[0], pixel(0, 0))
     }
 

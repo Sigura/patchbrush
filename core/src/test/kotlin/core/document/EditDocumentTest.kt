@@ -227,6 +227,28 @@ class EditDocumentTest {
     }
 
     @Test
+    fun theOriginalUnderTheBackgroundFollowsCropsAndTurnsAndItsMoves() {
+        val doc = document()
+        val untouched = document()
+        doc.edit(listOf(change(0, 0, 10, 8, 1)))
+        for (it in listOf(doc, untouched)) {
+            it.crop(IntRect(1, 2, 7, 5))
+            it.turn(Turn.RIGHT)
+            it.turn(Turn.FLIP_HORIZONTAL)
+        }
+        doc.addLayer("Top", opaque(5, 7, 3))
+        assertEquals(null, doc.originalUnderActive())
+        doc.moveLayer(1, 0)
+        doc.setActive(1)
+        val whole = IntRect(0, 0, 5, 7)
+        assertEquals(untouched.layers[0].surface.data.toList(), doc.originalUnderActive()!!.read(whole).toList())
+        val part = IntRect(3, 4, 2, 3)
+        assertEquals(untouched.layers[0].surface.read(part).toList(), doc.originalUnderActive()!!.read(part).toList())
+        repeat(5) { doc.undo() }
+        assertEquals(document().layers[0].surface.data.toList(), doc.originalUnderActive()!!.read(IntRect(0, 0, 10, 8)).toList())
+    }
+
+    @Test
     fun mergingCoversBothLayersAndBlendsTheUpperOne() {
         val doc = document(background = solid(4, 4, 0, 0, 200, 255))
         // Premultiplied: red at half opacity.

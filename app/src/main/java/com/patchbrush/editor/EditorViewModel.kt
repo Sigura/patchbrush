@@ -19,6 +19,7 @@ import core.brush.Clip
 import core.brush.CloneStroke
 import core.brush.DabPoint
 import core.brush.PaintStroke
+import core.brush.RestoreStroke
 import core.brush.Tip
 import core.brush.WetStroke
 import core.document.EditDocument
@@ -898,7 +899,7 @@ class EditorViewModel(
         val layers = document.layers
         val clip = selection?.let { Clip(it.mask, document.width, -layer.box.x, -layer.box.y) }
         return when (tool) {
-            Tool.ERASER -> BrushStroke(surface, tip, clip, color = null)
+            Tool.ERASER -> document.originalUnderActive()?.let { RestoreStroke(surface, tip, clip, it) } ?: BrushStroke(surface, tip, clip, color = null)
             Tool.WET -> WetStroke(surface, tip, clip, surface.components(s.color), s.wetness.toDouble(), s.mix.toDouble())
             Tool.CLONE -> {
                 val merged = { untouched: PixelSurface, area: IntRect -> visiblePixels(layers, layer, untouched, area) }

@@ -121,6 +121,18 @@ class StrokesTest {
         assertEquals(listOf(0, 0, 0, 0), surface.pixel(20, 20))
     }
 
+    @Test
+    fun restoringBringsBackTheSourceByOpacityAndLeavesTheRest() {
+        val surface = solid(40, 40, 200, 100, 50, 255)
+        val source = solid(40, 40, 0, 0, 0, 0).also { it.write(IntRect(0, 0, 40, 20), solid(40, 20, 10, 20, 30, 255).data) }
+        RestoreStroke(surface, tip(opacity = 0.5), null, source).draw(points(20.0 to 10.0))
+        assertEquals(listOf(105, 60, 40, 255), surface.pixel(20, 10))
+        RestoreStroke(surface, tip(), null, source).draw(points(20.0 to 10.0, 20.0 to 30.0))
+        assertEquals(listOf(10, 20, 30, 255), surface.pixel(20, 10))
+        assertEquals("transparent where the source is", listOf(0, 0, 0, 0), surface.pixel(20, 30))
+        assertEquals(listOf(200, 100, 50, 255), surface.pixel(2, 30))
+    }
+
     /** Four vertical bands of 20 px, each in its own colour. */
     private fun bands() = ArraySurface(80, 40) { if (it % 4 == 3) 255 else (it / 4 % 80 / 20 + 1) * 50 + it % 4 }
 

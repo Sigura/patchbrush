@@ -43,7 +43,10 @@ class EditDocument<S : PixelSurface>(
     limitBytes: Long,
     private val sizeLimit: SizeLimit = SizeLimit(Int.MAX_VALUE, Long.MAX_VALUE),
 ) {
-    private data class State<S : PixelSurface>(val width: Int, val height: Int, val layers: List<Layer<S>>, val activeIndex: Int, val geometry: Int = 0)
+    private data class State<S : PixelSurface>(
+        val width: Int, val height: Int, val layers: List<Layer<S>>, val activeIndex: Int, val geometry: Int = 0,
+        val reshapes: List<Reshape> = emptyList(),
+    )
 
     /** Structural changes replace the state and never touch the pixels of a surface in it. */
     private inner class StateEdit(private var other: State<S>) : Edit {
@@ -98,6 +101,9 @@ class EditDocument<S : PixelSurface>(
     @Volatile
     var original: S = background
         private set
+
+    /** The layer the image was opened into, wherever it is moved. */
+    private val backgroundId = state.layers[0].id
 
     val width: Int get() = state.width
     val height: Int get() = state.height
@@ -165,18 +171,18 @@ class EditDocument<S : PixelSurface>(
             if (it.surface === original) original = copy
             it.copy(surface = copy)
         }
-        DocumentBase(width, height, copies, activeIndex, geometry, lastGeometry, nextId, history.mark, history.lastMark)
+        DocumentBase(width, height, copies, activeIndex, geometry, lastGeometry, nextId, history.mark, history.lastMark, reshapes)
     }
 
     /** What is visible, as a document with one layer. Later edits do not change it. */
     fun flattened(): DocumentBase<S> {
         val flat = Layer(layers[0].id, layers[0].name, snapshot(), LRect(0.0, 0.0, width.toDouble(), height.toDouble()))
-        return DocumentBase(width, height, listOf(flat), 0, geometry, lastGeometry, nextId, history.mark, history.lastMark)
+        return DocumentBase(width, height, listOf(flat), 0, geometry, lastGeometry, nextId, history.mark, history.lastMark, state.reshapes)
     }
 
     /** Replaces the document and forgets its history. [original] stays. */
     internal fun restore(base: DocumentBase<S>) {
-        state = base.run { State(width, height, layers, activeIndex, geometry) }
+        state = base.run { State(width, height, layers, activeIndex, geometry, reshapes) }
         lastGeometry = base.lastGeometry
         nextId = base.nextId
         history.reset(base.mark, base.lastMark)
@@ -216,6 +222,19 @@ class EditDocument<S : PixelSurface>(
         val surface = active.surface
         if (surface === original) original = surfaces.copy(surface)
         return surface
+    }
+
+    /**
+     * The opened image under the active layer, in pixels of its box, for an eraser that brings it back.
+     * Follows crops and turns, not moves of the layer. Null when the active layer is not the one the
+     * image was opened into. Call after [startStroke].
+     */
+    fun originalUnderActive(): PixelSurface? {
+        val s = state
+        val layer = s.layers[s.activeIndex]
+        if (layer.id != backgroundId) return null
+        val box = layer.box
+        return Reshaped(original, s.reshapes, box.x, box.y, box.w, box.h)
     }
 
     /** Makes what was drawn since [startStroke] one step. `replaced` holds what it has overwritten. */
@@ -309,7 +328,7 @@ class EditDocument<S : PixelSurface>(
             val at = part ?: IntRect(area.x, area.y, 1, 1)
             layer.copy(surface = surface, place = at.copy(x = at.x - area.x, y = at.y - area.y).toPlace())
         }
-        structural({ Step.Crop(area) }) { copy(width = area.w, height = area.h, layers = cropped, geometry = ++lastGeometry) }
+        structural({ Step.Crop(area) }) { copy(width = area.w, height = area.h, layers = cropped, geometry = ++lastGeometry, reshapes = reshapes + Reshape.Cut(area)) }
     }
 
     /** Rotates or mirrors the whole document. */
@@ -325,7 +344,7 @@ class EditDocument<S : PixelSurface>(
             layer.copy(surface = target, place = turn.place(layer.place, width.toDouble(), height.toDouble()))
         }
         structural({ Step.Rotate(turn) }) {
-            val next = copy(layers = turned, geometry = ++lastGeometry)
+            val next = copy(layers = turned, geometry = ++lastGeometry, reshapes = reshapes + Reshape.Turned(turn, width, height))
             if (turn.swapsSides) next.copy(width = height, height = width) else next
         }
     }

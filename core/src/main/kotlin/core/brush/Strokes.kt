@@ -39,6 +39,24 @@ class BrushStroke(surface: PixelSurface, tip: Tip, clip: Clip?, color: IntArray?
     }
 }
 
+/** Eraser that brings back the pixels of `source`, which has the size of the surface, the way [BrushStroke] lays on a colour. */
+class RestoreStroke(surface: PixelSurface, tip: Tip, clip: Clip?, private val source: PixelSurface) :
+    PaintStroke<RestoreStroke.Cover>(surface, tip, clip) {
+    class Cover(val shares: ShortArray, val source: ByteArray)
+
+    override fun newState(tile: Tile<Cover>) = Cover(ShortArray(tile.area.w * tile.area.h), source.read(tile.area))
+
+    override fun paint(state: Cover, i: Int, x: Int, y: Int, strength: Double) {
+        val old = state.shares.share(i)
+        state.shares.setShare(i, old + (1 - old) * strength * tip.flow)
+    }
+
+    override fun result(tile: Tile<Cover>, state: Cover, i: Int, out: ByteArray, o: Int) {
+        val cover = state.shares.share(i) * tip.opacity
+        for (c in 0..3) out[o + c] = level(state.source.level(i * 4 + c) * cover + tile.before.level(i * 4 + c) * (1 - cover))
+    }
+}
+
 /**
  * Copies pixels that lie (`dx`, `dy`) away, as they were before the stroke. They come from the
  * surface itself or from `source`, which gets the untouched surface and the area to read.
