@@ -29,7 +29,7 @@ sealed class Step<out S : PixelSurface> {
 class DocumentBase<S : PixelSurface>(
     val width: Int, val height: Int, val layers: List<Layer<S>>, val activeIndex: Int,
     val geometry: Int, val lastGeometry: Int, val nextId: Int, val mark: Int, val lastMark: Int,
-    val reshapes: List<Reshape> = emptyList(),
+    val originalPlace: OriginalPlace,
 )
 
 /**
@@ -68,13 +68,9 @@ fun DataOutputStream.writeBase(base: DocumentBase<*>, savedMark: Int) {
         writeBoolean(layer.visible)
         writeSurface(layer.surface)
     }
-    writeInt(base.reshapes.size)
-    for (step in base.reshapes) {
-        when (step) {
-            is Reshape.Cut -> { writeBoolean(false); writeArea(step.area) }
-            is Reshape.Turned -> { writeBoolean(true); writeInt(step.turn.ordinal); writeInt(step.width); writeInt(step.height) }
-        }
-    }
+    writePlace(base.originalPlace.place)
+    writeInt(base.originalPlace.turns.size)
+    for (turn in base.originalPlace.turns) writeInt(turn.ordinal)
     writeInt(END)
 }
 
@@ -135,12 +131,10 @@ fun <S : PixelSurface> EditDocument<S>.replay(input: InputStream, surfaces: Surf
             val visible = data.readBoolean()
             Layer(id, name, data.readSurface(surfaces), place, visible)
         }
-        val reshapes = List(data.readInt()) {
-            if (data.readBoolean()) Reshape.Turned(Turn.entries[data.readInt()], data.readInt(), data.readInt()) else Reshape.Cut(data.readArea())
-        }
+        val originalPlace = OriginalPlace(data.readPlace(), List(data.readInt()) { Turn.entries[data.readInt()] })
         data.readEnd()
         val (width, height, active, geometry, lastGeometry) = numbers
-        restore(DocumentBase(width, height, layers, active, geometry, lastGeometry, numbers[5], numbers[6], numbers[7], reshapes))
+        restore(DocumentBase(width, height, layers, active, geometry, lastGeometry, numbers[5], numbers[6], numbers[7], originalPlace))
         complete = counted.count
         while (true) {
             val tag = Tag.entries[data.read().also { if (it < 0) throw EOFException() }]

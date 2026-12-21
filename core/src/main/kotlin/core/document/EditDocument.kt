@@ -45,7 +45,7 @@ class EditDocument<S : PixelSurface>(
 ) {
     private data class State<S : PixelSurface>(
         val width: Int, val height: Int, val layers: List<Layer<S>>, val activeIndex: Int, val geometry: Int = 0,
-        val reshapes: List<Reshape> = emptyList(),
+        val originalPlace: OriginalPlace,
     )
 
     /** Structural changes replace the state and never touch the pixels of a surface in it. */
@@ -95,7 +95,7 @@ class EditDocument<S : PixelSurface>(
 
     // Read by the UI while an edit runs on another thread.
     @Volatile
-    private var state = State(background.width, background.height, listOf(layer(name, background, fullSize(background))), 0)
+    private var state = State(background.width, background.height, listOf(layer(name, background, fullSize(background))), 0, 0, OriginalPlace(fullSize(background)))
 
     /** The background as opened. Copied when its pixels change for the first time. */
     @Volatile
@@ -171,18 +171,18 @@ class EditDocument<S : PixelSurface>(
             if (it.surface === original) original = copy
             it.copy(surface = copy)
         }
-        DocumentBase(width, height, copies, activeIndex, geometry, lastGeometry, nextId, history.mark, history.lastMark, reshapes)
+        DocumentBase(width, height, copies, activeIndex, geometry, lastGeometry, nextId, history.mark, history.lastMark, originalPlace)
     }
 
     /** What is visible, as a document with one layer. Later edits do not change it. */
     fun flattened(): DocumentBase<S> {
         val flat = Layer(layers[0].id, layers[0].name, snapshot(), LRect(0.0, 0.0, width.toDouble(), height.toDouble()))
-        return DocumentBase(width, height, listOf(flat), 0, geometry, lastGeometry, nextId, history.mark, history.lastMark, state.reshapes)
+        return DocumentBase(width, height, listOf(flat), 0, geometry, lastGeometry, nextId, history.mark, history.lastMark, state.originalPlace)
     }
 
     /** Replaces the document and forgets its history. [original] stays. */
     internal fun restore(base: DocumentBase<S>) {
-        state = base.run { State(width, height, layers, activeIndex, geometry, reshapes) }
+        state = base.run { State(width, height, layers, activeIndex, geometry, originalPlace) }
         lastGeometry = base.lastGeometry
         nextId = base.nextId
         history.reset(base.mark, base.lastMark)
@@ -226,15 +226,15 @@ class EditDocument<S : PixelSurface>(
 
     /**
      * The opened image under the active layer, in pixels of its box, for an eraser that brings it back.
-     * Follows crops and turns, not moves of the layer. Null when the active layer is not the one the
-     * image was opened into. Call after [startStroke].
+     * Follows crops, turns and moves of that layer. Null when the active layer is not the one the image
+     * was opened into. Call after [startStroke].
      */
     fun originalUnderActive(): PixelSurface? {
         val s = state
         val layer = s.layers[s.activeIndex]
         if (layer.id != backgroundId) return null
         val box = layer.box
-        return Reshaped(original, s.reshapes, box.x, box.y, box.w, box.h)
+        return PlacedOriginal(original, s.originalPlace, box.x, box.y, box.w, box.h)
     }
 
     /** Makes what was drawn since [startStroke] one step. `replaced` holds what it has overwritten. */
@@ -291,7 +291,16 @@ class EditDocument<S : PixelSurface>(
 
     fun setPlace(index: Int, place: LRect) {
         if (index !in layers.indices || layers[index].place == place || !allows(place)) return
-        structural({ Step.SetPlace(index, place) }) { copy(layers = layers.replaced(index, layers[index].copy(place = place))) }
+        val old = layers[index].place
+        structural({ Step.SetPlace(index, place) }) {
+            val moved = if (layers[index].id != backgroundId) originalPlace else originalPlace.copy(place = originalPlace.place.let {
+                LRect(
+                    place.x + (it.x - old.x) * place.w / old.w, place.y + (it.y - old.y) * place.h / old.h,
+                    it.w * place.w / old.w, it.h * place.h / old.h,
+                )
+            })
+            copy(layers = layers.replaced(index, layers[index].copy(place = place)), originalPlace = moved)
+        }
     }
 
     /**
@@ -328,7 +337,7 @@ class EditDocument<S : PixelSurface>(
             val at = part ?: IntRect(area.x, area.y, 1, 1)
             layer.copy(surface = surface, place = at.copy(x = at.x - area.x, y = at.y - area.y).toPlace())
         }
-        structural({ Step.Crop(area) }) { copy(width = area.w, height = area.h, layers = cropped, geometry = ++lastGeometry, reshapes = reshapes + Reshape.Cut(area)) }
+        structural({ Step.Crop(area) }) { copy(width = area.w, height = area.h, layers = cropped, geometry = ++lastGeometry, originalPlace = originalPlace.copy(place = originalPlace.place.run { copy(x = x - area.x, y = y - area.y) })) }
     }
 
     /** Rotates or mirrors the whole document. */
@@ -344,7 +353,8 @@ class EditDocument<S : PixelSurface>(
             layer.copy(surface = target, place = turn.place(layer.place, width.toDouble(), height.toDouble()))
         }
         structural({ Step.Rotate(turn) }) {
-            val next = copy(layers = turned, geometry = ++lastGeometry, reshapes = reshapes + Reshape.Turned(turn, width, height))
+            val at = OriginalPlace(turn.place(originalPlace.place, width.toDouble(), height.toDouble()), originalPlace.turns + turn)
+            val next = copy(layers = turned, geometry = ++lastGeometry, originalPlace = at)
             if (turn.swapsSides) next.copy(width = height, height = width) else next
         }
     }

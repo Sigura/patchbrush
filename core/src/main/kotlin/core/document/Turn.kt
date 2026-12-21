@@ -49,34 +49,35 @@ internal fun turnPixels(from: PixelSurface, to: PixelSurface, turn: Turn) {
     }
 }
 
-/** A crop or a turn of the whole document. In order, they say where a pixel of the opened image is now. */
-sealed class Reshape {
-    data class Cut(val area: IntRect) : Reshape()
+/** Where the opened image lies in the document now, after `turns` of its pixels. It goes along with the layer it was opened into. */
+data class OriginalPlace(val place: LRect, val turns: List<Turn> = emptyList())
 
-    /** `width` and `height` are those of the document before the turn. */
-    data class Turned(val turn: Turn, val width: Int, val height: Int) : Reshape()
-}
-
-/**
- * `image` as cropped and turned by `reshapes`, in pixels of the document that start at (`left`, `top`).
- * Transparent where the image has no pixels.
- */
-internal class Reshaped(
-    private val image: PixelSurface,
-    private val reshapes: List<Reshape>,
+/** `image` placed as `at` says, in pixels that start at (`left`, `top`) of the document. Transparent where it has no pixels. */
+internal class PlacedOriginal(
+    image: PixelSurface,
+    at: OriginalPlace,
     private val left: Int,
     private val top: Int,
     override val width: Int,
     override val height: Int,
 ) : PixelSurface {
+    private val layer = Layer(0, "", Turned(image, at.turns), at.place)
+
+    override fun read(area: IntRect) = composite(listOf(layer), IntRect(area.x + left, area.y + top, area.w, area.h))
+
+    override fun write(area: IntRect, pixels: ByteArray) = throw UnsupportedOperationException()
+}
+
+/** `image` after `turns`, read a part at a time. */
+private class Turned(private val image: PixelSurface, private val turns: List<Turn>) : PixelSurface {
+    /** Width and height before each turn. */
+    private val sizes = turns.runningFold(image.width to image.height) { (w, h), turn -> if (turn.swapsSides) h to w else w to h }
+    override val width = sizes.last().first
+    override val height = sizes.last().second
+
     override fun read(area: IntRect): ByteArray {
-        var r = IntRect(area.x + left, area.y + top, area.w, area.h)
-        for (step in reshapes.asReversed()) {
-            r = when (step) {
-                is Reshape.Cut -> r.copy(x = r.x + step.area.x, y = r.y + step.area.y)
-                is Reshape.Turned -> step.turn.source(r, step.width, step.height)
-            }
-        }
+        var r = area
+        for (i in turns.indices.reversed()) r = turns[i].source(r, sizes[i].first, sizes[i].second)
         var pixels = Buffer(r.w, r.h)
         intersect(r, IntRect(0, 0, image.width, image.height))?.let { part ->
             val inside = image.read(part)
@@ -84,16 +85,15 @@ internal class Reshaped(
                 inside.copyInto(pixels.data, ((part.y - r.y + y) * r.w + part.x - r.x) * 4, y * part.w * 4, (y + 1) * part.w * 4)
             }
         }
-        for (step in reshapes) if (step is Reshape.Turned) {
-            val to = if (step.turn.swapsSides) Buffer(pixels.height, pixels.width) else Buffer(pixels.width, pixels.height)
-            turnPixels(pixels, to, step.turn)
+        for (turn in turns) {
+            val to = if (turn.swapsSides) Buffer(pixels.height, pixels.width) else Buffer(pixels.width, pixels.height)
+            turnPixels(pixels, to, turn)
             pixels = to
         }
         return pixels.data
     }
 
     override fun write(area: IntRect, pixels: ByteArray) = throw UnsupportedOperationException()
-
     private class Buffer(override val width: Int, override val height: Int) : PixelSurface {
         val data = ByteArray(width * height * 4)
 
