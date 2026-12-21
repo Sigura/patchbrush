@@ -33,6 +33,7 @@ import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
+import core.inpaint.blendFill
 import core.inpaint.Stroke
 import core.inpaint.maskRegion
 import core.layer.Corner
@@ -980,7 +981,7 @@ class EditorViewModel(
 
     private fun fillMask(dropOnFailure: HealStroke?) {
         val strokes = canvas.mask.map { Stroke(it.points.toList(), it.diameter, it.shares?.toList()) }
-        startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }) { applied ->
+        startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }, strength = ui.value.settings.healStrength.toDouble()) { applied ->
             if (applied) canvas.mask.clear() else canvas.mask.remove(dropOnFailure)
         }
     }
@@ -1027,7 +1028,9 @@ class EditorViewModel(
         deselect()
     }
 
-    private fun startFill(findRegions: (EditorImage, IntRect, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {
+    private fun startFill(
+        findRegions: (EditorImage, IntRect, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, strength: Double = 1.0, onEnd: (applied: Boolean) -> Unit,
+    ) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
         val settings = ui.value.settings
@@ -1038,7 +1041,7 @@ class EditorViewModel(
                 strokeJob?.join()
                 val mark = image.document.historyMark()
                 val regions = withContext(Dispatchers.Default) { findRegions(image, image.document.active.box, settings.searchArea.marginFactor) }
-                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed))
+                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed), strength)
                 if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(R.string.fill_outdated)
                 } else {
@@ -1057,7 +1060,7 @@ class EditorViewModel(
         }
     }
 
-    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions): List<PixelChange> {
+    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions, strength: Double): List<PixelChange> {
         val start = SystemClock.elapsedRealtime()
         val total = regions.sumOf { it.hole.size.toLong() }.toFloat()
         var finished = 0L
@@ -1069,7 +1072,7 @@ class EditorViewModel(
                 state.update { it.copy(progress = (before + done * region.hole.size) / total) }
             }
             finished += region.hole.size
-            PixelChange(area, result)
+            PixelChange(area, withContext(Dispatchers.Default) { blendFill(rgba, result, region.hole, strength) })
         }
         val sizes = regions.joinToString { "${it.area.w}x${it.area.h}" }
         Log.i(TAG, "Filled areas of $sizes px in ${SystemClock.elapsedRealtime() - start} ms")

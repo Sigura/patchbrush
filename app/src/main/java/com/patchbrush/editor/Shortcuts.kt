@@ -58,7 +58,7 @@ private fun ctrl(key: Key, shift: Boolean = false, symbol: String? = null) = Cho
 private fun arrows(shift: Boolean) =
     listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown).map { Chord(it, shift = shift) }
 
-enum class ShortcutGroup(@StringRes val label: Int) {
+enum class ShortcutGroup(@param:StringRes val label: Int) {
     TOOLS(R.string.shortcuts_tools),
     EDIT(R.string.shortcuts_edit),
     VIEW(R.string.shortcuts_view),
@@ -67,7 +67,7 @@ enum class ShortcutGroup(@StringRes val label: Int) {
 /** All shortcut keys. `also` holds keys that work too but are not shown. */
 enum class Shortcut(
     val group: ShortcutGroup,
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val context: KeyContext,
     val chords: List<Chord>,
     val also: List<Chord> = emptyList(),

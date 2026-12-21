@@ -115,4 +115,19 @@ class InpaintTest {
             assertArrayEquals("$threads threads", single, Workers(threads).use { inpaint(img, w, h, hole, InpaintOptions(), it) })
         }
     }
+
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    @Test
+    fun aGentleFillMixesOnlyTheHoleAndRepeatedFillsComeClose() {
+        val before = bytes(0, 0, 0, -1, 100, 100, 100, -1)
+        val filled = bytes(50, 50, 50, -1, 200, 0, 250, -1)
+        val hole = bytes(0, 1)
+        assertArrayEquals(bytes(0, 0, 0, -1, 140, 60, 160, -1), blendFill(before, filled, hole, 0.4))
+        assertArrayEquals(filled, blendFill(before, filled, hole, 1.0))
+        val fiveTimes = (1..5).fold(before) { pixels, _ -> blendFill(pixels, filled, hole, 0.4) }
+        fun gap(pixels: ByteArray, c: Int) = abs((pixels[c].toInt() and 255) - (filled[c].toInt() and 255))
+        // 0.6^5 of the difference is left: under a tenth.
+        for (c in 4..6) assertTrue("channel $c", gap(fiveTimes, c) <= gap(before, c) / 10)
+    }
 }

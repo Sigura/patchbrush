@@ -344,7 +344,7 @@ class CropAndLayersTest {
         assertEquals(RED, shown()[170 * 400 + 250])
 
         model.selectTool(Tool.HEAL)
-        model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f))
+        model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, healStrength = 1f))
         rule.waitForIdle()
         drag(205, 140, 262, 140)
         rule.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); shown()[140 * 400 + 250] == RED }

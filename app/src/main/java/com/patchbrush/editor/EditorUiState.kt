@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
+enum class Tool(@param:StringRes val label: Int, val hasBrushSize: Boolean = false) {
     PAN(R.string.tool_pan),
     BRUSH(R.string.tool_brush, hasBrushSize = true),
     LINE(R.string.tool_line, hasBrushSize = true),
@@ -38,10 +38,10 @@ enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
     val picksColorFirst: Boolean get() = this == BRUSH || this == LINE || this == WET
 }
 
-enum class SizeMode(@StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
+enum class SizeMode(@param:StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
 
 /** How far around the hole Smart Patch looks for material, as a share of the hole's longer side. */
-enum class SearchArea(@StringRes val label: Int, val marginFactor: Double) {
+enum class SearchArea(@param:StringRes val label: Int, val marginFactor: Double) {
     NEAR(R.string.search_near, 0.5),
     NORMAL(R.string.search_normal, 0.75),
     WIDE(R.string.search_wide, 1.5),
@@ -94,6 +94,8 @@ data class ToolSettings(
     val searchArea: SearchArea = SearchArea.NORMAL,
     /** Smart Patch compares squares of 2 × this + 1 pixels. */
     val patchRadius: Int = 3,
+    /** How much of the rebuilt pixels one Heal mixes in; a few heals in a row reach a full fill. */
+    val healStrength: Float = 0.4f,
     /** Fill on release; otherwise strokes collect until the user applies them. */
     val autoApply: Boolean = true,
     val showMask: Boolean = true,
@@ -139,7 +141,7 @@ enum class SaveStep { HDR_NOTICE, REDUCED_SIZE, ASK_ACCESS, CHOOSE_FILE }
 /** Not a data class: the same text shown again is a new message. */
 enum class MessageAction { UNDO, DISCARD, DETAILS, GESTURES }
 
-class Message(@StringRes val text: Int, val action: MessageAction? = null)
+class Message(@param:StringRes val text: Int, val action: MessageAction? = null)
 
 data class EditorUiState(
     val tool: Tool = Tool.PAN,

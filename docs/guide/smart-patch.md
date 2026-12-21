@@ -24,6 +24,7 @@ Select the area with Rectangle select, Lasso or Wand and press Remove object (Sh
 
 | Option | What it changes |
 | --- | --- |
+| Strength | How much of the rebuilt pixels one heal mixes in, from 5% to 100% (default 40%). Heal the same spot again to go further: about five heals reach a full fill. Remove object always fills fully |
 | Search area | How far around the area Smart Patch looks for material: Near, Normal (the default) or Wide. Wide needs more time and memory |
 | Detail size | The size of the squares it compares and copies: a square of 2 × detail size + 1 px, from 2 to 8 (default 3) |
 | Fill when you lift the finger | Fills after each stroke. Off: strokes collect until Apply |

@@ -91,8 +91,11 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             Tool.WAND -> ValueSlider(R.string.option_tolerance, s.tolerance.toFloat(), 0f..255f, s.tolerance.toString()) {
                 onChange(s.copy(tolerance = it.roundToInt()))
             }
-            Tool.HEAL -> Labelled(R.string.option_search_area) {
-                Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+            Tool.HEAL -> {
+                Percent(R.string.option_heal_strength, s.healStrength, 0.05f) { onChange(s.copy(healStrength = it)) }
+                Labelled(R.string.option_search_area) {
+                    Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                }
             }
             Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
             else -> Unit

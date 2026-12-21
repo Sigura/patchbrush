@@ -137,8 +137,25 @@ class HealPaintingTest {
 
     private fun isRed(argb: Int) = (argb shr 16 and 255) > (argb shr 8 and 255) + 40
 
-    private fun setBrush(imagePixels: Float, autoApply: Boolean = true) =
-        model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = imagePixels, autoApply = autoApply))
+    private fun setBrush(imagePixels: Float, autoApply: Boolean = true, strength: Float = 1f) =
+        model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = imagePixels, autoApply = autoApply, healStrength = strength))
+
+    @Test
+    fun aGentleHealTakesAFewTapsToReachAFullFill() {
+        useRealFill()
+        val image = markedImage()
+        show(image = image)
+        setBrush(70f, strength = ToolSettings().healStrength)
+        val red = image.pixels().count(::isRed)
+        val left = (1..5).map {
+            val mark = image.document.historyMark()
+            node().performTouchInput { down(at(190.0, 160.0)); moveTo(at(210.0, 160.0)); up() }
+            waitUntil { image.document.historyMark() != mark && !model.ui.value.busy }
+            image.pixels().count(::isRed)
+        }
+        assertEquals("one heal still leaves the red", red, left.first())
+        assertEquals("five heals remove it", 0, left.last())
+    }
 
     @Test
     fun healReplacesTheMarkedSquareAndUndoBringsItBack() {

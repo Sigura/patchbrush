@@ -124,6 +124,7 @@
     <string name="clone_needs_source">Set the place to copy from first</string>
     <string name="option_sample_size">%1$d×%1$d px sample</string>
     <string name="option_search_area">Search area</string>
+    <string name="option_heal_strength">Strength</string>
     <string name="search_near">Near</string>
     <string name="search_normal">Normal</string>
     <string name="search_wide">Wide</string>
