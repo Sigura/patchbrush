@@ -150,6 +150,8 @@
     <string name="selection_needed">Select an area first</string>
     <string name="value_px">%1$d px</string>
     <string name="value_dp">%1$d dp</string>
+    <string name="size_in_image">%1$.1f px in the image at this zoom</string>
+    <string name="size_on_screen">%1$.1f dp on screen at this zoom</string>
     <string name="value_degrees">%1$d°</string>
     <string name="value_percent">%1$d%%</string>
 

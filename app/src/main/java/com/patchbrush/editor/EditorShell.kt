@@ -882,7 +882,7 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
             ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
             if (open || alwaysOpen) {
                 ToolOptions(
-                    ui.tool, ui.settings, actions.changeSettings,
+                    ui.tool, ui.settings, canvas, actions.changeSettings,
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
@@ -909,7 +909,7 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
             Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
-            ToolOptions(ui.tool, ui.settings, actions.changeSettings, Modifier.padding(vertical = 8.dp))
+            ToolOptions(ui.tool, ui.settings, canvas, actions.changeSettings, Modifier.padding(vertical = 8.dp))
             ToolButtons(ui, canvas, actions)
             if (layers) {
                 HorizontalDivider()

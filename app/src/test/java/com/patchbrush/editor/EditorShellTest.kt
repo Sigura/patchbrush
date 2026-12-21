@@ -154,6 +154,25 @@ class EditorShellTest {
         rule.onNodeWithText("Save as").assertIsNotEnabled()
     }
 
+    private fun zoomTo(scale: Double) {
+        rule.runOnIdle { model.canvas.zoomBy((scale / model.canvas.view.scale).toFloat()) }
+        assertEquals(scale, model.canvas.view.scale, 1e-4)
+    }
+
+    @Test
+    fun theSizeShowsWhatItIsInTheOtherUnitAtThisZoom() {
+        layout = EditorLayout.EXTRA_LARGE
+        ui = ui.copy(settings = ToolSettings(sizeScreen = 24f, sizeImage = 60f, sizeMode = SizeMode.SCREEN))
+        show(Tool.BRUSH)
+        rule.waitForIdle()
+        zoomTo(4.0)
+        rule.onNodeWithText("6.0 px in the image at this zoom").assertExists()
+        zoomTo(2.0)
+        rule.onNodeWithText("12.0 px in the image at this zoom").assertExists()
+        ui = ui.copy(settings = ui.settings.copy(sizeMode = SizeMode.IMAGE))
+        rule.onNodeWithText("120.0 dp on screen at this zoom").assertExists()
+    }
+
     @Test
     fun theMenuExplainsHowToOpenPhotosByDefault() {
         show()

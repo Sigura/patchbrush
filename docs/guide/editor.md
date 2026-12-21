@@ -44,7 +44,7 @@ The tool bar starts with Heal. Rectangle, Lasso and Wand share one Select button
 
 In a window under 600 dp, Brush and Wet start by picking their colour from the image: the first tap picks it, and the next stroke paints. Skip (or Esc) keeps the colour. This happens once for each image that is opened; the eyedropper button next to the colour in the tool options picks again. The colour dot there opens the options.
 
-Brush size is set in screen dp (the same on screen at any zoom) or in image pixels. `[` and `]` change it.
+Brush size is set in screen dp (the same on screen at any zoom, the default) or in image pixels. A line under the slider gives the size in the other unit at the current zoom. `[` and `]` change it.
 
 Selections combine with Replace, Add or Subtract; Shift adds and Alt subtracts with a mouse. With a selection, painting stays inside it, and the options offer Remove object (Smart Patch), Erase to transparent, Invert, All and Deselect.
 
