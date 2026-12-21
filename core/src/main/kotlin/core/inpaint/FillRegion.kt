@@ -7,6 +7,7 @@ import core.mask.strokeBounds
 import core.mask.strokeMask
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A round brush path in image coordinates. `shares` has the width at each point as a share of `diameter`; null is full width. */
 class Stroke(val points: List<Point>, val diameter: Double, val shares: List<Double>? = null)
@@ -53,6 +54,23 @@ fun maskRegion(mask: ByteArray, w: Int, h: Int, marginFactor: Double = DEFAULT_M
         mask.copyInto(hole, y * area.w, from, from + area.w)
     }
     return FillRegion(area, hole)
+}
+
+/**
+ * Mixes `strength` (0 to 1) of `filled` into the hole of `before`, both RGBA buffers of the same size.
+ * Repeated with a fill of the result each time, the hole gets close to a full fill in a few steps.
+ */
+fun blendFill(before: ByteArray, filled: ByteArray, hole: ByteArray, strength: Double): ByteArray {
+    if (strength >= 1) return filled
+    val out = before.copyOf()
+    for (i in hole.indices) {
+        if (hole[i].toInt() == 0) continue
+        for (c in i * 4 until i * 4 + 4) {
+            val a = before[c].toInt() and 255
+            out[c] = (a + ((filled[c].toInt() and 255) - a) * strength).roundToInt().toByte()
+        }
+    }
+    return out
 }
 
 private fun overlap(a: IntRect, b: IntRect) =

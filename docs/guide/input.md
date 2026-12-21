@@ -19,7 +19,7 @@ Every action works by touch, by mouse and keyboard, and by TV remote.
 
 ## Pen
 
-- "Pressure size" and "Pressure flow" let the pen pressure set the brush size and flow. For Heal, "Pressure sets the mask width".
+- Under "More settings" in the tool options, "Pen pressure sets the size" and "Pen pressure sets the flow" let the pen pressure set the brush size and flow. For Heal, "Pen pressure sets the mask width".
 - "Draw with the pen only": once a pen has touched the screen, fingers only move and zoom the image.
 - A palm resting on the screen does not paint, and fingers are ignored for a moment after the pen lifts.
 - The side button held picks a colour, like Ctrl + click. The eraser end of a pen erases.
@@ -33,6 +33,8 @@ Every action works by touch, by mouse and keyboard, and by TV remote.
 | Middle button drag, or Space + drag | Moves the image with any tool |
 | Right-click | A menu with Undo, Redo, Cut, Copy, Paste as layer and the selection actions |
 | Alt + click with Clone | Sets the source |
+| Shift + click with a brush-sized tool | Draws a straight line from where the last stroke ended |
+| Shift + drag with a brush-sized tool | Changes the brush size instead of painting: right is larger, left is smaller |
 | Ctrl + click or Alt + click with Brush, Wet or Eyedropper | Picks a colour |
 | Shift or Alt with a selection tool | Adds to or subtracts from the selection |
 | Two-finger swipe or pinch on a trackpad (Android 14 and later) | Moves or zooms the image |

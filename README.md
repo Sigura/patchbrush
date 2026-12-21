@@ -4,6 +4,10 @@ A raster image editor for Android with layers, brushes, selections, crop and Sma
 
 ![The editor in a wide window, with a wire marked for Smart Patch](docs/images/editor-desktop.png)
 
+On a phone, the bars fade while you draw, Brush and Wet take their colour from the image first, and the start screen lists the images opened last:
+
+<img src="docs/images/phone-tour.gif" alt="A tour of the editor on a phone: start screen, Heal, picking a colour, brush options, drawing, a selection, layers, the menu and full screen" width="320">
+
 ## Contents
 
 - [The editor](docs/guide/editor.md): screen layouts, tools, layers, opening images
@@ -25,7 +29,7 @@ adb install -r release/patchbrush-debug.apk
 
 ## Build
 
-You need JDK 17 or newer and an Android SDK with platform 37 (`ANDROID_HOME` set, or the SDK in a usual place).
+You need JDK 17 or newer (JDK 21 for the app tests) and an Android SDK with platform 37 (`ANDROID_HOME` set, or the SDK in a usual place).
 
 ```bash
 ./build-apk.sh                       # debug APK in release/patchbrush-debug.apk
@@ -42,6 +46,7 @@ scripts/check.sh               # core tests, app tests and lint: run before call
 scripts/core-tests.sh          # core tests with only a JDK and curl, no Android SDK
 ./gradlew :core:test --tests '*InpaintTest'   # one test class
 scripts/docs-screenshots.sh    # renders the pictures in docs/images
+./gradlew :app:testDebugUnitTest --tests '*PhoneScreenshotTest' -Proborazzi=record   # phone screens in app/build/outputs/roborazzi
 ```
 
 The code is in three modules:
@@ -50,7 +55,7 @@ The code is in three modules:
 - `app`: the Compose UI and Android input and output.
 - `migan`: optional neural fill and tap-to-select models, used only by test screens in debug builds.
 
-The pictures in `docs/images` are rendered by `DocsScreenshotTest` and `TvModeTest` in Robolectric, so they show the current UI without a device.
+The pictures in `docs/images` are rendered by `DocsScreenshotTest` and `TvModeTest` in Robolectric, so they show the current UI without a device. `phone-tour.gif` joins the `PhoneScreenshotTest` screens with ffmpeg, 1.8 s each, 320 px wide.
 
 ## Licence
 

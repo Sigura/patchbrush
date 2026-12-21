@@ -119,7 +119,7 @@ private fun tiled(decoded: Bitmap, matrix: Matrix, limits: ImageLimits): ImageSu
     return surface
 }
 
-private fun displayName(resolver: ContentResolver, uri: Uri): String {
+internal fun displayName(resolver: ContentResolver, uri: Uri): String {
     val name = try {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             val column = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)

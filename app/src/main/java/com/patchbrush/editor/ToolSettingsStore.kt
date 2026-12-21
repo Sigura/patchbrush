@@ -47,11 +47,13 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             cropSnap = p[CROP_SNAP] ?: d.cropSnap,
             searchArea = SearchArea.entries.find { it.name == p[SEARCH_AREA] } ?: d.searchArea,
             patchRadius = p[PATCH_RADIUS] ?: d.patchRadius,
+            healStrength = p[HEAL_STRENGTH] ?: d.healStrength,
             autoApply = p[AUTO_APPLY] ?: d.autoApply,
             showMask = p[SHOW_MASK] ?: d.showMask,
             quality = p[QUALITY] ?: d.quality,
             hdrNoticeSeen = p[HDR_NOTICE_SEEN] ?: d.hdrNoticeSeen,
             gestureHintSeen = p[GESTURE_HINT_SEEN] ?: d.gestureHintSeen,
+            moreOptions = p[MORE_OPTIONS] ?: d.moreOptions,
         )
     }
 
@@ -79,11 +81,13 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[CROP_SNAP] = s.cropSnap
             it[SEARCH_AREA] = s.searchArea.name
             it[PATCH_RADIUS] = s.patchRadius
+            it[HEAL_STRENGTH] = s.healStrength
             it[AUTO_APPLY] = s.autoApply
             it[SHOW_MASK] = s.showMask
             it[QUALITY] = s.quality
             it[HDR_NOTICE_SEEN] = s.hdrNoticeSeen
             it[GESTURE_HINT_SEEN] = s.gestureHintSeen
+            it[MORE_OPTIONS] = s.moreOptions
         }
     }
 
@@ -111,10 +115,12 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val CROP_SNAP = intPreferencesKey("crop_snap")
         val SEARCH_AREA = stringPreferencesKey("search_area")
         val PATCH_RADIUS = intPreferencesKey("patch_radius")
+        val HEAL_STRENGTH = floatPreferencesKey("heal_strength")
         val AUTO_APPLY = booleanPreferencesKey("auto_apply")
         val SHOW_MASK = booleanPreferencesKey("show_mask")
         val QUALITY = intPreferencesKey("quality")
         val HDR_NOTICE_SEEN = booleanPreferencesKey("hdr_notice_seen")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
+        val MORE_OPTIONS = booleanPreferencesKey("more_options")
     }
 }

@@ -174,6 +174,35 @@ class EditorShellTest {
     }
 
     @Test
+    fun seldomUsedSettingsWaitUnderMoreSettings() {
+        layout = EditorLayout.EXTRA_LARGE
+        show(Tool.BRUSH)
+        rule.onNodeWithContentDescription("Opacity").assertExists()
+        rule.onNodeWithContentDescription("Flow").assertDoesNotExist()
+        rule.onNodeWithText("Pen pressure sets the size").assertDoesNotExist()
+
+        rule.onNodeWithText("More settings").performScrollTo().performClick()
+        assertTrue(ui.settings.moreOptions)
+        rule.onNodeWithContentDescription("Flow").assertExists()
+        rule.onNodeWithText("Pen pressure sets the size").assertExists()
+
+        rule.onNodeWithText("Fewer settings").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Flow").assertDoesNotExist()
+    }
+
+    @Test
+    fun cutAndCopySitWithTheSelectionAndLayerActionsAreIcons() {
+        layout = EditorLayout.EXTRA_LARGE
+        show(Tool.RECTANGLE)
+        rule.onNodeWithText("Cut").assertExists()
+        rule.onNodeWithText("Copy").assertExists()
+        for (label in listOf("Move up", "Move down", "Merge down", "Delete", "Paste image")) {
+            rule.onNodeWithContentDescription(label).assertExists()
+            rule.onNodeWithText(label).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun theMenuExplainsHowToOpenPhotosByDefault() {
         show()
         rule.onNodeWithContentDescription("More options").performClick()

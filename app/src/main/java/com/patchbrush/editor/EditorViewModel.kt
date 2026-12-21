@@ -33,6 +33,7 @@ import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
+import core.inpaint.blendFill
 import core.inpaint.Stroke
 import core.inpaint.maskRegion
 import core.layer.Corner
@@ -136,6 +137,14 @@ class EditorViewModel(
 
     /** The finger that is down picks a colour when it is lifted. */
     private var picksOnUp = false
+
+    /** Where the colour under the pointer is to be read next, and the job that reads it. */
+    private var sampleAt: Point? = null
+    private var sampling: Job? = null
+
+    /** A drag of the Line tool, which paints when it is released. */
+    private class LineDrag(val pressure: Float, val eraser: Boolean)
+    private var lineDrag: LineDrag? = null
 
     /** Where the last stroke of a painting tool ended, for a straight line to the next Shift + click. */
     private var strokeEnd: Pair<EditorImage, Point>? = null
@@ -481,6 +490,7 @@ class EditorViewModel(
         if (ui.value.busy || canvas.image == null) return
         if (ui.value.pickingColor) {
             picksOnUp = true
+            sample(canvas.toImage(x, y))
             return
         }
         if (keys.shift && ui.value.tool.hasBrushSize) {
@@ -489,6 +499,12 @@ class EditorViewModel(
         }
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
+        if (ui.value.tool == Tool.LINE) {
+            if (keys.alt || keys.ctrl) return pickColor(p)
+            lineDrag = LineDrag(pressure, eraser)
+            canvas.line = p to p
+            return
+        }
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
             Tool.HEAL -> ui.value.settings.let { s ->
@@ -503,6 +519,7 @@ class EditorViewModel(
             Tool.CROP -> grabCrop(p)
             Tool.MOVE -> grabLayer(p, keepAspect = !keys.shift)
             Tool.WAND -> drawn = WandShape(p, ui.value.settings.tolerance)
+            Tool.EYEDROPPER -> sample(p)
             else -> Unit
         }
         if (drawn != null) canvas.dragged = drawn
@@ -518,6 +535,8 @@ class EditorViewModel(
         lastMove = Triple(x, y, pressure)
         shiftPress?.let { return resizeBrush(it, x, y) }
         val p = canvas.toImage(x, y)
+        canvas.line?.let { canvas.line = it.first to p }
+        if (picksOnUp || ui.value.tool == Tool.EYEDROPPER) sample(p)
         paint(p, pressure)
         dragged?.invoke(p)
         when (val shape = drawn) {
@@ -543,6 +562,13 @@ class EditorViewModel(
             lineTo(press, x, y)
         }
         val p = canvas.toImage(x, y)
+        endSample()
+        lineDrag?.let { drag ->
+            val from = canvas.line?.first ?: p
+            lineDrag = null
+            canvas.line = null
+            if (!ui.value.busy) startStroke(from, HeldKeys(), drag.pressure, if (drag.eraser) Tool.ERASER else Tool.LINE)
+        }
         if (painting != null) canvas.image?.let { strokeEnd = it to p }
         // A pen that is being lifted reports hardly any pressure.
         painting?.let { paint(p, it.pressure) }
@@ -572,6 +598,9 @@ class EditorViewModel(
 
     override fun cancel() {
         picksOnUp = false
+        endSample()
+        lineDrag = null
+        canvas.line = null
         shiftPress = null
         canvas.sizingAt = null
         painting?.let {
@@ -694,6 +723,28 @@ class EditorViewModel(
             changeSettings(ui.value.settings.withColor(color))
             state.update { it.copy(colorChosen = true, pickingColor = false) }
         }
+    }
+
+    /** Shows the colour under the pointer while one is picked. Reads one point at a time, always the newest. */
+    private fun sample(p: Point) {
+        val image = canvas.image ?: return
+        sampleAt = p
+        if (sampling?.isActive == true) return
+        sampling = viewModelScope.launch {
+            strokeJob?.join()
+            while (true) {
+                val at = sampleAt ?: break
+                sampleAt = null
+                canvas.sampled = withContext(Dispatchers.Default) { image.colorAt(at, ui.value.settings.sampleSize) }
+            }
+        }
+    }
+
+    private fun endSample() {
+        sampling?.cancel()
+        sampling = null
+        sampleAt = null
+        canvas.sampled = null
     }
 
     private fun resizeBrush(press: ShiftPress, x: Float, y: Float) {
@@ -930,7 +981,7 @@ class EditorViewModel(
 
     private fun fillMask(dropOnFailure: HealStroke?) {
         val strokes = canvas.mask.map { Stroke(it.points.toList(), it.diameter, it.shares?.toList()) }
-        startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }) { applied ->
+        startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }, strength = ui.value.settings.healStrength.toDouble()) { applied ->
             if (applied) canvas.mask.clear() else canvas.mask.remove(dropOnFailure)
         }
     }
@@ -977,7 +1028,9 @@ class EditorViewModel(
         deselect()
     }
 
-    private fun startFill(findRegions: (EditorImage, IntRect, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, onEnd: (applied: Boolean) -> Unit) {
+    private fun startFill(
+        findRegions: (EditorImage, IntRect, Double) -> List<FillRegion>, seed: Int = InpaintOptions().seed, strength: Double = 1.0, onEnd: (applied: Boolean) -> Unit,
+    ) {
         val image = canvas.image ?: return
         if (ui.value.busy) return
         val settings = ui.value.settings
@@ -988,7 +1041,7 @@ class EditorViewModel(
                 strokeJob?.join()
                 val mark = image.document.historyMark()
                 val regions = withContext(Dispatchers.Default) { findRegions(image, image.document.active.box, settings.searchArea.marginFactor) }
-                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed))
+                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed), strength)
                 if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(R.string.fill_outdated)
                 } else {
@@ -1007,7 +1060,7 @@ class EditorViewModel(
         }
     }
 
-    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions): List<PixelChange> {
+    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions, strength: Double): List<PixelChange> {
         val start = SystemClock.elapsedRealtime()
         val total = regions.sumOf { it.hole.size.toLong() }.toFloat()
         var finished = 0L
@@ -1019,7 +1072,7 @@ class EditorViewModel(
                 state.update { it.copy(progress = (before + done * region.hole.size) / total) }
             }
             finished += region.hole.size
-            PixelChange(area, result)
+            PixelChange(area, withContext(Dispatchers.Default) { blendFill(rgba, result, region.hole, strength) })
         }
         val sizes = regions.joinToString { "${it.area.w}x${it.area.h}" }
         Log.i(TAG, "Filled areas of $sizes px in ${SystemClock.elapsedRealtime() - start} ms")

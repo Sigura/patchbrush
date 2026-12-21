@@ -27,6 +27,8 @@
     <string name="send_back">Send back to %1$s</string>
     <string name="quality">Quality</string>
     <string name="open_file">Open from Files</string>
+    <string name="paste">Paste</string>
+    <string name="recent_images">Recent</string>
     <string name="browse">Browse and review folders</string>
     <string name="open_in_new_window">Open in new window</string>
     <string name="open_by_default">Open photos with Patchbrush</string>
@@ -73,6 +75,7 @@
 
     <string name="tool_pan">Pan</string>
     <string name="tool_brush">Brush</string>
+    <string name="tool_line">Line</string>
     <string name="tool_eraser">Eraser</string>
     <string name="tool_wet">Wet</string>
     <string name="tool_clone">Clone</string>
@@ -89,21 +92,23 @@
     <string name="select_wand">Wand</string>
 
     <string name="no_options">This tool has no options</string>
+    <string name="more_settings">More settings</string>
+    <string name="fewer_settings">Fewer settings</string>
     <string name="brush_size">Brush size</string>
     <string name="option_size">Size</string>
-    <string name="size_screen">Screen dp</string>
-    <string name="size_image">Image px</string>
+    <string name="size_screen">On screen</string>
+    <string name="size_image">In image</string>
     <string name="option_hardness">Hardness</string>
     <string name="option_opacity">Opacity</string>
     <string name="option_flow">Flow</string>
     <string name="option_spacing">Spacing</string>
-    <string name="option_pressure_size">Pressure size</string>
-    <string name="option_pressure_flow">Pressure flow</string>
-    <string name="option_pressure_mask">Pressure sets the mask width</string>
+    <string name="option_pressure_size">Pen pressure sets the size</string>
+    <string name="option_pressure_flow">Pen pressure sets the flow</string>
+    <string name="option_pressure_mask">Pen pressure sets the mask width</string>
     <string name="option_pen_only">Draw with the pen only</string>
     <string name="option_wetness">Wetness</string>
     <string name="option_mix">Mix</string>
-    <string name="option_sample_merged">Sample merged</string>
+    <string name="option_sample_merged">Copy from all layers</string>
     <string name="option_color">Color %1$s</string>
     <string name="option_recent_color">Recent color %1$s</string>
     <string name="recent_colors">Recent colors</string>
@@ -119,11 +124,12 @@
     <string name="clone_needs_source">Set the place to copy from first</string>
     <string name="option_sample_size">%1$d×%1$d px sample</string>
     <string name="option_search_area">Search area</string>
+    <string name="option_heal_strength">Strength</string>
     <string name="search_near">Near</string>
     <string name="search_normal">Normal</string>
     <string name="search_wide">Wide</string>
     <string name="option_detail_size">Detail size</string>
-    <string name="option_auto_apply">Auto-apply on release</string>
+    <string name="option_auto_apply">Fill when you lift the finger</string>
     <string name="option_show_mask">Show mask</string>
     <string name="mask_apply">Apply</string>
     <string name="mask_clear">Clear</string>
@@ -137,8 +143,8 @@
     <string name="rotate_right">Rotate right</string>
     <string name="flip_horizontal">Flip horizontally</string>
     <string name="flip_vertical">Flip vertically</string>
-    <string name="snap_none">No snap</string>
-    <string name="snap_multiple">Snap ÷%1$d</string>
+    <string name="snap_none">No rounding</string>
+    <string name="snap_multiple">Round to %1$d px</string>
     <string name="selection_replace">Replace</string>
     <string name="selection_add">Add</string>
     <string name="selection_subtract">Subtract</string>

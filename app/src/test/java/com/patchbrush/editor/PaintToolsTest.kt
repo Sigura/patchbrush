@@ -144,6 +144,27 @@ class PaintToolsTest {
     }
 
     @Test
+    fun theLineToolPaintsStraightFromWhereTheDragStartsToWhereItEnds() {
+        show(Tool.LINE)
+        val mark = image.document.historyMark()
+        node().performTouchInput {
+            advanceEventTime(1_000)
+            down(at(100, 150))
+            moveTo(at(200, 50))
+        }
+        val (from, to) = canvas.line!!
+        for ((value, expected) in listOf(from.x to 100.0, from.y to 150.0, to.x to 200.0, to.y to 50.0)) assertEquals(expected, value, 1.0)
+        node().performTouchInput { moveTo(at(300, 150)); up() }
+        awaitStep(mark)
+        assertEquals(null, canvas.line)
+        for (x in listOf(105, 150, 200, 250, 295)) assertEquals("x $x", RED, pixel(x, 150))
+        assertEquals("the path of the finger is not painted", start[60 * 400 + 200], pixel(200, 60))
+        model.undo()
+        waitUntil { !model.ui.value.busy }
+        assertArrayEquals("the line is one step", start, image.pixels())
+    }
+
+    @Test
     fun shiftDragSetsTheBrushSizeAndPaintsNothing() {
         show(Tool.BRUSH)
         val from = at(200, 150)
@@ -276,6 +297,18 @@ class PaintToolsTest {
 
         val many = (1..12).fold(settings) { s, i -> s.withColor(i) }
         assertEquals((12 downTo 5).toList(), many.recentColors)
+    }
+
+    @Test
+    fun theColourUnderTheFingerIsShownWhilePicking() {
+        show(Tool.EYEDROPPER) { copy(sampleSize = 1) }
+        image.bitmap.setPixel(50, 50, 0xFF00FF00.toInt())
+        node().performTouchInput { advanceEventTime(1_000); down(at(150, 150)); moveTo(at(50, 50)) }
+        waitUntil { canvas.sampled == 0xFF00FF00.toInt() }
+        assertEquals("nothing is picked before the finger is lifted", RED, settings.color)
+        node().performTouchInput { up() }
+        waitUntil { settings.color == 0xFF00FF00.toInt() }
+        assertEquals(null, canvas.sampled)
     }
 
     @Test

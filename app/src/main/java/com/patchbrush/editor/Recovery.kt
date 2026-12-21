@@ -12,6 +12,7 @@ import core.document.writeStep
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,6 +39,7 @@ private const val MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000L
  */
 class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L shl 20) {
     // Outlives the windows: the last step is still written when one closes.
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val thread = Dispatchers.IO.limitedParallelism(1)
     private val writer = CoroutineScope(SupervisorJob() + thread)
 

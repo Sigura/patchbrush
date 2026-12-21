@@ -167,6 +167,12 @@ class CanvasState {
     var touched by mutableStateOf(false)
     var cursor by mutableStateOf<BrushCursor?>(null)
 
+    /** The line that the Line tool is dragging, from its start to the pointer, in image coordinates. */
+    var line by mutableStateOf<Pair<Point, Point>?>(null)
+
+    /** The colour under the pointer while a colour is picked; null where the layer is transparent. */
+    var sampled by mutableStateOf<Int?>(null)
+
     /** Where Shift + drag started; the brush outline stays there while the size changes. */
     var sizingAt by mutableStateOf<Offset?>(null)
     var comparing by mutableStateOf(false)

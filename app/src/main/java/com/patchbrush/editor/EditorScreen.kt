@@ -29,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +48,7 @@ import com.patchbrush.tv.TvScreen
 import com.patchbrush.tv.rememberMediaLibrary
 import com.patchbrush.tv.rememberReviewStore
 import com.patchbrush.tv.rememberTvMode
+import kotlinx.coroutines.launch
 
 @Composable
 fun EditorScreen(
@@ -54,19 +56,25 @@ fun EditorScreen(
     library: TvLibrary = rememberMediaLibrary(), reviews: ReviewStore = rememberReviewStore(), removesAreas: Boolean = false,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
-    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) model.open(it) }
+    val context = LocalContext.current
+    val recent = remember(context) { RecentImages(context.applicationContext.toolSettingsData, context.contentResolver) }
+    val scope = rememberCoroutineScope()
+    fun openPicked(uri: Uri) {
+        model.open(uri)
+        scope.launch { recent.add(uri) }
+    }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) openPicked(it) }
     val newWindow = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) onNewWindow(it) }
     val window = with(LocalDensity.current) { currentWindowSize().toSize().toDpSize() }
     val layout = editorLayout(window.width)
     val severalWindows = severalWindows(rememberIsDesktop(), layout)
-    val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.open(it) }
+    val files = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) openPicked(it) }
     val image = model.canvas.image
     var browsing by rememberSaveable { mutableStateOf(false) }
     val saveAs = rememberLauncherForActivityResult(CreateDocument((image?.format ?: ImageFormat.PNG).mimeType)) { if (it != null) model.save(it) else model.cancelSave() }
     val askAccess = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) model.accessGranted() else model.requestSave(asNewFile = true)
     }
-    val context = LocalContext.current
     val activity = LocalActivity.current
     LaunchedEffect(ui.saveStep) {
         val source = image?.source
@@ -157,6 +165,13 @@ fun EditorScreen(
         removeLayer = model::removeLayer,
         nudgeLayer = model::nudgeLayer,
         endNudge = model::endNudge,
+        pasteImage = {
+            val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
+            if (uri != null) model.open(uri) else model.showMessage(R.string.paste_failed)
+        },
+        recentImages = recent::list,
+        recentThumbnail = recent::thumbnail,
+        openRecent = model::open,
         pasteLayer = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.pasteLayer(uri) else model.showMessage(R.string.paste_failed)
