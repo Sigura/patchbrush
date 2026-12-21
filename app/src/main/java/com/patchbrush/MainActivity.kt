@@ -32,6 +32,7 @@ import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.PatchMatchInpainter
+import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
@@ -80,7 +81,7 @@ open class MainActivity : ComponentActivity() {
                         app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                     },
                     // Not in the backup: it would not fit, and the image is not on the next device.
-                    recoveries ?: RecoveryStore(File(app.noBackupFilesDir, "recovery")).also { recoveries = it },
+                    recoveries ?: RecoveryStore(File(app.noBackupFilesDir, RECOVERY_FOLDER)).also { recoveries = it },
                 ).also {
                     val canvas = it.canvas
                     own = canvas
@@ -95,6 +96,10 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (CrashHandler.hasPending(this)) {
+            startActivity(Intent(this, CrashActivity::class.java))
+            return finish()
+        }
         if (savedInstanceState == null) imageOf(intent)?.let {
             rememberSender(it, intent)
             model.open(it)

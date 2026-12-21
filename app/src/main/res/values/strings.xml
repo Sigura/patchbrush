@@ -146,6 +146,13 @@
 
     <string name="close">Close</string>
     <string name="shortcuts">Keyboard shortcuts</string>
+    <string name="crash_title">Patchbrush stopped</string>
+    <string name="crash_text">Restart to go on. If it stops again each time it starts, discard the unsaved changes that Patchbrush keeps to bring back after a crash. Your image files are not changed.</string>
+    <string name="crash_restart">Restart</string>
+    <string name="crash_discard">Discard unsaved changes and restart</string>
+    <string name="crash_copy">Copy details</string>
+    <string name="crash_copied">Copied</string>
+    <string name="crash_no_report">No details of the crash were saved.</string>
     <string name="shortcuts_tools">Tools</string>
     <string name="shortcuts_edit">Edit</string>
     <string name="shortcuts_view">View</string>

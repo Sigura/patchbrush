@@ -26,6 +26,9 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "Patchbrush"
+
+/** The folder of [RecoveryStore] in `noBackupFilesDir`. */
+const val RECOVERY_FOLDER = "recovery"
 private const val NEW = ".new"
 private const val MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000L
 
