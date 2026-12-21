@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -131,6 +132,15 @@ class EditorViewModel(
 
     /** The stroke under the finger. */
     private var painting: Painting? = null
+
+    /** Where the last stroke of a painting tool ended, for a straight line to the next Shift + click. */
+    private var strokeEnd: Pair<EditorImage, Point>? = null
+
+    /** A press with Shift: a click draws a line, a drag sets the brush size. */
+    private class ShiftPress(val x: Float, val y: Float, val pressure: Float, val eraser: Boolean, val size: Float) {
+        var sizing = false
+    }
+    private var shiftPress: ShiftPress? = null
 
     /** The newest stroke; it can still be drawing after the finger is lifted. Every other edit waits for it. */
     private var strokeJob: Job? = null
@@ -431,6 +441,10 @@ class EditorViewModel(
     override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) {
         lastMove = Triple(x, y, pressure)
         if (ui.value.busy || canvas.image == null) return
+        if (keys.shift && ui.value.tool.hasBrushSize) {
+            shiftPress = ShiftPress(x, y, pressure, eraser, ui.value.settings.size)
+            return
+        }
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
@@ -460,6 +474,7 @@ class EditorViewModel(
 
     override fun move(x: Float, y: Float, pressure: Float) {
         lastMove = Triple(x, y, pressure)
+        shiftPress?.let { return resizeBrush(it, x, y) }
         val p = canvas.toImage(x, y)
         paint(p, pressure)
         dragged?.invoke(p)
@@ -479,7 +494,14 @@ class EditorViewModel(
     }
 
     override fun up(x: Float, y: Float) {
+        shiftPress?.let { press ->
+            shiftPress = null
+            canvas.sizingAt = null
+            if (press.sizing) return
+            lineTo(press, x, y)
+        }
         val p = canvas.toImage(x, y)
+        if (painting != null) canvas.image?.let { strokeEnd = it to p }
         // A pen that is being lifted reports hardly any pressure.
         painting?.let { paint(p, it.pressure) }
         painting?.samples?.close()
@@ -506,6 +528,8 @@ class EditorViewModel(
     }
 
     override fun cancel() {
+        shiftPress = null
+        canvas.sizingAt = null
         painting?.let {
             it.job.cancel()
             canvas.cloneSource = it.cloneSource
@@ -620,6 +644,27 @@ class EditorViewModel(
             val color = withContext(Dispatchers.Default) { image.colorAt(p, ui.value.settings.sampleSize) }
             if (color != null) changeSettings(ui.value.settings.withColor(color))
         }
+    }
+
+    private fun resizeBrush(press: ShiftPress, x: Float, y: Float) {
+        val dx = x - press.x
+        if (!press.sizing && hypot(dx, y - press.y) < SHIFT_DRAG_SLOP * canvas.density) return
+        press.sizing = true
+        canvas.sizingAt = Offset(press.x, press.y)
+        val settings = ui.value.settings
+        // The outline grows by as much as the pointer moved to the right.
+        val perPixel = if (settings.sizeMode == SizeMode.SCREEN) 1f / canvas.density else (1 / canvas.view.scale).toFloat()
+        changeSettings(settings.withSize((press.size + dx * perPixel).roundToInt().toFloat().coerceIn(settings.sizes)))
+    }
+
+    /** Starts the stroke of a Shift + click: from the end of the last stroke when there is one, else where it was clicked. */
+    private fun lineTo(press: ShiftPress, x: Float, y: Float) {
+        val image = canvas.image ?: return
+        val tool = if (press.eraser) Tool.ERASER else ui.value.tool
+        val from = strokeEnd?.takeIf { it.first === image }?.second
+        if (!tool.paints || from == null) return down(x, y, HeldKeys(), press.pressure, press.eraser)
+        startStroke(from, HeldKeys(), press.pressure, tool)
+        paint(canvas.toImage(x, y), press.pressure)
     }
 
     private fun startStroke(p: Point, keys: HeldKeys, pressure: Float, tool: Tool) {
@@ -1080,6 +1125,10 @@ class EditorViewModel(
 
     private companion object {
         const val TAG = "Patchbrush"
+
+        /** How far, in dp, a pointer moves with Shift before it sets the brush size. */
+        const val SHIFT_DRAG_SLOP = 4f
+
         const val KEY_TOOL = "tool"
         const val KEY_URI = "uri"
         const val KEY_SENDER = "sender "
