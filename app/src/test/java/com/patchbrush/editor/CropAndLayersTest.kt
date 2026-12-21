@@ -11,7 +11,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performMultiModalInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import core.IntRect
@@ -299,6 +302,25 @@ class CropAndLayersTest {
         undo()
         undo()
         assertEquals(LRect(150.0, 125.0, 100.0, 50.0), document.active.place)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun shiftLetsTheCornerScaleTheLayerFreely() {
+        show(Tool.MOVE)
+        press("Paste image")
+        drag(200, 150, 230, 110)
+        rule.onNodeWithTag("canvas").performMultiModalInput {
+            key { keyDown(Key.ShiftLeft) }
+            mouse { moveTo(at(280, 135)); press(); moveTo(at(305, 160)); moveTo(at(330, 185)); release() }
+            key { keyUp(Key.ShiftLeft) }
+        }
+        settle()
+        val scaled = document.active.place
+        assertEquals(180.0, scaled.x, 0.0)
+        assertEquals(85.0, scaled.y, 0.0)
+        assertEquals(150.0, scaled.w, 2.0)
+        assertEquals(100.0, scaled.h, 2.0)
     }
 
     @Test
