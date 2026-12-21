@@ -355,6 +355,16 @@ class SaveTest {
     }
 
     @Test
+    fun withReplaceOriginalOffSaveAsksForANewFile() {
+        val targets = mutableListOf<Uri>()
+        val model = modelWith(imageFrom(writable = true)) { _, uri -> targets.add(uri) }
+        model.changeSettings(model.ui.value.settings.copy(replaceOriginal = false))
+        model.requestSave()
+        assertEquals(SaveStep.CHOOSE_FILE, model.ui.value.saveStep)
+        assertTrue(targets.isEmpty())
+    }
+
+    @Test
     fun saveIsRefusedForAReducedImageAndOffersANewFile() {
         val targets = mutableListOf<Uri>()
         val model = modelWith(imageFrom(writable = true, width = 800)) { _, uri -> targets.add(uri) }

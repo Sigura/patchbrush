@@ -1133,7 +1133,7 @@ class EditorViewModel(
         this.asNewFile = asNewFile
         val step = when {
             image.isUltraHdr && !ui.value.settings.hdrNoticeSeen -> SaveStep.HDR_NOTICE
-            asNewFile -> SaveStep.CHOOSE_FILE
+            asNewFile || !ui.value.settings.replaceOriginal -> SaveStep.CHOOSE_FILE
             image.isReduced -> SaveStep.REDUCED_SIZE
             image.canReplaceSource -> null
             image.canAskToReplaceSource -> SaveStep.ASK_ACCESS
