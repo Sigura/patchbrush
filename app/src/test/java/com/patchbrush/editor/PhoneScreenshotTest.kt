@@ -110,6 +110,42 @@ class PhoneScreenshotTest {
     }
 
     @Test
+    fun pickingUnderTheFinger() {
+        show(Tool.BRUSH)
+        rule.onNodeWithTag("canvas").performTouchInput {
+            advanceEventTime(1_000)
+            down(at(300, 250))
+            moveTo(at(310, 260))
+        }
+        rule.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            canvas.sampled != null
+        }
+        settle()
+        capture("phone-picking")
+        rule.onNodeWithTag("canvas").performTouchInput { up() }
+        settle()
+    }
+
+    @Test
+    fun drawingALine() {
+        show(Tool.LINE)
+        model.skipColorPick()
+        model.changeSettings(model.ui.value.settings.withColor(0xFFD32F2F.toInt()))
+        rule.onNodeWithTag("canvas").performTouchInput {
+            advanceEventTime(1_000)
+            down(at(100, 300))
+            moveTo(at(250, 250))
+            moveTo(at(420, 150))
+        }
+        settle()
+        capture("phone-line")
+        rule.onNodeWithTag("canvas").performTouchInput { up() }
+        settle()
+        capture("phone-line-done")
+    }
+
+    @Test
     fun selection() {
         show(Tool.RECTANGLE)
         rule.onNodeWithTag("canvas").performTouchInput {

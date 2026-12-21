@@ -69,6 +69,7 @@ import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.HighlightAlt
+import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenWith
@@ -243,6 +244,7 @@ private val Tool.icon: ImageVector
     get() = when (this) {
         Tool.PAN -> Icons.Outlined.PanTool
         Tool.BRUSH -> Icons.Outlined.Brush
+        Tool.LINE -> Icons.Outlined.HorizontalRule
         Tool.ERASER -> Icons.Outlined.AutoFixNormal
         Tool.WET -> Icons.Outlined.WaterDrop
         Tool.CLONE -> Icons.Outlined.Approval
@@ -620,7 +622,7 @@ private fun BottomRail(tools: RailTools, modifier: Modifier, before: @Composable
 private class RailTools(val selected: Tool, val lastSelect: Tool, val showPan: Boolean, val onSelect: (Tool) -> Unit) {
     @Composable
     fun Buttons() {
-        for (tool in listOf(Tool.HEAL, Tool.BRUSH, Tool.ERASER, Tool.WET, Tool.CLONE, Tool.EYEDROPPER)) {
+        for (tool in listOf(Tool.HEAL, Tool.BRUSH, Tool.LINE, Tool.ERASER, Tool.WET, Tool.CLONE, Tool.EYEDROPPER)) {
             ToolButton("tool-${tool.name}", tool.icon, stringResource(tool.label), Shortcut.of(tool), tool == selected) { onSelect(tool) }
         }
         ToolButton("tool-SELECT", lastSelect.icon, stringResource(R.string.tool_select), Shortcut.of(lastSelect), selected.selects) { onSelect(lastSelect) }
@@ -690,7 +692,7 @@ private fun CanvasArea(
     Box(modifier.imageDropTarget { event, at -> actions.dropImage(event, canvas.toImage(at.x, at.y)) }) {
         // Below the canvas, which takes the input. What the layer shows lies over the window all the same.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && image != null && canvas.penSeen) StrokeLayerView(canvas)
-        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, oneTap, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier.then(links))
+        EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, oneTap, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier.then(links), picking = ui.pickingColor || ui.tool == Tool.EYEDROPPER)
         if (image == null) {
             StartScreen(ui.message, actions, openFocus, onDetails, Modifier.align(Alignment.Center))
             return@Box

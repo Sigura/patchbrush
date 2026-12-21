@@ -13,6 +13,7 @@ import kotlin.math.roundToInt
 enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
     PAN(R.string.tool_pan),
     BRUSH(R.string.tool_brush, hasBrushSize = true),
+    LINE(R.string.tool_line, hasBrushSize = true),
     ERASER(R.string.tool_eraser, hasBrushSize = true),
     WET(R.string.tool_wet, hasBrushSize = true),
     CLONE(R.string.tool_clone, hasBrushSize = true),
@@ -28,13 +29,13 @@ enum class Tool(@StringRes val label: Int, val hasBrushSize: Boolean = false) {
 
     /** Draws strokes; Heal only marks what to fill. */
     val paints: Boolean get() = hasBrushSize && this != HEAL
-    val usesColor: Boolean get() = this == BRUSH || this == WET || this == EYEDROPPER
+    val usesColor: Boolean get() = this == BRUSH || this == LINE || this == WET || this == EYEDROPPER
 
     /** A single tap already does something, so two of them must not zoom. */
     val actsOnTap: Boolean get() = hasBrushSize || this == WAND || this == EYEDROPPER
 
     /** Paints with the chosen colour, so a phone has it picked from the image first. */
-    val picksColorFirst: Boolean get() = this == BRUSH || this == WET
+    val picksColorFirst: Boolean get() = this == BRUSH || this == LINE || this == WET
 }
 
 enum class SizeMode(@StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }

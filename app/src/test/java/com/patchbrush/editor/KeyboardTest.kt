@@ -154,7 +154,7 @@ class KeyboardTest {
     fun everyToolHasTheKeyOfTheBrief() {
         show(Tool.PAN)
         val brief = mapOf(
-            Key.H to Tool.PAN, Key.B to Tool.BRUSH, Key.E to Tool.ERASER, Key.R to Tool.WET, Key.S to Tool.CLONE, Key.J to Tool.HEAL,
+            Key.H to Tool.PAN, Key.B to Tool.BRUSH, Key.U to Tool.LINE, Key.E to Tool.ERASER, Key.R to Tool.WET, Key.S to Tool.CLONE, Key.J to Tool.HEAL,
             Key.I to Tool.EYEDROPPER, Key.C to Tool.CROP, Key.V to Tool.MOVE, Key.M to Tool.RECTANGLE, Key.L to Tool.LASSO, Key.W to Tool.WAND,
         )
         assertEquals(Tool.entries.toSet(), brief.values.toSet())

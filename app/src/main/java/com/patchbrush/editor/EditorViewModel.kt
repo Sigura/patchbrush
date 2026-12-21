@@ -137,6 +137,14 @@ class EditorViewModel(
     /** The finger that is down picks a colour when it is lifted. */
     private var picksOnUp = false
 
+    /** Where the colour under the pointer is to be read next, and the job that reads it. */
+    private var sampleAt: Point? = null
+    private var sampling: Job? = null
+
+    /** A drag of the Line tool, which paints when it is released. */
+    private class LineDrag(val pressure: Float, val eraser: Boolean)
+    private var lineDrag: LineDrag? = null
+
     /** Where the last stroke of a painting tool ended, for a straight line to the next Shift + click. */
     private var strokeEnd: Pair<EditorImage, Point>? = null
 
@@ -481,6 +489,7 @@ class EditorViewModel(
         if (ui.value.busy || canvas.image == null) return
         if (ui.value.pickingColor) {
             picksOnUp = true
+            sample(canvas.toImage(x, y))
             return
         }
         if (keys.shift && ui.value.tool.hasBrushSize) {
@@ -489,6 +498,12 @@ class EditorViewModel(
         }
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
+        if (ui.value.tool == Tool.LINE) {
+            if (keys.alt || keys.ctrl) return pickColor(p)
+            lineDrag = LineDrag(pressure, eraser)
+            canvas.line = p to p
+            return
+        }
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
             Tool.HEAL -> ui.value.settings.let { s ->
@@ -503,6 +518,7 @@ class EditorViewModel(
             Tool.CROP -> grabCrop(p)
             Tool.MOVE -> grabLayer(p, keepAspect = !keys.shift)
             Tool.WAND -> drawn = WandShape(p, ui.value.settings.tolerance)
+            Tool.EYEDROPPER -> sample(p)
             else -> Unit
         }
         if (drawn != null) canvas.dragged = drawn
@@ -518,6 +534,8 @@ class EditorViewModel(
         lastMove = Triple(x, y, pressure)
         shiftPress?.let { return resizeBrush(it, x, y) }
         val p = canvas.toImage(x, y)
+        canvas.line?.let { canvas.line = it.first to p }
+        if (picksOnUp || ui.value.tool == Tool.EYEDROPPER) sample(p)
         paint(p, pressure)
         dragged?.invoke(p)
         when (val shape = drawn) {
@@ -543,6 +561,13 @@ class EditorViewModel(
             lineTo(press, x, y)
         }
         val p = canvas.toImage(x, y)
+        endSample()
+        lineDrag?.let { drag ->
+            val from = canvas.line?.first ?: p
+            lineDrag = null
+            canvas.line = null
+            if (!ui.value.busy) startStroke(from, HeldKeys(), drag.pressure, if (drag.eraser) Tool.ERASER else Tool.LINE)
+        }
         if (painting != null) canvas.image?.let { strokeEnd = it to p }
         // A pen that is being lifted reports hardly any pressure.
         painting?.let { paint(p, it.pressure) }
@@ -572,6 +597,9 @@ class EditorViewModel(
 
     override fun cancel() {
         picksOnUp = false
+        endSample()
+        lineDrag = null
+        canvas.line = null
         shiftPress = null
         canvas.sizingAt = null
         painting?.let {
@@ -694,6 +722,28 @@ class EditorViewModel(
             changeSettings(ui.value.settings.withColor(color))
             state.update { it.copy(colorChosen = true, pickingColor = false) }
         }
+    }
+
+    /** Shows the colour under the pointer while one is picked. Reads one point at a time, always the newest. */
+    private fun sample(p: Point) {
+        val image = canvas.image ?: return
+        sampleAt = p
+        if (sampling?.isActive == true) return
+        sampling = viewModelScope.launch {
+            strokeJob?.join()
+            while (true) {
+                val at = sampleAt ?: break
+                sampleAt = null
+                canvas.sampled = withContext(Dispatchers.Default) { image.colorAt(at, ui.value.settings.sampleSize) }
+            }
+        }
+    }
+
+    private fun endSample() {
+        sampling?.cancel()
+        sampling = null
+        sampleAt = null
+        canvas.sampled = null
     }
 
     private fun resizeBrush(press: ShiftPress, x: Float, y: Float) {

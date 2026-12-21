@@ -79,14 +79,19 @@ private const val WHITE = 0xFFFFFFFF.toInt()
 private const val DASH_STEPS = 8
 private const val DASH_STEP_MS = 80L
 
+private val LOUPE_RADIUS = 56.dp
+
+/** How much the loupe magnifies while a colour is picked. */
+private const val PICK_ZOOM = 4f
+
 /** Drawing in software took about 4 µs per segment. */
 private const val MAX_OUTLINE_SEGMENTS = 10_000
 
-/** Shows the image with zoom and pan, the painted mask and the brush outline. */
+/** Shows the image with zoom and pan, the painted mask and the brush outline. `picking` is true while a tap picks a colour. */
 @Composable
 fun EditorCanvas(
     canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: Boolean, oneTap: Boolean, input: ToolInput, onMenu: (Offset) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, picking: Boolean = false,
 ) {
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.surfaceDim
@@ -134,7 +139,13 @@ fun EditorCanvas(
                     }
                 }
             }
-            .pointerHoverIcon(if (tool.hasBrushSize) hiddenIcon else if (tool.selects) PointerIcon.Crosshair else PointerIcon.Default)
+            .pointerHoverIcon(
+                when {
+                    picking || tool.selects -> PointerIcon.Crosshair
+                    tool.hasBrushSize -> hiddenIcon
+                    else -> PointerIcon.Default
+                },
+            )
             .canvasGestures(canvas, input, { spaceHeld }, { !currentTool.actsOnTap }, { penOnly }, onMenu),
     ) {
         val image = canvas.image ?: return@Canvas
@@ -142,7 +153,13 @@ fun EditorCanvas(
         canvas.revision
         val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke?.takeIf { it.layer?.isShown != true })
         val color = if (busy) FILLING else PAINTING
-        clipRect { drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color) }
+        val line = canvas.line
+        val lineColor = Color(settings.color).copy(alpha = settings.opacity)
+        fun DrawScope.scene(zoom: Float = 1f) {
+            drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom)
+            if (line != null) drawLinePreview(canvas.view, line, settings.diameterInImage(canvas.view.scale, density), lineColor)
+        }
+        clipRect { scene() }
         if (!canvas.comparing) drawSelection(canvas, image, outline, phase.intValue)
 
         if (!canvas.comparing) {
@@ -162,11 +179,21 @@ fun EditorCanvas(
         val pointer = canvas.pointer
         if (pointer != null && tool != Tool.PAN && !tool.hasBrushSize) drawCross(pointer)
         val cursor = (canvas.sizingAt ?: pointer)?.let { BrushCursor(it.x, it.y, touch = false) } ?: canvas.cursor
-        if (!tool.hasBrushSize || cursor == null) return@Canvas
+        if (cursor == null) return@Canvas
         val position = Offset(cursor.x, cursor.y)
+        if (picking) {
+            val sampled = canvas.sampled?.let(::Color)
+            if (cursor.touch) drawLoupe(position, PICK_ZOOM, background, { scene(it) }, ring = sampled ?: Color.Gray) { drawHollowCross(it) }
+            return@Canvas
+        }
+        if (!tool.hasBrushSize) return@Canvas
         val radius = max(1f, (settings.diameterInImage(canvas.view.scale, density) * canvas.view.scale / 2).toFloat())
         drawOutline(position, radius)
-        if (cursor.touch) drawLoupe(position, radius, background) { zoom -> drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom) }
+        if (cursor.touch) {
+            // A large brush is shown smaller, so its outline still fits.
+            val zoom = min(2f, 0.85f * LOUPE_RADIUS.toPx() / radius)
+            drawLoupe(position, zoom, background, { scene(it) }) { drawOutline(it, radius * zoom) }
+        }
     }
 }
 
@@ -354,9 +381,31 @@ private fun DrawScope.drawCross(at: Offset) {
     }
 }
 
-/** A magnified view of what the finger covers, above it or, near the top edge, beside it. */
-private fun DrawScope.drawLoupe(finger: Offset, brushRadius: Float, background: Color, scene: DrawScope.(zoom: Float) -> Unit) {
-    val r = 56.dp.toPx()
+/** A cross whose middle stays open, so the pixel it points at can be seen. */
+private fun DrawScope.drawHollowCross(at: Offset) {
+    val gap = 4.dp.toPx()
+    val arm = 14.dp.toPx()
+    for ((color, width) in listOf(Color(0x99000000) to 3.dp, Color.White to 1.dp)) {
+        for (direction in listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f))) {
+            drawLine(color, at + direction * gap, at + direction * arm, width.toPx())
+        }
+    }
+}
+
+/** The line of the Line tool as it will be painted, with the brush's width and colour. */
+private fun DrawScope.drawLinePreview(view: ViewTransform, line: Pair<Point, Point>, diameter: Double, color: Color) {
+    val (from, to) = line.toList().map { view.toScreen(it).let { p -> Offset(p.x.toFloat(), p.y.toFloat()) } }
+    drawLine(color, from, to, max(1f, (diameter * view.scale).toFloat()), cap = StrokeCap.Round)
+}
+
+/**
+ * A magnified view of what the finger covers, above it or, near the top edge, beside it.
+ * `marker` is drawn at the loupe's centre; `ring`, when given, colours the loupe's border.
+ */
+private fun DrawScope.drawLoupe(
+    finger: Offset, zoom: Float, background: Color, scene: DrawScope.(zoom: Float) -> Unit, ring: Color? = null, marker: DrawScope.(Offset) -> Unit,
+) {
+    val r = LOUPE_RADIUS.toPx()
     val gap = 40.dp.toPx()
     val above = finger.y - gap - r
     val centre = if (above >= r) {
@@ -364,8 +413,6 @@ private fun DrawScope.drawLoupe(finger: Offset, brushRadius: Float, background: 
     } else {
         Offset(if (finger.x < size.width / 2) finger.x + gap + r else finger.x - gap - r, r)
     }
-    // A large brush is shown smaller, so its outline still fits.
-    val zoom = min(2f, 0.85f * r / brushRadius)
     val circle = Path().apply { addOval(Rect(centre, r)) }
     clipPath(circle) {
         drawRect(background, centre - Offset(r, r), Size(2 * r, 2 * r))
@@ -374,7 +421,11 @@ private fun DrawScope.drawLoupe(finger: Offset, brushRadius: Float, background: 
             scale(zoom, zoom, Offset.Zero)
             translate(-finger.x, -finger.y)
         }) { scene(zoom) }
-        drawOutline(centre, brushRadius * zoom)
+        marker(centre)
     }
-    drawCircle(Color.White, r, centre, style = Stroke(2.dp.toPx()))
+    if (ring == null) return drawCircle(Color.White, r, centre, style = Stroke(2.dp.toPx()))
+    val width = 10.dp.toPx()
+    drawCircle(ring, r - width / 2, centre, style = Stroke(width))
+    drawCircle(Color(0x99000000), r, centre, style = Stroke(1.dp.toPx()))
+    drawCircle(Color(0x99FFFFFF), r - width, centre, style = Stroke(1.dp.toPx()))
 }

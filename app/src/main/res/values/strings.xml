@@ -75,6 +75,7 @@
 
     <string name="tool_pan">Pan</string>
     <string name="tool_brush">Brush</string>
+    <string name="tool_line">Line</string>
     <string name="tool_eraser">Eraser</string>
     <string name="tool_wet">Wet</string>
     <string name="tool_clone">Clone</string>

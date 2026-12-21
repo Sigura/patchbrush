@@ -76,6 +76,7 @@ enum class Shortcut(
 ) {
     PAN(Tool.PAN, Key.H),
     BRUSH(Tool.BRUSH, Key.B),
+    LINE(Tool.LINE, Key.U),
     ERASER(Tool.ERASER, Key.E),
     WET(Tool.WET, Key.R),
     CLONE(Tool.CLONE, Key.S),

@@ -14,6 +14,7 @@ The features come from the image editor in `Sigura/vsgallery` (local checkout `/
 | --- | --- | --- |
 | Pan | H | Space + drag or the middle button pans with any tool |
 | Brush | B | Size, hardness, opacity, flow, spacing; pen pressure can control size and flow; Shift + click draws a line, Shift + drag resizes, Ctrl or Alt + click, or the pen with its side button held, picks a colour |
+| Line | U | Drag from start to end; paints a straight brush stroke with the brush options and colour |
 | Eraser | E | Same stroke options as the brush |
 | Wet paint | R | Smudges existing colours and mixes in the brush colour; adds wetness and mix (0 = smudge only) |
 | Clone stamp | S | Alt + click sets the source; can sample the visible image instead of the active layer |
