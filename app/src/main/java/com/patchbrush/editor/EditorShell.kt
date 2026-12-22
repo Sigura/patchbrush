@@ -80,7 +80,6 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -454,13 +453,6 @@ private fun EditorTopBar(
                 TipIconButton(Icons.Outlined.MoreVert, stringResource(R.string.more_options)) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
                     MenuItem(R.string.save_as, ui.dirty && ready, Shortcut.SAVE_AS) { menuOpen = false; actions.saveAs() }
-                    val replace = ui.settings.replaceOriginal
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.replace_original)) },
-                        onClick = { actions.changeSettings(ui.settings.copy(replaceOriginal = !replace)) },
-                        modifier = Modifier.hand(),
-                        trailingIcon = { Checkbox(replace, onCheckedChange = null) },
-                    )
                     MenuItem(R.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
                     actions.sendBack?.let {
                         MenuItem(stringResource(R.string.send_back, it.app), canvas.image != null && ready) { menuOpen = false; it.send() }

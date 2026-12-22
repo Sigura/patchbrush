@@ -1133,7 +1133,7 @@ class EditorViewModel(
         this.asNewFile = asNewFile
         val step = when {
             image.isUltraHdr && !ui.value.settings.hdrNoticeSeen -> SaveStep.HDR_NOTICE
-            asNewFile || !ui.value.settings.replaceOriginal -> SaveStep.CHOOSE_FILE
+            asNewFile -> SaveStep.CHOOSE_FILE
             image.isReduced -> SaveStep.REDUCED_SIZE
             image.canReplaceSource -> null
             image.canAskToReplaceSource -> SaveStep.ASK_ACCESS
@@ -1171,7 +1171,7 @@ class EditorViewModel(
     /** Writes the image to `target`, or over the file it came from. Editing goes on meanwhile. */
     fun save(target: Uri? = null) {
         val image = canvas.image ?: return
-        val uri = target ?: image.source?.uri ?: return
+        val uri = target ?: image.source?.target ?: return
         export(image, R.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
             write(rendering, uri)
             image.savedMark = mark

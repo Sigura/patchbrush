@@ -90,7 +90,7 @@ fun EditorScreen(
             }
             SaveStep.ASK_ACCESS -> if (source != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 model.saveStepShown()
-                val request = MediaStore.createWriteRequest(context.contentResolver, listOf(source.uri))
+                val request = MediaStore.createWriteRequest(context.contentResolver, listOf(source.target))
                 askAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
             }
             else -> Unit

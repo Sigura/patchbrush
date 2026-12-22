@@ -119,8 +119,6 @@ data class ToolSettings(
     val moreOptions: Boolean = false,
     /** Choosing Brush, Line or Wet, even again, starts by picking a colour from the image. */
     val pickOnSelect: Boolean = true,
-    /** Save writes over the opened file when the app may; otherwise it always asks for a new file. */
-    val replaceOriginal: Boolean = true,
     val railOrder: List<RailItem> = RailItem.entries,
     val railHidden: Set<RailItem> = emptySet(),
 ) {

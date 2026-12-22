@@ -1,6 +1,7 @@
 package com.patchbrush.editor
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -28,7 +29,8 @@ enum class ImageFormat(val mimeType: String, val extension: String) {
 /**
  * Where an image came from. `writable` is true when the app may replace the file, `mayAsk` when
  * Android can ask the user to allow it. `exif` is read on opening, because the file can be gone by
- * the time of saving.
+ * the time of saving. Saving over the original writes to `target`, which differs from `uri` for a
+ * Photo Picker item: the picker's copy is read-only, the gallery item behind it is not.
  */
 class ImageSource(
     val uri: Uri,
@@ -37,12 +39,28 @@ class ImageSource(
     @Volatile var writable: Boolean,
     val exif: Map<String, String> = emptyMap(),
     val mayAsk: Boolean = false,
+    val target: Uri = uri,
 )
 
 /** True for gallery items that [MediaStore.createWriteRequest] accepts. Photo Picker items are read-only. */
 fun canRequestWrite(uri: Uri): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isGalleryItem(uri)
 
 fun isGalleryItem(uri: Uri): Boolean = uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull()?.startsWith("picker") == false
+
+/**
+ * The gallery item a Photo Picker item on the device stands for, or `uri` itself. Android does not
+ * document it, but the picker names local items `picker/<user>/<local provider>/media/<gallery id>`.
+ * Cloud items have no gallery item.
+ */
+fun galleryItemOf(uri: Uri): Uri {
+    val path = uri.pathSegments
+    if (uri.authority != MediaStore.AUTHORITY || path.size != 5 || !path[0].startsWith("picker")) return uri
+    if (path[2] != LOCAL_PICKER || path[3] != "media") return uri
+    val id = path[4].toLongOrNull() ?: return uri
+    return ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), id)
+}
+
+private const val LOCAL_PICKER = "com.android.providers.media.photopicker"
 
 /** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
 val EditorImage.format: ImageFormat
@@ -91,7 +109,7 @@ suspend fun saveImage(resolver: ContentResolver, cacheDir: File, image: Renderin
         image.encode(file)
         // A half-written photo is worse than a late cancel.
         withContext(NonCancellable) {
-            val replaces = target == image.source?.uri
+            val replaces = target == image.source?.target
             if (replaces) resolver.open(target) { from -> backup.outputStream().use { from.copyTo(it) } }
             try {
                 resolver.replace(target, file)

@@ -39,6 +39,7 @@ import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.galleryItemOf
 import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.isGalleryItem
@@ -76,7 +77,8 @@ open class MainActivity : ComponentActivity() {
                     load = {
                         app.contentResolver.keepAccess(it)
                         val held = openCanvases.sumOf { other -> if (other === own) 0 else other.image?.openedPixels ?: 0 }
-                        loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits(held))
+                        val target = galleryItemOf(it)
+                        loadImage(app.contentResolver, it, app.mayWrite(target), canRequestWrite(target), app.imageLimits(held), target)
                     },
                     write = { image, uri -> saveImage(app.contentResolver, app.cacheDir, image, uri) },
                     share = { shareImage(app, it) },
