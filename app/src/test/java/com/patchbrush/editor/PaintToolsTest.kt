@@ -63,7 +63,7 @@ class PaintToolsTest {
             EditorTheme {
                 Box(Modifier.requiredSize(400.dp, 800.dp)) {
                     EditorShell(ui, canvas, model, EditorLayout.COMPACT, EditorActions(
-                        changeSettings = model::changeSettings, undo = model::undo, setCloneSource = model::setCloneSource,
+                        changeSettings = model::changeSettings, undo = model::undo, setCloneSource = model::setCloneSource, resetCloneSource = model::resetCloneSource,
                         messageShown = model::messageShown,
                     ))
                 }
