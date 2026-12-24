@@ -41,6 +41,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             wetness = p[WETNESS] ?: d.wetness,
             mix = p[MIX] ?: d.mix,
             cloneMerged = p[CLONE_MERGED] ?: d.cloneMerged,
+            cloneLine = p[CLONE_LINE] ?: d.cloneLine,
             color = p[COLOR] ?: d.color,
             recentColors = p[RECENT_COLORS]?.split(',')?.mapNotNull { it.toIntOrNull() } ?: d.recentColors,
             sampleSize = p[SAMPLE_SIZE] ?: d.sampleSize,
@@ -80,6 +81,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[WETNESS] = s.wetness
             it[MIX] = s.mix
             it[CLONE_MERGED] = s.cloneMerged
+            it[CLONE_LINE] = s.cloneLine
             it[COLOR] = s.color
             it[RECENT_COLORS] = s.recentColors.joinToString(",")
             it[SAMPLE_SIZE] = s.sampleSize
@@ -120,6 +122,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val WETNESS = floatPreferencesKey("wetness")
         val MIX = floatPreferencesKey("mix")
         val CLONE_MERGED = booleanPreferencesKey("clone_merged")
+        val CLONE_LINE = booleanPreferencesKey("clone_line")
         val COLOR = intPreferencesKey("color")
         val RECENT_COLORS = stringPreferencesKey("recent_colors")
         val SAMPLE_SIZE = intPreferencesKey("sample_size")

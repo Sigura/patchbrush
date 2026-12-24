@@ -187,7 +187,11 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
                 TurnButton(Icons.Outlined.Flip, R.string.flip_vertical, !ui.busy, Modifier.rotate(90f)) { actions.turn(Turn.FLIP_VERTICAL) }
             }
         }
-        Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
+        Tool.CLONE -> FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+            Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource)
+            ActionButton(R.string.clone_reset_source, canvas.cloneSet != null && !ui.busy, actions.resetCloneSource)
+            Toggle(R.string.clone_line, ui.settings.cloneLine) { actions.changeSettings(ui.settings.copy(cloneLine = it)) }
+        }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
             Choices(listOf(Tool.RECTANGLE, Tool.LASSO, Tool.WAND), ui.tool, { stringResource(it.selectLabel) }, actions.selectTool)

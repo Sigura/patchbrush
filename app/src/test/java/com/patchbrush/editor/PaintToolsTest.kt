@@ -266,6 +266,43 @@ class PaintToolsTest {
     }
 
     @Test
+    fun backToSourceCopiesFromTheSetPointAgain() {
+        for (x in 0 until 40) for (y in 0 until 40) image.bitmap.setPixel(x, y, 0xFF000000.toInt() or (x * 6 shl 8) or y * 6)
+        show(Tool.CLONE)
+        tap(20, 20)
+        stroke(200, 200, 205, 200)
+        assertEquals(25.0, canvas.cloneSource!!.x, 1.0)
+        rule.onNodeWithText("Back to source").performClick()
+        assertEquals(20.0, canvas.cloneSource!!.x, 1.0)
+        assertEquals(20.0, canvas.cloneSource!!.y, 1.0)
+        stroke(300, 100, 302, 100)
+        val green = { argb: Int -> argb shr 8 and 255 }
+        val blue = { argb: Int -> argb and 255 }
+        assertTrue("${pixel(300, 100).toUInt().toString(16)}", abs(green(pixel(300, 100)) - 120) <= 12 && abs(blue(pixel(300, 100)) - 120) <= 12)
+    }
+
+    @Test
+    fun theStraightLineCloneCopiesAlongTheLineOnRelease() {
+        image.bitmap.setPixels(IntArray(400 * 40) { RED }, 0, 400, 0, 0, 400, 40)
+        show(Tool.CLONE)
+        tap(100, 20)
+        rule.onNodeWithText("Straight line").performClick()
+        assertTrue(settings.cloneLine)
+        val mark = image.document.historyMark()
+        node().performTouchInput {
+            advanceEventTime(1_000)
+            down(at(100, 150))
+            moveTo(at(200, 250))
+        }
+        assertNotNull(canvas.line)
+        assertFalse("nothing is painted before release", model.ui.value.canUndo)
+        node().performTouchInput { moveTo(at(300, 150)); up() }
+        awaitStep(mark)
+        for (x in listOf(110, 200, 290)) assertEquals("x $x", RED, pixel(x, 150))
+        assertEquals("the path of the finger is not painted", start[250 * 400 + 200], pixel(200, 250))
+    }
+
+    @Test
     fun altClickSetsTheCloneSource() {
         show(Tool.CLONE)
         node().performMultiModalInput {

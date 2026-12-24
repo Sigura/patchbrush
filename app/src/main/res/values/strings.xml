@@ -131,6 +131,8 @@
     <string name="color_saturation">Saturation</string>
     <string name="color_brightness">Brightness</string>
     <string name="clone_set_source">Set source</string>
+    <string name="clone_reset_source">Back to source</string>
+    <string name="clone_line">Straight line</string>
     <string name="clone_needs_source">Set the place to copy from first</string>
     <string name="option_sample_size">%1$d×%1$d px sample</string>
     <string name="option_search_area">Search area</string>

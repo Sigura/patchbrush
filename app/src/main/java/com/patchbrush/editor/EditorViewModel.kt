@@ -503,8 +503,10 @@ class EditorViewModel(
         }
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
-        if (ui.value.tool == Tool.LINE) {
-            if (keys.alt || keys.ctrl) return pickColor(p)
+        val cloneLine = ui.value.tool == Tool.CLONE && ui.value.settings.cloneLine && canvas.cloneSource != null &&
+            !keys.alt && !ui.value.settingCloneSource
+        if (ui.value.tool == Tool.LINE || cloneLine) {
+            if (!cloneLine && (keys.alt || keys.ctrl)) return pickColor(p)
             lineDrag = LineDrag(pressure, eraser)
             canvas.line = p to p
             return
@@ -571,7 +573,7 @@ class EditorViewModel(
             val from = canvas.line?.first ?: p
             lineDrag = null
             canvas.line = null
-            if (!ui.value.busy) startStroke(from, HeldKeys(), drag.pressure, if (drag.eraser) Tool.ERASER else Tool.LINE)
+            if (!ui.value.busy) startStroke(from, HeldKeys(), drag.pressure, if (drag.eraser) Tool.ERASER else ui.value.tool)
         }
         if (painting != null) canvas.image?.let { strokeEnd = it to p }
         // A pen that is being lifted reports hardly any pressure.
@@ -718,6 +720,14 @@ class EditorViewModel(
 
     fun setCloneSource(on: Boolean) = state.update { it.copy(settingCloneSource = on) }
 
+    /** The next stroke copies from where the source was set, as the first stroke after setting it did. */
+    fun resetCloneSource() {
+        val set = canvas.cloneSet ?: return
+        if (painting != null) return
+        canvas.cloneSource = set
+        cloneOffset = null
+    }
+
     private fun pickColor(p: Point) {
         val image = canvas.image ?: return
         viewModelScope.launch {
@@ -779,12 +789,15 @@ class EditorViewModel(
         if (tool == Tool.CLONE) {
             if (keys.alt || ui.value.settingCloneSource) {
                 val wasSetting = ui.value.settingCloneSource
+                val setBefore = canvas.cloneSet
                 restoreSource = {
                     canvas.cloneSource = sourceBefore
+                    canvas.cloneSet = setBefore
                     cloneOffset = offsetBefore
                     setCloneSource(wasSetting)
                 }
                 canvas.cloneSource = p
+                canvas.cloneSet = p
                 cloneOffset = null
                 return setCloneSource(false)
             }

@@ -156,7 +156,7 @@ fun EditorCanvas(
         val strokes = if (canvas.comparing || !settings.showMask) emptyList() else canvas.mask + listOfNotNull(canvas.stroke?.takeIf { it.layer?.isShown != true })
         val color = if (busy) FILLING else PAINTING
         val line = canvas.line
-        val lineColor = Color(settings.color).copy(alpha = settings.opacity)
+        val lineColor = if (tool == Tool.CLONE) PAINTING else Color(settings.color).copy(alpha = settings.opacity)
         fun DrawScope.scene(zoom: Float = 1f) {
             drawScene(image, canvas.comparing, canvas.movedTo, canvas.view, strokes, color, zoom)
             if (line != null) drawLinePreview(canvas.view, line, settings.diameterInImage(canvas.view.scale, density, canvas.image), lineColor)

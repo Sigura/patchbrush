@@ -94,6 +94,8 @@ data class ToolSettings(
     val wetness: Float = 0.5f,
     val mix: Float = 0.5f,
     val cloneMerged: Boolean = false,
+    /** The clone stamp paints a straight line from where it is pressed to where it is released. */
+    val cloneLine: Boolean = false,
     val color: Int = 0xFF000000.toInt(),
     /** Newest first. */
     val recentColors: List<Int> = emptyList(),

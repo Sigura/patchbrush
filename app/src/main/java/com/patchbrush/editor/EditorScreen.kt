@@ -151,6 +151,7 @@ fun EditorScreen(
         fillSelection = model::fillSelection,
         deselect = model::deselect,
         setCloneSource = model::setCloneSource,
+        resetCloneSource = model::resetCloneSource,
         setSelectionMode = model::setSelectionMode,
         clearSelection = model::clearSelection,
         invertSelection = model::invertSelection,
