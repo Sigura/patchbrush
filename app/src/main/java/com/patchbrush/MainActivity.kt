@@ -1,6 +1,7 @@
 package com.patchbrush
 
 import android.Manifest
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -191,5 +192,21 @@ open class MainActivity : ComponentActivity() {
         Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
         Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         else -> null
+    }
+}
+
+/**
+ * Takes images shared from another app and opens them in Patchbrush's own task. In the sender's task the editor
+ * closed whenever the sender's process was ended, as Telegram does when it changes its own components.
+ */
+class ShareActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val open = Intent(intent).setClass(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // MainActivity offers to send the image back to the app that shared it, which it reads from the referrer.
+        referrer?.let { open.putExtra(Intent.EXTRA_REFERRER, it) }
+        startActivity(open)
+        finish()
     }
 }
