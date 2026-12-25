@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import core.brush.TipShape
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,6 +30,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             sizeImage = p[SIZE_IMAGE] ?: d.sizeImage,
             sizeMode = SizeMode.entries.find { it.name == p[SIZE_MODE] } ?: d.sizeMode,
             hardness = p[HARDNESS] ?: d.hardness,
+            tipShape = TipShape.entries.find { it.name == p[TIP_SHAPE] } ?: d.tipShape,
             opacity = p[OPACITY] ?: d.opacity,
             flow = p[FLOW] ?: d.flow,
             spacing = p[SPACING] ?: d.spacing,
@@ -39,6 +41,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             wetness = p[WETNESS] ?: d.wetness,
             mix = p[MIX] ?: d.mix,
             cloneMerged = p[CLONE_MERGED] ?: d.cloneMerged,
+            cloneLine = p[CLONE_LINE] ?: d.cloneLine,
             color = p[COLOR] ?: d.color,
             recentColors = p[RECENT_COLORS]?.split(',')?.mapNotNull { it.toIntOrNull() } ?: d.recentColors,
             sampleSize = p[SAMPLE_SIZE] ?: d.sampleSize,
@@ -54,6 +57,10 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             hdrNoticeSeen = p[HDR_NOTICE_SEEN] ?: d.hdrNoticeSeen,
             gestureHintSeen = p[GESTURE_HINT_SEEN] ?: d.gestureHintSeen,
             moreOptions = p[MORE_OPTIONS] ?: d.moreOptions,
+            pickOnSelect = p[PICK_ON_SELECT] ?: d.pickOnSelect,
+            // Buttons added in a later version join at the end.
+            railOrder = p[RAIL_ORDER]?.let { saved -> railItems(saved).let { it + (RailItem.entries - it.toSet()) } } ?: d.railOrder,
+            railHidden = p[RAIL_HIDDEN]?.let { railItems(it).toSet() } ?: d.railHidden,
         )
     }
 
@@ -63,6 +70,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[SIZE_IMAGE] = s.sizeImage
             it[SIZE_MODE] = s.sizeMode.name
             it[HARDNESS] = s.hardness
+            it[TIP_SHAPE] = s.tipShape.name
             it[OPACITY] = s.opacity
             it[FLOW] = s.flow
             it[SPACING] = s.spacing
@@ -73,6 +81,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[WETNESS] = s.wetness
             it[MIX] = s.mix
             it[CLONE_MERGED] = s.cloneMerged
+            it[CLONE_LINE] = s.cloneLine
             it[COLOR] = s.color
             it[RECENT_COLORS] = s.recentColors.joinToString(",")
             it[SAMPLE_SIZE] = s.sampleSize
@@ -88,8 +97,13 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[HDR_NOTICE_SEEN] = s.hdrNoticeSeen
             it[GESTURE_HINT_SEEN] = s.gestureHintSeen
             it[MORE_OPTIONS] = s.moreOptions
+            it[PICK_ON_SELECT] = s.pickOnSelect
+            it[RAIL_ORDER] = s.railOrder.joinToString(",") { item -> item.name }
+            it[RAIL_HIDDEN] = s.railHidden.joinToString(",") { item -> item.name }
         }
     }
+
+    private fun railItems(names: String) = names.split(',').mapNotNull { name -> RailItem.entries.find { it.name == name } }
 
     private companion object {
         val SIZE_SCREEN_PX = floatPreferencesKey("size_screen")
@@ -97,6 +111,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val SIZE_IMAGE = floatPreferencesKey("size_image")
         val SIZE_MODE = stringPreferencesKey("size_mode")
         val HARDNESS = floatPreferencesKey("hardness")
+        val TIP_SHAPE = stringPreferencesKey("tip_shape")
         val OPACITY = floatPreferencesKey("opacity")
         val FLOW = floatPreferencesKey("flow")
         val SPACING = floatPreferencesKey("spacing")
@@ -107,6 +122,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val WETNESS = floatPreferencesKey("wetness")
         val MIX = floatPreferencesKey("mix")
         val CLONE_MERGED = booleanPreferencesKey("clone_merged")
+        val CLONE_LINE = booleanPreferencesKey("clone_line")
         val COLOR = intPreferencesKey("color")
         val RECENT_COLORS = stringPreferencesKey("recent_colors")
         val SAMPLE_SIZE = intPreferencesKey("sample_size")
@@ -122,5 +138,8 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val HDR_NOTICE_SEEN = booleanPreferencesKey("hdr_notice_seen")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
         val MORE_OPTIONS = booleanPreferencesKey("more_options")
+        val PICK_ON_SELECT = booleanPreferencesKey("pick_on_select")
+        val RAIL_ORDER = stringPreferencesKey("rail_order")
+        val RAIL_HIDDEN = stringPreferencesKey("rail_hidden")
     }
 }

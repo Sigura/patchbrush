@@ -19,6 +19,7 @@ import core.brush.Clip
 import core.brush.CloneStroke
 import core.brush.DabPoint
 import core.brush.PaintStroke
+import core.brush.RestoreStroke
 import core.brush.Tip
 import core.brush.WetStroke
 import core.document.EditDocument
@@ -177,7 +178,7 @@ class EditorViewModel(
         saved.get<Uri>(KEY_URI)?.let { open(it, savedView) }
         viewModelScope.launch {
             var synced = store.load()
-            state.update { it.copy(settings = synced) }
+            state.update { it.copy(settings = synced, pickingColor = it.pickingColor && synced.pickOnSelect) }
             settingsLoaded = true
             offerGestureHint()
             // Both flows only tell that something changed, here or in another window. Reading the store again
@@ -224,7 +225,7 @@ class EditorViewModel(
                 resetCrop()
                 state.update {
                     val message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null
-                    it.copy(message = message, selectionPresent = false, colorChosen = false, pickingColor = it.pickFirst && it.tool.picksColorFirst)
+                    it.copy(message = message, selectionPresent = false, pickingColor = it.picksFirst(it.tool))
                 }
                 offerGestureHint()
                 showHistory(image)
@@ -304,14 +305,15 @@ class EditorViewModel(
 
     fun selectTool(tool: Tool) {
         saved[KEY_TOOL] = tool.name
-        state.update { it.copy(tool = tool, pickingColor = it.picksFirst(tool)) }
+        // Choosing Clone, even again, makes the next tap set its source.
+        state.update { it.copy(tool = tool, pickingColor = it.picksFirst(tool), settingCloneSource = tool == Tool.CLONE) }
         resetCrop()
     }
 
-    private fun EditorUiState.picksFirst(tool: Tool) = pickFirst && !colorChosen && tool.picksColorFirst
+    private fun EditorUiState.picksFirst(tool: Tool) = settings.pickOnSelect && tool.picksColorFirst
 
-    fun setPickFirst(on: Boolean) {
-        state.update { it.copy(pickFirst = on, pickingColor = on && !it.colorChosen && it.tool.picksColorFirst) }
+    fun setCompact(on: Boolean) {
+        state.update { it.copy(compact = on) }
         offerGestureHint()
     }
 
@@ -320,7 +322,7 @@ class EditorViewModel(
     /** Once, on a phone, when an image is open and no other message is showing. */
     private fun offerGestureHint() {
         val ui = ui.value
-        if (!settingsLoaded || !ui.pickFirst || ui.settings.gestureHintSeen || canvas.image == null || ui.message != null) return
+        if (!settingsLoaded || !ui.compact || ui.settings.gestureHintSeen || canvas.image == null || ui.message != null) return
         changeSettings(ui.settings.copy(gestureHintSeen = true))
         state.update { it.copy(message = Message(R.string.gesture_hint, MessageAction.GESTURES)) }
     }
@@ -328,12 +330,14 @@ class EditorViewModel(
     /** The next tap on the image picks the colour. */
     fun startColorPick() = state.update { it.copy(pickingColor = true) }
 
-    fun skipColorPick() = state.update { it.copy(colorChosen = true, pickingColor = false) }
+    fun skipColorPick() = state.update { it.copy(pickingColor = false) }
 
     fun changeSettings(settings: ToolSettings) {
         val ratio = ui.value.settings.cropRatio
         state.update {
-            if (settings.color == it.settings.color) it.copy(settings = settings) else it.copy(settings = settings, colorChosen = true, pickingColor = false)
+            val switchedOff = it.settings.pickOnSelect && !settings.pickOnSelect
+            val picking = it.pickingColor && settings.color == it.settings.color && !switchedOff
+            it.copy(settings = settings, pickingColor = picking)
         }
         if (settings.cropRatio != ratio) resetCrop()
     }
@@ -494,13 +498,15 @@ class EditorViewModel(
             return
         }
         if (keys.shift && ui.value.tool.hasBrushSize) {
-            shiftPress = ShiftPress(x, y, pressure, eraser, ui.value.settings.size)
+            shiftPress = ShiftPress(x, y, pressure, eraser, ui.value.settings.sizeIn(canvas.image))
             return
         }
         dragOp = if (keys.shift) MaskOp.ADD else if (keys.alt) MaskOp.SUBTRACT else ui.value.selectionMode
         val p = canvas.toImage(x, y)
-        if (ui.value.tool == Tool.LINE) {
-            if (keys.alt || keys.ctrl) return pickColor(p)
+        val cloneLine = ui.value.tool == Tool.CLONE && ui.value.settings.cloneLine && canvas.cloneSource != null &&
+            !keys.alt && !ui.value.settingCloneSource
+        if (ui.value.tool == Tool.LINE || cloneLine) {
+            if (!cloneLine && (keys.alt || keys.ctrl)) return pickColor(p)
             lineDrag = LineDrag(pressure, eraser)
             canvas.line = p to p
             return
@@ -508,7 +514,7 @@ class EditorViewModel(
         if (ui.value.tool.paints) return startStroke(p, keys, pressure, if (eraser) Tool.ERASER else ui.value.tool)
         when (ui.value.tool) {
             Tool.HEAL -> ui.value.settings.let { s ->
-                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density), s.pressureMask, if (s.showMask) startLayer() else null)
+                canvas.stroke = HealStroke(s.diameterInImage(canvas.view.scale, canvas.density, canvas.image), s.pressureMask, if (s.showMask) startLayer() else null)
                     .apply { add(p, pressure.toDouble()) }.also(::showMask)
             }
             Tool.RECTANGLE -> {
@@ -567,7 +573,7 @@ class EditorViewModel(
             val from = canvas.line?.first ?: p
             lineDrag = null
             canvas.line = null
-            if (!ui.value.busy) startStroke(from, HeldKeys(), drag.pressure, if (drag.eraser) Tool.ERASER else Tool.LINE)
+            if (!ui.value.busy) startStroke(from, HeldKeys(), drag.pressure, if (drag.eraser) Tool.ERASER else ui.value.tool)
         }
         if (painting != null) canvas.image?.let { strokeEnd = it to p }
         // A pen that is being lifted reports hardly any pressure.
@@ -714,6 +720,14 @@ class EditorViewModel(
 
     fun setCloneSource(on: Boolean) = state.update { it.copy(settingCloneSource = on) }
 
+    /** The next stroke copies from where the source was set, as the first stroke after setting it did. */
+    fun resetCloneSource() {
+        val set = canvas.cloneSet ?: return
+        if (painting != null) return
+        canvas.cloneSource = set
+        cloneOffset = null
+    }
+
     private fun pickColor(p: Point) {
         val image = canvas.image ?: return
         viewModelScope.launch {
@@ -721,7 +735,7 @@ class EditorViewModel(
             val color = withContext(Dispatchers.Default) { image.colorAt(p, ui.value.settings.sampleSize) }
             if (color == null) return@launch
             changeSettings(ui.value.settings.withColor(color))
-            state.update { it.copy(colorChosen = true, pickingColor = false) }
+            state.update { it.copy(pickingColor = false) }
         }
     }
 
@@ -755,7 +769,7 @@ class EditorViewModel(
         val settings = ui.value.settings
         // The outline grows by as much as the pointer moved to the right.
         val perPixel = if (settings.sizeMode == SizeMode.SCREEN) 1f / canvas.density else (1 / canvas.view.scale).toFloat()
-        changeSettings(settings.withSize((press.size + dx * perPixel).roundToInt().toFloat().coerceIn(settings.sizes)))
+        changeSettings(settings.withSize((press.size + dx * perPixel).roundToInt().toFloat().coerceIn(settings.sizes(canvas.image))))
     }
 
     /** Starts the stroke of a Shift + click: from the end of the last stroke when there is one, else where it was clicked. */
@@ -775,12 +789,15 @@ class EditorViewModel(
         if (tool == Tool.CLONE) {
             if (keys.alt || ui.value.settingCloneSource) {
                 val wasSetting = ui.value.settingCloneSource
+                val setBefore = canvas.cloneSet
                 restoreSource = {
                     canvas.cloneSource = sourceBefore
+                    canvas.cloneSet = setBefore
                     cloneOffset = offsetBefore
                     setCloneSource(wasSetting)
                 }
                 canvas.cloneSource = p
+                canvas.cloneSet = p
                 cloneOffset = null
                 return setCloneSource(false)
             }
@@ -792,7 +809,7 @@ class EditorViewModel(
         }
         val k = image.document.width.toDouble() / image.width
         val offset = cloneOffset?.let { Point(it.x * k, it.y * k) } ?: Point(0.0, 0.0)
-        val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density) * k
+        val diameter = ui.value.settings.diameterInImage(canvas.view.scale, canvas.density, image) * k
         val selection = canvas.selection
         val settings = ui.value.settings
         val samples = Channel<Sample>(Channel.UNLIMITED)
@@ -893,12 +910,13 @@ class EditorViewModel(
     ): PaintStroke<*> {
         val tip = Tip(
             diameter, s.hardness.toDouble(), s.spacing.toDouble(), s.flow.toDouble(), s.opacity.toDouble(), s.pressureSize, s.pressureFlow,
+            s.tipShape,
         )
         val layer = document.active
         val layers = document.layers
         val clip = selection?.let { Clip(it.mask, document.width, -layer.box.x, -layer.box.y) }
         return when (tool) {
-            Tool.ERASER -> BrushStroke(surface, tip, clip, color = null)
+            Tool.ERASER -> document.originalUnderActive()?.let { RestoreStroke(surface, tip, clip, it) } ?: BrushStroke(surface, tip, clip, color = null)
             Tool.WET -> WetStroke(surface, tip, clip, surface.components(s.color), s.wetness.toDouble(), s.mix.toDouble())
             Tool.CLONE -> {
                 val merged = { untouched: PixelSurface, area: IntRect -> visiblePixels(layers, layer, untouched, area) }
@@ -1166,7 +1184,7 @@ class EditorViewModel(
     /** Writes the image to `target`, or over the file it came from. Editing goes on meanwhile. */
     fun save(target: Uri? = null) {
         val image = canvas.image ?: return
-        val uri = target ?: image.source?.uri ?: return
+        val uri = target ?: image.source?.target ?: return
         export(image, R.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
             write(rendering, uri)
             image.savedMark = mark

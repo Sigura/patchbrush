@@ -91,6 +91,20 @@ class JournalTest {
     }
 
     @Test
+    fun aBaseTakenAfterACropAndATurnKeepsWhereTheOriginalIs() {
+        val doc = opened()
+        doc.crop(IntRect(1, 2, 6, 5))
+        doc.turn(Turn.LEFT)
+        val journal = Written()
+        doc.journal = journal
+        doc.stroke(IntRect(0, 0, 2, 2), 40)
+        val copy = opened()
+        copy.replay(journal.bytes.toByteArray().inputStream(), ArraySurfaces)
+        val whole = IntRect(0, 0, 5, 6)
+        assertEquals(doc.originalUnderActive()!!.read(whole).toList(), copy.originalUnderActive()!!.read(whole).toList())
+    }
+
+    @Test
     fun theHistoryGoesOnAfterAReplay() {
         val journal = Written()
         val doc = opened().also { it.journal = journal }

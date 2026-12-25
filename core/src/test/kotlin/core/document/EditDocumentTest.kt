@@ -227,6 +227,43 @@ class EditDocumentTest {
     }
 
     @Test
+    fun theOriginalUnderTheBackgroundFollowsCropsTurnsAndMovesOfIt() {
+        val doc = document()
+        val untouched = document()
+        doc.edit(listOf(change(0, 0, 10, 8, 1)))
+        for (it in listOf(doc, untouched)) {
+            it.crop(IntRect(1, 2, 7, 5))
+            it.turn(Turn.RIGHT)
+            it.turn(Turn.FLIP_HORIZONTAL)
+            it.setPlace(0, LRect(2.0, -1.0, 5.0, 7.0))
+        }
+        doc.addLayer("Top", opaque(5, 7, 3))
+        assertEquals(null, doc.originalUnderActive())
+        doc.setPlace(1, LRect(1.0, 1.0, 5.0, 7.0))
+        doc.moveLayer(1, 0)
+        doc.setActive(1)
+        val whole = IntRect(0, 0, 5, 7)
+        assertEquals(untouched.layers[0].surface.data.toList(), doc.originalUnderActive()!!.read(whole).toList())
+        val part = IntRect(3, 4, 2, 3)
+        assertEquals(untouched.layers[0].surface.read(part).toList(), doc.originalUnderActive()!!.read(part).toList())
+        repeat(7) { doc.undo() }
+        assertEquals(document().layers[0].surface.data.toList(), doc.originalUnderActive()!!.read(IntRect(0, 0, 10, 8)).toList())
+    }
+
+    @Test
+    fun theOriginalIsScaledWithTheBackground() {
+        val doc = document()
+        val untouched = document()
+        doc.edit(listOf(change(0, 0, 10, 8, 1)))
+        for (it in listOf(doc, untouched)) it.setPlace(0, LRect(-3.0, 1.0, 20.0, 12.0))
+        doc.startStroke()
+        val box = IntRect(-3, 1, 20, 12)
+        assertEquals(box, doc.active.box)
+        assertEquals(untouched.copyLayer(0, box, null).data.toList(), doc.originalUnderActive()!!.read(IntRect(0, 0, 20, 12)).toList())
+        doc.cancelStroke()
+    }
+
+    @Test
     fun mergingCoversBothLayersAndBlendsTheUpperOne() {
         val doc = document(background = solid(4, 4, 0, 0, 200, 255))
         // Premultiplied: red at half opacity.

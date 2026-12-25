@@ -20,6 +20,7 @@ import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import org.robolectric.Shadows.shadowOf
 
@@ -78,9 +79,12 @@ fun EditorImage.pixels() = IntArray(bitmap.width * bitmap.height).also {
     bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
 }
 
-fun testStore(): ToolSettingsStore {
+/** Brush, Line and Wet paint at once unless `pickOnSelect`, which only the tests of colour picking need. */
+fun testStore(pickOnSelect: Boolean = false): ToolSettingsStore {
     val file = File.createTempFile("settings", ".preferences_pb").apply { delete() }
-    return ToolSettingsStore(PreferenceDataStoreFactory.create { file }, density = 1f)
+    return ToolSettingsStore(PreferenceDataStoreFactory.create { file }, density = 1f).apply {
+        runBlocking { save(ToolSettings(pickOnSelect = pickOnSelect)) }
+    }
 }
 
 fun testModel(

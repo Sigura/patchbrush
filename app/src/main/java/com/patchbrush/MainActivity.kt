@@ -1,6 +1,7 @@
 package com.patchbrush
 
 import android.Manifest
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -39,6 +40,7 @@ import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.galleryItemOf
 import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
 import com.patchbrush.editor.isGalleryItem
@@ -76,7 +78,8 @@ open class MainActivity : ComponentActivity() {
                     load = {
                         app.contentResolver.keepAccess(it)
                         val held = openCanvases.sumOf { other -> if (other === own) 0 else other.image?.openedPixels ?: 0 }
-                        loadImage(app.contentResolver, it, app.mayWrite(it), canRequestWrite(it), app.imageLimits(held))
+                        val target = galleryItemOf(it)
+                        loadImage(app.contentResolver, it, app.mayWrite(target), canRequestWrite(target), app.imageLimits(held), target)
                     },
                     write = { image, uri -> saveImage(app.contentResolver, app.cacheDir, image, uri) },
                     share = { shareImage(app, it) },
@@ -189,5 +192,21 @@ open class MainActivity : ComponentActivity() {
         Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
         Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         else -> null
+    }
+}
+
+/**
+ * Takes images shared from another app and opens them in Patchbrush's own task. In the sender's task the editor
+ * closed whenever the sender's process was ended, as Telegram does when it changes its own components.
+ */
+class ShareActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val open = Intent(intent).setClass(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // MainActivity offers to send the image back to the app that shared it, which it reads from the referrer.
+        referrer?.let { open.putExtra(Intent.EXTRA_REFERRER, it) }
+        startActivity(open)
+        finish()
     }
 }

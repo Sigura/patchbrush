@@ -107,7 +107,10 @@ class StrokeLayerTest {
     }
 
     @Test
-    fun theLayerShowsTheBackgroundWhereTheImageIsErased() {
+    fun theLayerShowsTheBackgroundWhereALayerIsErased() {
+        val document = image.document
+        document.addLayer("Copy", document.copyLayer(0, document.active.box, null))
+        document.setVisible(0, false)
         use(Tool.ERASER)
         canvas.layer!!.background = Color.BLUE
         model.down(50f, 150f)

@@ -91,6 +91,19 @@ class SendBackTest {
     private val ActivityController<MainActivity>.model get() = ViewModelProvider(get())[EditorViewModel::class.java]
 
     @Test
+    fun aSharedPhotoOpensTheEditorInItsOwnTaskAndKeepsTheSender() {
+        val photo = photo("a.png")
+        val share = Robolectric.buildActivity(ShareActivity::class.java, sent(photo)).setup()
+        val started = shadowOf(share.get()).nextStartedActivity
+        assertEquals(ComponentName(app, MainActivity::class.java), started.component)
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, started.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertEquals(Intent.ACTION_SEND, started.action)
+        assertEquals(photo, IntentCompat.getParcelableExtra(started, Intent.EXTRA_STREAM, Uri::class.java))
+        assertEquals(Uri.parse("android-app://$CHAT"), IntentCompat.getParcelableExtra(started, Intent.EXTRA_REFERRER, Uri::class.java))
+        assertEquals(true, share.get().isFinishing)
+    }
+
+    @Test
     fun aPhotoFromAChatGoesBackToThatChatApp() {
         installChat()
         val controller = window(sent(photo("a.png")))

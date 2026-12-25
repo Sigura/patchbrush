@@ -38,7 +38,7 @@ class PhoneUiTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val store = testStore()
+    private val store = testStore(pickOnSelect = true)
     private val model = testModel(store = store)
     private val canvas get() = model.canvas
     private val image = testImage()
@@ -54,7 +54,7 @@ class PhoneUiTest {
                 Box(Modifier.requiredSize(size).testTag("window")) {
                     EditorShell(ui, canvas, model, layout, EditorActions(
                         selectTool = model::selectTool, changeSettings = model::changeSettings, undo = model::undo, redo = model::redo,
-                        messageShown = model::messageShown, setPickFirst = model::setPickFirst, startColorPick = model::startColorPick,
+                        messageShown = model::messageShown, setCompact = model::setCompact, startColorPick = model::startColorPick,
                         skipColorPick = model::skipColorPick,
                     ))
                 }
@@ -127,12 +127,16 @@ class PhoneUiTest {
     }
 
     @Test
-    fun theColourIsPickedOncePerImageAndTheEyedropperButtonPicksAgain() {
+    fun choosingTheToolAgainAsksForTheColourAgainAndTheEyedropperButtonPicksToo() {
         show(Tool.BRUSH)
         pick(30, 10)
         rule.onNodeWithTag("tool-HEAL").performClick()
         rule.onNodeWithTag("tool-BRUSH").performClick()
-        rule.onNodeWithTag("pick-color").assertDoesNotExist()
+        rule.onNodeWithTag("pick-color").assertExists()
+        rule.onNodeWithText("Skip").performClick()
+        rule.onNodeWithTag("tool-BRUSH").performClick()
+        rule.onNodeWithTag("pick-color").assertExists()
+        rule.onNodeWithText("Skip").performClick()
 
         rule.onNodeWithContentDescription("Pick a color from the image").performClick()
         pick(10, 10)
@@ -141,8 +145,19 @@ class PhoneUiTest {
     }
 
     @Test
-    fun aWideWindowPaintsAtOnce() {
+    fun aWideWindowAsksForTheColourToo() {
         show(Tool.BRUSH, EditorLayout.EXPANDED, DpSize(1280.dp, 800.dp))
+        rule.onNodeWithTag("pick-color").assertExists()
+    }
+
+    @Test
+    fun withTheSwitchOffTheBrushPaintsAtOnce() {
+        show(Tool.BRUSH, EditorLayout.EXPANDED, DpSize(1280.dp, 800.dp))
+        model.changeSettings(model.ui.value.settings.copy(pickOnSelect = false))
+        settle()
+        rule.onNodeWithTag("pick-color").assertDoesNotExist()
+        rule.onNodeWithTag("tool-HEAL").performClick()
+        rule.onNodeWithTag("tool-BRUSH").performClick()
         rule.onNodeWithTag("pick-color").assertDoesNotExist()
         stroke()
         assertEquals(BLACK, image.bitmap.getPixel(110, 150))
@@ -207,7 +222,7 @@ class PhoneUiTest {
             shadowOf(Looper.getMainLooper()).idle()
             next.ui.value.settings.gestureHintSeen
         }
-        next.setPickFirst(true)
+        next.setCompact(true)
         assertEquals(null, next.ui.value.message)
     }
 

@@ -74,6 +74,7 @@ suspend fun loadImage(
     writable: Boolean = false,
     mayAsk: Boolean = false,
     limits: ImageLimits = ImageLimits(),
+    target: Uri = uri,
 ): EditorImage = withContext(Dispatchers.IO) {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.open(uri) { BitmapFactory.decodeStream(it, null, options) }
@@ -91,7 +92,7 @@ suspend fun loadImage(
     // Only one frame of an animation is decoded, so the file must not be replaced with it.
     val replaceable = (writable || mayAsk) && !resolver.open(uri, ::isAnimated)
     val source = ImageSource(
-        uri, displayName(resolver, uri), options.outMimeType, writable && replaceable, exif.keptTags(), mayAsk && replaceable,
+        uri, displayName(resolver, uri), options.outMimeType, writable && replaceable, exif.keptTags(), mayAsk && replaceable, target,
     )
     val matrix = orientationMatrix(orientation)
     val onItsSide = orientation in ExifInterface.ORIENTATION_TRANSPOSE..ExifInterface.ORIENTATION_ROTATE_270

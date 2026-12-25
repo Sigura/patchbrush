@@ -63,7 +63,7 @@ class PaintToolsTest {
             EditorTheme {
                 Box(Modifier.requiredSize(400.dp, 800.dp)) {
                     EditorShell(ui, canvas, model, EditorLayout.COMPACT, EditorActions(
-                        changeSettings = model::changeSettings, undo = model::undo, setCloneSource = model::setCloneSource,
+                        changeSettings = model::changeSettings, undo = model::undo, setCloneSource = model::setCloneSource, resetCloneSource = model::resetCloneSource,
                         messageShown = model::messageShown,
                     ))
                 }
@@ -206,11 +206,14 @@ class PaintToolsTest {
     }
 
     @Test
-    fun theEraserMakesPixelsTransparentEvenInAnOpaquePhoto() {
+    fun theEraserBringsBackTheOpenedPhotoOnTheBackground() {
         image.bitmap.setHasAlpha(false)
-        show(Tool.ERASER)
+        show(Tool.BRUSH)
         stroke(100, 150, 200, 150)
-        assertEquals(0, pixel(150, 150))
+        assertEquals(RED, pixel(150, 150))
+        model.selectTool(Tool.ERASER)
+        stroke(100, 150, 200, 150)
+        assertEquals(start[150 * 400 + 150], pixel(150, 150))
         assertEquals(start[0], pixel(0, 0))
     }
 
@@ -226,12 +229,15 @@ class PaintToolsTest {
     }
 
     @Test
-    fun cloneNeedsASourceAndKeepsItsDistance() {
+    fun choosingCloneSetsTheSourceWithTheFirstTapAndTheDistanceStays() {
         for (x in 0 until 40) for (y in 0 until 40) image.bitmap.setPixel(x, y, 0xFF000000.toInt() or (x * 6 shl 8) or y * 6)
         show(Tool.CLONE)
+        assertTrue(model.ui.value.settingCloneSource)
+        rule.onNodeWithText("Set source").performClick()
         tap(200, 200)
         assertEquals(R.string.clone_needs_source, model.ui.value.message?.text)
-        rule.onNodeWithText("Set source").performClick()
+        model.selectTool(Tool.HEAL)
+        model.selectTool(Tool.CLONE)
         tap(20, 20)
         assertNotNull(canvas.cloneSource)
         assertFalse(model.ui.value.settingCloneSource)
@@ -248,7 +254,6 @@ class PaintToolsTest {
     @Test
     fun aPinchDoesNotFixTheCloneDistance() {
         show(Tool.CLONE)
-        rule.onNodeWithText("Set source").performClick()
         tap(30, 30)
         val source = canvas.cloneSource
         // Further than the touch slop: a shorter pinch is a two-finger tap, which undoes.
@@ -258,6 +263,43 @@ class PaintToolsTest {
         image.bitmap.setPixels(IntArray(400) { RED }, 0, 20, 20, 20, 20, 20)
         stroke(210, 210, 212, 210)
         assertEquals("copies from the source", RED, pixel(210, 210))
+    }
+
+    @Test
+    fun backToSourceCopiesFromTheSetPointAgain() {
+        for (x in 0 until 40) for (y in 0 until 40) image.bitmap.setPixel(x, y, 0xFF000000.toInt() or (x * 6 shl 8) or y * 6)
+        show(Tool.CLONE)
+        tap(20, 20)
+        stroke(200, 200, 205, 200)
+        assertEquals(25.0, canvas.cloneSource!!.x, 1.0)
+        rule.onNodeWithText("Back to source").performClick()
+        assertEquals(20.0, canvas.cloneSource!!.x, 1.0)
+        assertEquals(20.0, canvas.cloneSource!!.y, 1.0)
+        stroke(300, 100, 302, 100)
+        val green = { argb: Int -> argb shr 8 and 255 }
+        val blue = { argb: Int -> argb and 255 }
+        assertTrue("${pixel(300, 100).toUInt().toString(16)}", abs(green(pixel(300, 100)) - 120) <= 12 && abs(blue(pixel(300, 100)) - 120) <= 12)
+    }
+
+    @Test
+    fun theStraightLineCloneCopiesAlongTheLineOnRelease() {
+        image.bitmap.setPixels(IntArray(400 * 40) { RED }, 0, 400, 0, 0, 400, 40)
+        show(Tool.CLONE)
+        tap(100, 20)
+        rule.onNodeWithText("Straight line").performClick()
+        assertTrue(settings.cloneLine)
+        val mark = image.document.historyMark()
+        node().performTouchInput {
+            advanceEventTime(1_000)
+            down(at(100, 150))
+            moveTo(at(200, 250))
+        }
+        assertNotNull(canvas.line)
+        assertFalse("nothing is painted before release", model.ui.value.canUndo)
+        node().performTouchInput { moveTo(at(300, 150)); up() }
+        awaitStep(mark)
+        for (x in listOf(110, 200, 290)) assertEquals("x $x", RED, pixel(x, 150))
+        assertEquals("the path of the finger is not painted", start[250 * 400 + 200], pixel(200, 250))
     }
 
     @Test

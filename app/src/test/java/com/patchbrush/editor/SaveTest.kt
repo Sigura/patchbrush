@@ -355,6 +355,36 @@ class SaveTest {
     }
 
     @Test
+    fun aPickedPhotoIsSavedOverItsGalleryItemOnceAllowed() {
+        val picked = Uri.parse("content://media/picker/0/com.android.providers.media.photopicker/media/12")
+        val gallery = Uri.parse("content://media/external/images/media/12")
+        val targets = mutableListOf<Uri>()
+        val image = EditorImage(testImage().bitmap, 400, 300, ImageSource(picked, "a.png", "image/png", false, mayAsk = true, target = gallery))
+        val model = modelWith(image) { _, uri -> targets.add(uri) }
+        model.requestSave()
+        assertEquals(SaveStep.ASK_ACCESS, model.ui.value.saveStep)
+        model.accessGranted()
+        waitFor("save") { !model.ui.value.saving }
+        assertEquals(listOf(gallery), targets)
+    }
+
+    @Test
+    fun pickerItemsOnTheDeviceLeadToTheirGalleryItem() {
+        assertEquals(
+            Uri.parse("content://media/external/images/media/12"),
+            galleryItemOf(Uri.parse("content://media/picker/0/com.android.providers.media.photopicker/media/12")),
+        )
+        assertEquals(
+            Uri.parse("content://media/external/images/media/34"),
+            galleryItemOf(Uri.parse("content://media/picker_get_content/0/com.android.providers.media.photopicker/media/34")),
+        )
+        val cloud = Uri.parse("content://media/picker/0/com.google.android.apps.photos.cloudpicker/media/abc")
+        assertEquals(cloud, galleryItemOf(cloud))
+        val document = Uri.parse("content://com.android.providers.media.documents/document/image%3A12")
+        assertEquals(document, galleryItemOf(document))
+    }
+
+    @Test
     fun saveIsRefusedForAReducedImageAndOffersANewFile() {
         val targets = mutableListOf<Uri>()
         val model = modelWith(imageFrom(writable = true, width = 800)) { _, uri -> targets.add(uri) }

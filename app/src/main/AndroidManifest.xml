@@ -74,6 +74,13 @@
                 <data android:mimeType="image/jpeg" />
                 <data android:mimeType="image/webp" />
             </intent-filter>
+        </activity>
+
+        <!-- Opens shared images in the editor's own task, so it stays open when the sender's process ends. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

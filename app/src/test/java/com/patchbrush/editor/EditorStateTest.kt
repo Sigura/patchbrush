@@ -87,14 +87,15 @@ class EditorStateTest {
 
     @Test
     fun toolSettingsAreStored() = runBlocking {
-        val store = testStore()
+        val store = testStore(pickOnSelect = true)
         assertEquals(ToolSettings(), store.load())
         val changed = ToolSettings(
             sizeScreen = 12f, sizeImage = 34f, sizeMode = SizeMode.IMAGE, hardness = 0.1f, opacity = 0.2f, flow = 0.3f,
             spacing = 0.4f, pressureSize = false, pressureFlow = true, wetness = 0.6f, mix = 0.7f, cloneMerged = true,
             color = 0xFF123456.toInt(), recentColors = listOf(0xFF123456.toInt(), -1), sampleSize = 5, tolerance = 99, cropRatio = CropRatio.R16_9, cropSnap = 64,
             searchArea = SearchArea.WIDE, patchRadius = 7, healStrength = 0.65f, autoApply = false, showMask = false,
-            quality = 70, hdrNoticeSeen = true, moreOptions = true,
+            quality = 70, hdrNoticeSeen = true, moreOptions = true, pickOnSelect = false,
+            railOrder = ToolSettings().withRailItemMoved(RailItem.HEAL, 1).railOrder, railHidden = setOf(RailItem.WET, RailItem.PAN),
         )
         val model = testModel(store = store)
         waitFor("settings load") { runBlocking { store.load() } == ToolSettings() }
@@ -106,13 +107,40 @@ class EditorStateTest {
     }
 
     @Test
+    fun railButtonsSwapWithTheirNeighbourAndStayPutAtTheEnds() {
+        val s = ToolSettings()
+        assertEquals(listOf(RailItem.BRUSH, RailItem.HEAL, RailItem.LINE), s.withRailItemMoved(RailItem.HEAL, 1).railOrder.take(3))
+        assertEquals(s, s.withRailItemMoved(RailItem.HEAL, -1))
+        assertEquals(s, s.withRailItemMoved(RailItem.PAN, 1))
+        assertEquals(setOf(RailItem.CLONE), s.withRailItemShown(RailItem.CLONE, false).railHidden)
+        assertEquals(s, s.withRailItemShown(RailItem.CLONE, false).withRailItemShown(RailItem.CLONE, true))
+    }
+
+    @Test
     fun screenSizedBrushesKeepTheirSizeAtAnyZoom() {
         val screen = ToolSettings(sizeScreen = 60f, sizeMode = SizeMode.SCREEN)
-        assertEquals(60.0, screen.diameterInImage(0.25, 1f) * 0.25, 1e-9)
-        assertEquals(60.0, screen.diameterInImage(8.0, 1f) * 8, 1e-9)
-        assertEquals(180.0, screen.diameterInImage(8.0, 3f) * 8, 1e-9)
-        val image = ToolSettings(sizeImage = 60f, sizeMode = SizeMode.IMAGE)
-        assertEquals(60.0, image.diameterInImage(8.0, 3f), 0.0)
+        assertEquals(60.0, screen.diameterInImage(0.25, 1f, null) * 0.25, 1e-9)
+        assertEquals(60.0, screen.diameterInImage(8.0, 1f, null) * 8, 1e-9)
+        assertEquals(180.0, screen.diameterInImage(8.0, 3f, null) * 8, 1e-9)
+        val image = ToolSettings(sizeImage = 40f, sizeMode = SizeMode.IMAGE)
+        assertEquals(40.0, image.diameterInImage(8.0, 3f, testImage()), 0.0)
+    }
+
+    @Test
+    fun imageSizedBrushesReachATenthOfTheShorterSideAndAtLeast50Px() {
+        val s = ToolSettings(sizeImage = 400f, sizeMode = SizeMode.IMAGE)
+        assertEquals(1f..150f, s.sizes(testImage(2000, 1500)))
+        assertEquals(1f..50f, s.sizes(testImage(640, 480)))
+        assertEquals("a size from a larger image is the largest this one allows", 50.0, s.diameterInImage(1.0, 1f, testImage(640, 480)), 0.0)
+        assertEquals(1f..200f, s.copy(sizeMode = SizeMode.SCREEN).sizes(testImage(640, 480)))
+    }
+
+    @Test
+    fun theSizeSliderReachesEveryWholeSizeAtTheSmallEnd() {
+        for (size in 1..300) assertEquals(size.toFloat(), sliderToSize(sizeToSlider(size.toFloat())))
+        val range = sizeSliderRange(1f..300f)
+        val half = sliderToSize((range.start + range.endInclusive) / 2)
+        assertEquals("half the slider is below 18 px", 17f, half)
     }
 
     @Test

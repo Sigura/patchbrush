@@ -3,9 +3,12 @@ package com.patchbrush.editor
 import android.net.Uri
 import androidx.annotation.StringRes
 import com.patchbrush.R
+import core.brush.TipShape
 import core.mask.MaskOp
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -36,6 +39,12 @@ enum class Tool(@param:StringRes val label: Int, val hasBrushSize: Boolean = fal
 
     /** Paints with the chosen colour, so a phone has it picked from the image first. */
     val picksColorFirst: Boolean get() = this == BRUSH || this == LINE || this == WET
+}
+
+/** A button of the tool rail. Select stands for Rectangle, Lasso and Wand, and shows the one used last. */
+enum class RailItem(val tool: Tool?) {
+    HEAL(Tool.HEAL), BRUSH(Tool.BRUSH), LINE(Tool.LINE), ERASER(Tool.ERASER), WET(Tool.WET), CLONE(Tool.CLONE),
+    EYEDROPPER(Tool.EYEDROPPER), SELECT(null), CROP(Tool.CROP), MOVE(Tool.MOVE), PAN(Tool.PAN),
 }
 
 enum class SizeMode(@param:StringRes val label: Int) { SCREEN(R.string.size_screen), IMAGE(R.string.size_image) }
@@ -71,6 +80,7 @@ data class ToolSettings(
     val sizeImage: Float = 60f,
     val sizeMode: SizeMode = SizeMode.SCREEN,
     val hardness: Float = 0.8f,
+    val tipShape: TipShape = TipShape.ROUND,
     val opacity: Float = 1f,
     val flow: Float = 1f,
     /** Distance between dabs as a share of the diameter. */
@@ -84,6 +94,8 @@ data class ToolSettings(
     val wetness: Float = 0.5f,
     val mix: Float = 0.5f,
     val cloneMerged: Boolean = false,
+    /** The clone stamp paints a straight line from where it is pressed to where it is released. */
+    val cloneLine: Boolean = false,
     val color: Int = 0xFF000000.toInt(),
     /** Newest first. */
     val recentColors: List<Int> = emptyList(),
@@ -107,29 +119,60 @@ data class ToolSettings(
     val gestureHintSeen: Boolean = false,
     /** The tool options show the settings that are seldom changed. */
     val moreOptions: Boolean = false,
+    /** Choosing Brush, Line or Wet, even again, starts by picking a colour from the image. */
+    val pickOnSelect: Boolean = true,
+    val railOrder: List<RailItem> = RailItem.entries,
+    val railHidden: Set<RailItem> = emptySet(),
 ) {
     val size: Float get() = if (sizeMode == SizeMode.SCREEN) sizeScreen else sizeImage
-    val sizes: ClosedFloatingPointRange<Float> get() = if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else IMAGE_SIZES
+
+    /** In the image, up to a tenth of its shorter side, and at least [SMALLEST_TOP] px. */
+    fun sizes(image: EditorImage?): ClosedFloatingPointRange<Float> =
+        if (sizeMode == SizeMode.SCREEN) SCREEN_SIZES else 1f..max(SMALLEST_TOP, (image?.let { min(it.width, it.height) } ?: 0) / 10).toFloat()
+
+    /** [size] as far as `image` allows it. */
+    fun sizeIn(image: EditorImage?) = size.coerceIn(sizes(image))
 
     fun withColor(color: Int) = copy(color = color, recentColors = (listOf(color) + (recentColors - color)).take(RECENT_COLORS))
 
-    fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
-
-    /** One step of about 15%, and at least one whole unit. */
-    fun resized(larger: Boolean): ToolSettings {
-        val next = if (larger) max((size * 1.15f).roundToInt(), floor(size).toInt() + 1) else min((size / 1.15f).roundToInt(), ceil(size).toInt() - 1)
-        return withSize(next.toFloat().coerceIn(sizes))
+    /** Swaps `item` with its neighbour `by` places away; at an end nothing moves. */
+    fun withRailItemMoved(item: RailItem, by: Int): ToolSettings {
+        val from = railOrder.indexOf(item)
+        val to = from + by
+        if (to !in railOrder.indices) return this
+        return copy(railOrder = railOrder.toMutableList().apply { this[from] = this[to]; this[to] = item })
     }
 
-    /** Brush diameter in image pixels at a zoom of `scale` on a screen with `density` pixels per dp. */
-    fun diameterInImage(scale: Double, density: Float): Double = if (sizeMode == SizeMode.SCREEN) sizeScreen * density / scale else sizeImage.toDouble()
+    fun withRailItemShown(item: RailItem, shown: Boolean) = copy(railHidden = if (shown) railHidden - item else railHidden + item)
+
+    fun withSize(size: Float) = if (sizeMode == SizeMode.SCREEN) copy(sizeScreen = size) else copy(sizeImage = size)
+
+    /** One notch of the size slider: about 10%, and at least one whole unit. */
+    fun resized(larger: Boolean, image: EditorImage?): ToolSettings {
+        val size = sizeIn(image)
+        val next = if (larger) max((size * STEP).roundToInt(), floor(size).toInt() + 1) else min((size / STEP).roundToInt(), ceil(size).toInt() - 1)
+        return withSize(next.toFloat().coerceIn(sizes(image)))
+    }
+
+    /** Brush diameter in pixels of `image` at a zoom of `scale` on a screen with `density` pixels per dp. */
+    fun diameterInImage(scale: Double, density: Float, image: EditorImage?): Double =
+        if (sizeMode == SizeMode.SCREEN) sizeScreen * density / scale else sizeIn(image).toDouble()
 }
 
 private const val RECENT_COLORS = 8
 
 val SCREEN_SIZES = 1f..200f
 
-val IMAGE_SIZES = 1f..500f
+private const val SMALLEST_TOP = 50
+
+private const val STEP = 1.1f
+
+/** Where a size sits on the size slider: equal distances multiply it, so small sizes get as much room as large ones. */
+fun sizeToSlider(size: Float) = ln(size)
+
+fun sliderToSize(position: Float) = exp(position).roundToInt().toFloat()
+
+fun sizeSliderRange(sizes: ClosedFloatingPointRange<Float>) = ln(sizes.start)..ln(sizes.endInclusive)
 
 val PATCH_RADII = 2f..8f
 
@@ -168,10 +211,8 @@ data class EditorUiState(
     /** An image another app sent while this one has unsaved changes. */
     val offered: Uri? = null,
     val message: Message? = null,
-    /** Brush and Wet start by picking a colour from the image, as the window is a phone's. */
-    val pickFirst: Boolean = false,
-    /** A colour was picked, chosen or skipped since the image was opened. */
-    val colorChosen: Boolean = false,
+    /** The window is a phone's, where touch gestures are worth a hint. */
+    val compact: Boolean = false,
     /** The next tap on the image picks a colour instead of painting. */
     val pickingColor: Boolean = false,
 )

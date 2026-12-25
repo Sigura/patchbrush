@@ -90,7 +90,7 @@ fun EditorScreen(
             }
             SaveStep.ASK_ACCESS -> if (source != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 model.saveStepShown()
-                val request = MediaStore.createWriteRequest(context.contentResolver, listOf(source.uri))
+                val request = MediaStore.createWriteRequest(context.contentResolver, listOf(source.target))
                 askAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
             }
             else -> Unit
@@ -143,7 +143,7 @@ fun EditorScreen(
         declineOffer = model::declineOffer,
         cancelFill = model::cancelFill,
         errorLog = model.errors,
-        setPickFirst = model::setPickFirst,
+        setCompact = model::setCompact,
         startColorPick = model::startColorPick,
         skipColorPick = model::skipColorPick,
         applyMask = model::applyMask,
@@ -151,6 +151,7 @@ fun EditorScreen(
         fillSelection = model::fillSelection,
         deselect = model::deselect,
         setCloneSource = model::setCloneSource,
+        resetCloneSource = model::resetCloneSource,
         setSelectionMode = model::setSelectionMode,
         clearSelection = model::clearSelection,
         invertSelection = model::invertSelection,

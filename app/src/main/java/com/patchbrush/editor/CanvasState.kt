@@ -163,6 +163,9 @@ class CanvasState {
     /** Where the clone stamp copies from, in image coordinates. */
     var cloneSource by mutableStateOf<Point?>(null)
 
+    /** Where the clone source was last set, for going back to it. */
+    var cloneSet by mutableStateOf<Point?>(null)
+
     /** True while a finger, the pen or a mouse button is down on the canvas. */
     var touched by mutableStateOf(false)
     var cursor by mutableStateOf<BrushCursor?>(null)
@@ -240,6 +243,7 @@ class CanvasState {
         selection = null
         dragged = null
         cloneSource = null
+        cloneSet = null
         fitted = true
         if (saved == null) {
             bounds(size)?.let { view = it.fit }
@@ -270,6 +274,7 @@ class CanvasState {
         mask.clear()
         selection = null
         cloneSource = null
+        cloneSet = null
         crop = null
         fitted = true
         bounds(this.size)?.let { view = it.fit }

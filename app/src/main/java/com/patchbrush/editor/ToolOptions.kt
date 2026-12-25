@@ -14,15 +14,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,11 +46,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
+import core.brush.TipShape
 import core.document.Turn
 import core.layer.cropResult
 import core.mask.MaskOp
@@ -63,15 +70,23 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             val unit = if (s.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px
-            ValueSlider(R.string.option_size, s.size, s.sizes, stringResource(unit, s.size.roundToInt())) { onChange(s.withSize(it)) }
+            val image = canvas.image
+            val size = s.sizeIn(image)
+            ValueSlider(
+                R.string.option_size, sizeToSlider(size), sizeSliderRange(s.sizes(image)), stringResource(unit, size.roundToInt()),
+                onStep = { onChange(s.resized(it > 0, image)) },
+            ) { onChange(s.withSize(sliderToSize(it))) }
             Choices(SizeMode.entries, s.sizeMode, { stringResource(it.label) }) { onChange(s.copy(sizeMode = it)) }
-            val inImage = s.diameterInImage(canvas.view.scale, canvas.density)
+            val inImage = s.diameterInImage(canvas.view.scale, canvas.density, image)
             val other = if (s.sizeMode == SizeMode.SCREEN) stringResource(R.string.size_in_image, inImage)
             else stringResource(R.string.size_on_screen, inImage * canvas.view.scale / canvas.density)
             Text(other, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val paints = tool.hasBrushSize && tool != Tool.HEAL
         if (paints) {
+            Labelled(R.string.option_tip_shape) {
+                Choices(TipShape.entries, s.tipShape, { stringResource(it.label) }) { onChange(s.copy(tipShape = it)) }
+            }
             Percent(R.string.option_hardness, s.hardness, 0f) { onChange(s.copy(hardness = it)) }
             Percent(R.string.option_opacity, s.opacity, 0.01f) { onChange(s.copy(opacity = it)) }
         }
@@ -109,6 +124,7 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             }
             TextButton({ picking = true }, Modifier.hand()) { Text(stringResource(R.string.other_color)) }
             if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
+            if (tool.picksColorFirst) Toggle(R.string.option_pick_on_select, s.pickOnSelect) { onChange(s.copy(pickOnSelect = it)) }
         }
         if (!tool.hasBrushSize && !tool.selects && !tool.usesColor) return@Column
         val more = s.moreOptions
@@ -171,7 +187,11 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
                 TurnButton(Icons.Outlined.Flip, R.string.flip_vertical, !ui.busy, Modifier.rotate(90f)) { actions.turn(Turn.FLIP_VERTICAL) }
             }
         }
-        Tool.CLONE -> Row(modifier) { Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource) }
+        Tool.CLONE -> FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+            Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource)
+            ActionButton(R.string.clone_reset_source, canvas.cloneSet != null && !ui.busy, actions.resetCloneSource)
+            Toggle(R.string.clone_line, ui.settings.cloneLine) { actions.changeSettings(ui.settings.copy(cloneLine = it)) }
+        }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
             Choices(listOf(Tool.RECTANGLE, Tool.LASSO, Tool.WAND), ui.tool, { stringResource(it.selectLabel) }, actions.selectTool)
@@ -239,13 +259,14 @@ internal fun ValueSlider(
     range: ClosedFloatingPointRange<Float>,
     text: String,
     steps: Int = 0,
+    onStep: ((Int) -> Unit)? = null,
     onChange: (Float) -> Unit,
 ) {
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
         Slider(
-            value, onChange, Modifier.weight(1f).sliderKeys(value, range, onChange = onChange).focusRing().semantics { contentDescription = name },
+            value, onChange, Modifier.weight(1f).sliderKeys(value, range, step = onStep, onChange = onChange).focusRing().semantics { contentDescription = name },
             valueRange = range, steps = steps,
         )
         Text(text, Modifier.padding(start = 8.dp).width(56.dp), style = MaterialTheme.typography.labelMedium)
@@ -285,6 +306,45 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
     )
 }
 
+/** Each button can be hidden and moved; changes apply at once. */
+@Composable
+internal fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.edit_toolbar)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                s.railOrder.forEachIndexed { i, item ->
+                    val tool = item.tool
+                    val name = stringResource(tool?.label ?: R.string.tool_select)
+                    val shown = item !in s.railHidden
+                    Row(Modifier.testTag("toolbar-${item.name}"), verticalAlignment = Alignment.CenterVertically) {
+                        val show = stringResource(R.string.toolbar_show, name)
+                        // The last button stays, so the rail never goes empty.
+                        val last = shown && s.railHidden.size == s.railOrder.size - 1
+                        Checkbox(shown, { onChange(s.withRailItemShown(item, it)) }, Modifier.hand().semantics { contentDescription = show }, enabled = !last)
+                        Icon((tool ?: Tool.RECTANGLE).icon, null, Modifier.padding(end = 8.dp))
+                        Text(name, Modifier.weight(1f))
+                        TipIconButton(Icons.Outlined.ArrowUpward, stringResource(R.string.toolbar_move_up, name), enabled = i > 0) {
+                            onChange(s.withRailItemMoved(item, -1))
+                        }
+                        TipIconButton(Icons.Outlined.ArrowDownward, stringResource(R.string.toolbar_move_down, name), enabled = i < s.railOrder.lastIndex) {
+                            onChange(s.withRailItemMoved(item, 1))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        dismissButton = {
+            val d = ToolSettings()
+            TextButton({ onChange(s.copy(railOrder = d.railOrder, railHidden = d.railHidden)) }, Modifier.hand()) {
+                Text(stringResource(R.string.toolbar_reset))
+            }
+        },
+    )
+}
+
 @Composable
 private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Unit) {
     val name = stringResource(label, "#%06X".format(color and 0xFFFFFF))
@@ -299,4 +359,10 @@ private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Uni
             .background(Color(color), CircleShape)
             .border(if (selected) 3.dp else 1.dp, ring, CircleShape),
     )
+}
+
+private val TipShape.label get() = when (this) {
+    TipShape.ROUND -> R.string.tip_round
+    TipShape.SQUARE -> R.string.tip_square
+    TipShape.FLAT -> R.string.tip_flat
 }

@@ -206,6 +206,7 @@ class EditorActions(
     val fillSelection: () -> Unit = {},
     val deselect: () -> Unit = {},
     val setCloneSource: (Boolean) -> Unit = {},
+    val resetCloneSource: () -> Unit = {},
     val setSelectionMode: (MaskOp) -> Unit = {},
     val clearSelection: () -> Unit = {},
     val invertSelection: () -> Unit = {},
@@ -235,12 +236,12 @@ class EditorActions(
     val declineOffer: () -> Unit = {},
     val exit: () -> Unit = {},
     val errorLog: ErrorLog? = null,
-    val setPickFirst: (Boolean) -> Unit = {},
+    val setCompact: (Boolean) -> Unit = {},
     val startColorPick: () -> Unit = {},
     val skipColorPick: () -> Unit = {},
 )
 
-private val Tool.icon: ImageVector
+internal val Tool.icon: ImageVector
     get() = when (this) {
         Tool.PAN -> Icons.Outlined.PanTool
         Tool.BRUSH -> Icons.Outlined.Brush
@@ -273,6 +274,7 @@ fun EditorShell(
     var openByDefaultHelp by rememberSaveable { mutableStateOf(false) }
     var errorsOpen by rememberSaveable { mutableStateOf(false) }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
+    var toolbarOpen by rememberSaveable { mutableStateOf(false) }
     val canvasFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     var canvasFocused by remember { mutableStateOf(false) }
@@ -288,9 +290,9 @@ fun EditorShell(
     val bars = Modifier.graphicsLayer { alpha = barsAlpha }
     var lastSelect by rememberSaveable { mutableStateOf(Tool.RECTANGLE) }
     LaunchedEffect(ui.tool) { if (ui.tool.selects) lastSelect = ui.tool }
-    LaunchedEffect(layout) { actions.setPickFirst(layout == EditorLayout.COMPACT) }
+    LaunchedEffect(layout) { actions.setCompact(layout == EditorLayout.COMPACT) }
     SystemBarsHidden(fullScreen)
-    val rail = RailTools(ui.tool, lastSelect, showPan = isTelevision || canvas.mouseSeen || ui.tool == Tool.PAN ||
+    val rail = RailTools(ui.tool, lastSelect, ui.settings.railOrder - ui.settings.railHidden, showPan = isTelevision || canvas.mouseSeen || ui.tool == Tool.PAN ||
         LocalInputModeManager.current.inputMode == InputMode.Keyboard, actions.selectTool)
 
     PredictiveBackHandler(enabled = ui.dirty) { events ->
@@ -331,7 +333,7 @@ fun EditorShell(
             },
         ) {
             if (!fullScreen) {
-                EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen, { openByDefaultHelp = true }, { errorsOpen = true }, { aboutOpen = true }, bars) { helpOpen = true }
+                EditorTopBar(ui, canvas, labels = layout >= EditorLayout.EXPANDED && !isBook, actions, confirmThen, { openByDefaultHelp = true }, { errorsOpen = true }, { aboutOpen = true }, { toolbarOpen = true }, bars) { helpOpen = true }
             }
             // The canvas keeps its place in this tree in every layout, so a resize never restarts a gesture.
             Box(Modifier.weight(1f)) {
@@ -419,6 +421,7 @@ fun EditorShell(
     if (openByDefaultHelp) OpenByDefaultDialog { openByDefaultHelp = false }
     actions.errorLog?.let { if (errorsOpen) ErrorLogDialog(it) { errorsOpen = false } }
     if (aboutOpen) AboutDialog { aboutOpen = false }
+    if (toolbarOpen) ToolbarDialog(ui.settings, actions.changeSettings) { toolbarOpen = false }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
     ui.offered?.let {
@@ -430,7 +433,7 @@ fun EditorShell(
 @Composable
 private fun EditorTopBar(
     ui: EditorUiState, canvas: CanvasState, labels: Boolean, actions: EditorActions, confirmThen: (() -> Unit) -> Unit,
-    onOpenByDefault: () -> Unit, onErrors: () -> Unit, onAbout: () -> Unit, modifier: Modifier, onHelp: () -> Unit,
+    onOpenByDefault: () -> Unit, onErrors: () -> Unit, onAbout: () -> Unit, onToolbar: () -> Unit, modifier: Modifier, onHelp: () -> Unit,
 ) {
     val press = remember { MutableInteractionSource() }
     val comparing by press.collectIsPressedAsState()
@@ -469,6 +472,7 @@ private fun EditorTopBar(
                     MenuItem(R.string.browse, true) { menuOpen = false; confirmThen(actions.browse) }
                     actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
                     MenuItem(R.string.open_by_default, true) { menuOpen = false; onOpenByDefault() }
+                    MenuItem(R.string.edit_toolbar, true) { menuOpen = false; onToolbar() }
                     MenuItem(R.string.shortcuts, true) { menuOpen = false; onHelp() }
                     if (actions.errorLog != null) MenuItem(R.string.error_log, true) { menuOpen = false; onErrors() }
                     MenuItem(R.string.about, true) { menuOpen = false; onAbout() }
@@ -618,18 +622,20 @@ private fun BottomRail(tools: RailTools, modifier: Modifier, before: @Composable
     }
 }
 
-/** Heal comes first. Rectangle, Lasso and Wand share the Select button, which picks the one used last. Pan is for a mouse or a remote: a finger pans with two. */
-private class RailTools(val selected: Tool, val lastSelect: Tool, val showPan: Boolean, val onSelect: (Tool) -> Unit) {
+/** `items` in the user's order. Pan is for a mouse or a remote: a finger pans with two. */
+private class RailTools(val selected: Tool, val lastSelect: Tool, val items: List<RailItem>, val showPan: Boolean, val onSelect: (Tool) -> Unit) {
     @Composable
     fun Buttons() {
-        for (tool in listOf(Tool.HEAL, Tool.BRUSH, Tool.LINE, Tool.ERASER, Tool.WET, Tool.CLONE, Tool.EYEDROPPER)) {
-            ToolButton("tool-${tool.name}", tool.icon, stringResource(tool.label), Shortcut.of(tool), tool == selected) { onSelect(tool) }
+        for (item in items) {
+            val tool = item.tool
+            when {
+                tool == null -> ToolButton("tool-SELECT", lastSelect.icon, stringResource(R.string.tool_select), Shortcut.of(lastSelect), selected.selects) {
+                    onSelect(lastSelect)
+                }
+                tool == Tool.PAN && !showPan -> Unit
+                else -> ToolButton("tool-${tool.name}", tool.icon, stringResource(tool.label), Shortcut.of(tool), tool == selected) { onSelect(tool) }
+            }
         }
-        ToolButton("tool-SELECT", lastSelect.icon, stringResource(R.string.tool_select), Shortcut.of(lastSelect), selected.selects) { onSelect(lastSelect) }
-        for (tool in listOf(Tool.CROP, Tool.MOVE)) {
-            ToolButton("tool-${tool.name}", tool.icon, stringResource(tool.label), Shortcut.of(tool), tool == selected) { onSelect(tool) }
-        }
-        if (showPan) ToolButton("tool-PAN", Tool.PAN.icon, stringResource(Tool.PAN.label), Shortcut.of(Tool.PAN), selected == Tool.PAN) { onSelect(Tool.PAN) }
     }
 }
 
@@ -698,7 +704,7 @@ private fun CanvasArea(
             return@Box
         }
         if (ui.tool.hasBrushSize) {
-            BrushSizeSlider(ui.settings, actions.changeSettings, bars.align(Alignment.CenterStart), Modifier.focusRequester(sizeFocus).focusProperties { right = canvasFocus })
+            BrushSizeSlider(ui.settings, image, actions.changeSettings, bars.align(Alignment.CenterStart), Modifier.focusRequester(sizeFocus).focusProperties { right = canvasFocus })
         }
         if (canvas.pointer != null || focused && isTelevision) {
             Chip(Modifier.align(Alignment.BottomStart)) { Text(stringResource(remoteHint(canvas, ui.tool)), style = MaterialTheme.typography.labelMedium) }
@@ -830,14 +836,16 @@ private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifi
 
 /** A Material slider turned upright: its left end is at the bottom. */
 @Composable
-private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
+private fun BrushSizeSlider(settings: ToolSettings, image: EditorImage, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
     val name = stringResource(R.string.brush_size)
+    val range = sizeSliderRange(settings.sizes(image))
+    val position = sizeToSlider(settings.sizeIn(image))
     Box(modifier.systemGestureExclusion()) {
         Slider(
-            settings.size,
-            { onChange(settings.withSize(it)) },
+            position,
+            { onChange(settings.withSize(sliderToSize(it))) },
             sliderModifier
-                .sliderKeys(settings.size, settings.sizes, upright = true) { onChange(settings.withSize(it)) }
+                .sliderKeys(position, range, upright = true, step = { onChange(settings.resized(it > 0, image)) }) { onChange(settings.withSize(sliderToSize(it))) }
                 .focusRing()
                 .semantics { contentDescription = name }
                 .graphicsLayer {
@@ -850,7 +858,7 @@ private fun BrushSizeSlider(settings: ToolSettings, onChange: (ToolSettings) -> 
                 }
                 .width(200.dp)
                 .height(48.dp),
-            valueRange = settings.sizes,
+            valueRange = range,
         )
     }
 }

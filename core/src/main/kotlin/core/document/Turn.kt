@@ -2,6 +2,7 @@ package core.document
 
 import core.IntRect
 import core.LRect
+import core.intersect
 import core.layer.flipRect
 import core.layer.rotateRect
 import kotlin.math.min
@@ -45,5 +46,66 @@ internal fun turnPixels(from: PixelSurface, to: PixelSurface, turn: Turn) {
             for (c in 0..3) out[o + c] = pixels[i + c]
         }
         to.write(target, out)
+    }
+}
+
+/** Where the opened image lies in the document now, after `turns` of its pixels. It goes along with the layer it was opened into. */
+data class OriginalPlace(val place: LRect, val turns: List<Turn> = emptyList())
+
+/** `image` placed as `at` says, in pixels that start at (`left`, `top`) of the document. Transparent where it has no pixels. */
+internal class PlacedOriginal(
+    image: PixelSurface,
+    at: OriginalPlace,
+    private val left: Int,
+    private val top: Int,
+    override val width: Int,
+    override val height: Int,
+) : PixelSurface {
+    private val layer = Layer(0, "", Turned(image, at.turns), at.place)
+
+    override fun read(area: IntRect) = composite(listOf(layer), IntRect(area.x + left, area.y + top, area.w, area.h))
+
+    override fun write(area: IntRect, pixels: ByteArray) = throw UnsupportedOperationException()
+}
+
+/** `image` after `turns`, read a part at a time. */
+private class Turned(private val image: PixelSurface, private val turns: List<Turn>) : PixelSurface {
+    /** Width and height before each turn. */
+    private val sizes = turns.runningFold(image.width to image.height) { (w, h), turn -> if (turn.swapsSides) h to w else w to h }
+    override val width = sizes.last().first
+    override val height = sizes.last().second
+
+    override fun read(area: IntRect): ByteArray {
+        var r = area
+        for (i in turns.indices.reversed()) r = turns[i].source(r, sizes[i].first, sizes[i].second)
+        var pixels = Buffer(r.w, r.h)
+        intersect(r, IntRect(0, 0, image.width, image.height))?.let { part ->
+            val inside = image.read(part)
+            for (y in 0 until part.h) {
+                inside.copyInto(pixels.data, ((part.y - r.y + y) * r.w + part.x - r.x) * 4, y * part.w * 4, (y + 1) * part.w * 4)
+            }
+        }
+        for (turn in turns) {
+            val to = if (turn.swapsSides) Buffer(pixels.height, pixels.width) else Buffer(pixels.width, pixels.height)
+            turnPixels(pixels, to, turn)
+            pixels = to
+        }
+        return pixels.data
+    }
+
+    override fun write(area: IntRect, pixels: ByteArray) = throw UnsupportedOperationException()
+    private class Buffer(override val width: Int, override val height: Int) : PixelSurface {
+        val data = ByteArray(width * height * 4)
+
+        override fun read(area: IntRect) = ByteArray(area.w * area.h * 4).also {
+            for (y in 0 until area.h) {
+                val from = ((area.y + y) * width + area.x) * 4
+                data.copyInto(it, y * area.w * 4, from, from + area.w * 4)
+            }
+        }
+
+        override fun write(area: IntRect, pixels: ByteArray) {
+            for (y in 0 until area.h) pixels.copyInto(data, ((area.y + y) * width + area.x) * 4, y * area.w * 4, (y + 1) * area.w * 4)
+        }
     }
 }

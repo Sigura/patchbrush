@@ -186,7 +186,7 @@ class DesktopWindowsTest {
             activity.penInPlace(MotionEvent.ACTION_CANCEL, 0f, 40)
         }
         model.changeSettings(
-            ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, hardness = 1f, color = 0xFFFF0000.toInt(), pressureSize = true, pressureMask = true, autoApply = false),
+            ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = 40f, hardness = 1f, color = 0xFFFF0000.toInt(), pressureSize = true, pressureMask = true, autoApply = false, pickOnSelect = false),
         )
         press(Tool.HEAL) { assertEquals(listOf(1.0), model.canvas.stroke!!.shares!!.toList()) }
         press(Tool.BRUSH) {}

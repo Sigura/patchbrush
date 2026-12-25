@@ -66,7 +66,7 @@ class MouseAndTrackpadTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val store = testStore().also { runBlocking { it.save(ToolSettings(tolerance = 50)) } }
+    private val store = testStore().also { runBlocking { it.save(ToolSettings(tolerance = 50, pickOnSelect = false)) } }
     private val model = testModel(store = store)
     private val canvas get() = model.canvas
     private val image = testImage()
