@@ -8,6 +8,12 @@ On a phone, the bars fade while you draw, Brush and Wet take their colour from t
 
 <img src="docs/images/phone-tour.gif" alt="A tour of the editor on a phone: start screen, Heal, picking a colour, brush options, drawing, a selection, layers, the menu and full screen" width="320">
 
+Smart Patch with the Heal options on a phone, then a selection and the crop frame on a tablet:
+
+<a href="docs/guide/smart-patch.md"><img src="docs/images/smart-patch.png" alt="A wire marked with the Heal tool on a phone, with its options open" height="360"></a>
+<a href="docs/guide/editor.md"><img src="docs/images/selection.png" alt="A rectangle selection on a tablet" height="360"></a>
+<a href="docs/guide/editor.md"><img src="docs/images/crop.png" alt="The crop frame at 16:9 on a tablet" height="360"></a>
+
 ## Contents
 
 - [The editor](docs/guide/editor.md): screen layouts, tools, layers, opening images
