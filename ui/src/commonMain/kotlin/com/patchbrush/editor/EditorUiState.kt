@@ -30,6 +30,8 @@ data class EditorUiState(
     val selectionMode: MaskOp = MaskOp.REPLACE,
     /** The next tap with the clone stamp sets where it copies from. */
     val settingCloneSource: Boolean = false,
+    /** The app has a model for [FillEngine.NEURAL]. */
+    val neuralFill: Boolean = false,
     val busy: Boolean = false,
     /** Finished share of the running fill; null when none runs. */
     val progress: Float? = null,

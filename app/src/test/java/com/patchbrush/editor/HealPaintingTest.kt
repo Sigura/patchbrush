@@ -141,6 +141,49 @@ class HealPaintingTest {
         model.changeSettings(ToolSettings(sizeMode = SizeMode.IMAGE, sizeImage = imagePixels, autoApply = autoApply, healStrength = strength))
 
     @Test
+    fun fillWithShowsOnlyWhereThereIsAModel() {
+        layout = EditorLayout.EXPANDED
+        window = DpSize(1280.dp, 1000.dp)
+        show()
+        rule.onNodeWithText("Fill with").assertDoesNotExist()
+        rule.onNodeWithText("Search area").assertExists()
+    }
+
+    @Test
+    fun anAiHealChangesOnlyTheHoleAndUndoBringsItBack() {
+        // A stand-in for MI-GAN that makes everything white, which is the same in every channel order.
+        var inputSize = 0
+        val plane = core.inpaint.NEURAL_SIDE * core.inpaint.NEURAL_SIDE
+        model = testModel(inpainter, neural = NeuralInpainter {
+            FillModel { input -> inputSize = input.size; FloatArray(3 * plane) { 1f } }
+        })
+        layout = EditorLayout.EXPANDED
+        window = DpSize(1280.dp, 1000.dp)
+        val image = testImage()
+        val before = image.pixels()
+        show(image = image)
+        setBrush(70f)
+        rule.onNodeWithText("Fill with").assertExists()
+        rule.onNodeWithText("AI").performClick()
+        rule.waitForIdle()
+        assertEquals(FillEngine.NEURAL, model.ui.value.settings.fillEngine)
+        rule.onNodeWithText("Search area").assertDoesNotExist()
+
+        node().performTouchInput { down(at(190.0, 160.0)); moveTo(at(210.0, 160.0)); up() }
+        waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
+        assertEquals(4 * plane, inputSize)
+        assertEquals("Smart Patch did not run", 0, inpainter.calls)
+        val after = image.pixels()
+        val painted = strokeMask(listOf(Point(190.0, 160.0), Point(210.0, 160.0)), 72.0, 400, 300)
+        assertEquals("pixels changed outside the mask", 0, after.indices.count { painted[it].toInt() == 0 && after[it] != before[it] })
+        assertEquals("the middle of the stroke", 0xFFFFFFFF.toInt(), after[160 * 400 + 200])
+
+        rule.onNode(undoInMessage).performClick()
+        waitUntil { !model.ui.value.dirty && !model.ui.value.busy }
+        assertArrayEquals(before, image.pixels())
+    }
+
+    @Test
     fun aGentleHealTakesAFewTapsToReachAFullFill() {
         useRealFill()
         val image = markedImage()

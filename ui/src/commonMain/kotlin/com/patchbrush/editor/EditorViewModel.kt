@@ -29,7 +29,9 @@ import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
 import core.inpaint.Stroke
 import core.inpaint.blendFill
+import core.inpaint.joinedHoles
 import core.inpaint.maskRegion
+import core.inpaint.neuralRegion
 import core.layer.Corner
 import core.layer.cropResult
 import core.layer.fitRatio
@@ -80,11 +82,13 @@ class EditorViewModel(
     private val toClipboard: suspend (Rendering) -> Unit,
     private val recoveries: UnsavedWorkStore,
     val errors: ErrorLog,
+    /** Fills with [FillEngine.NEURAL]; null where the app has no model. */
+    private val neural: Inpainter? = null,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
     private val state = MutableStateFlow(
-        EditorUiState(tool = Tool.entries.find { it.name == saved.tool } ?: Tool.HEAL),
+        EditorUiState(tool = Tool.entries.find { it.name == saved.tool } ?: Tool.HEAL, neuralFill = neural != null),
     )
     val ui: StateFlow<EditorUiState> = state.asStateFlow()
 
@@ -1052,8 +1056,14 @@ class EditorViewModel(
             try {
                 strokeJob?.join()
                 val mark = image.document.historyMark()
-                val regions = withContext(Dispatchers.Default) { findRegions(image, image.document.active.box, settings.searchArea.marginFactor) }
-                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed), strength)
+                val box = image.document.active.box
+                val engine = neural?.takeIf { settings.fillEngine == FillEngine.NEURAL }
+                val regions = withContext(Dispatchers.Default) {
+                    val found = findRegions(image, box, settings.searchArea.marginFactor)
+                    // The squares of the model around several holes could overlap, and the last one would undo the fills under it.
+                    if (engine == null) found else listOfNotNull(neuralRegion(joinedHoles(found, box.w, box.h), box.w, box.h))
+                }
+                val filled = fill(image, regions, engine ?: inpainter, InpaintOptions(settings.patchRadius, seed), strength)
                 if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(Res.string.fill_outdated)
                 } else {
@@ -1065,6 +1075,8 @@ class EditorViewModel(
                 showMessage(Res.string.fill_no_surroundings)
             } catch (e: OutOfMemoryError) {
                 showMessage(Res.string.fill_out_of_memory, e)
+            } catch (e: FillModelException) {
+                showMessage(Res.string.fill_model_failed, e)
             } finally {
                 onEnd(applied)
                 state.update { it.copy(busy = false, progress = null) }
@@ -1072,7 +1084,7 @@ class EditorViewModel(
         }
     }
 
-    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions, strength: Double): List<PixelChange> {
+    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, inpainter: Inpainter, options: InpaintOptions, strength: Double): List<PixelChange> {
         val start = elapsedMillis()
         val total = regions.sumOf { it.hole.size.toLong() }.toFloat()
         var finished = 0L

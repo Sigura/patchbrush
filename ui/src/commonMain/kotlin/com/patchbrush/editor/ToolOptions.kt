@@ -70,7 +70,8 @@ private val COLORS = listOf(
 /** The options of `tool`, as a column that the caller makes scrollable. Those that are seldom changed wait under "More settings". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
+fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier, neuralFill: Boolean = false) {
+    val neural = neuralFill && s.fillEngine == FillEngine.NEURAL
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             val unit = if (s.sizeMode == SizeMode.SCREEN) Res.string.value_dp else Res.string.value_px
@@ -112,8 +113,16 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             }
             Tool.HEAL -> {
                 Percent(Res.string.option_heal_strength, s.healStrength, 0.05f) { onChange(s.copy(healStrength = it)) }
-                Labelled(Res.string.option_search_area) {
-                    Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                if (neuralFill) {
+                    Labelled(Res.string.option_engine) {
+                        Choices(FillEngine.entries, s.fillEngine, { stringResource(it.label) }) { onChange(s.copy(fillEngine = it)) }
+                    }
+                }
+                // The model sees a square of its own and compares no patches.
+                if (!neural) {
+                    Labelled(Res.string.option_search_area) {
+                        Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                    }
                 }
             }
             Tool.PAN, Tool.MOVE -> Text(stringResource(Res.string.no_options))
@@ -147,10 +156,12 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
         }
         if (tool == Tool.CLONE) Toggle(Res.string.option_sample_merged, s.cloneMerged) { onChange(s.copy(cloneMerged = it)) }
         if (tool == Tool.HEAL) {
-            ValueSlider(
-                Res.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
-                stringResource(Res.string.value_px, s.patchRadius), steps = 5,
-            ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+            if (!neural) {
+                ValueSlider(
+                    Res.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
+                    stringResource(Res.string.value_px, s.patchRadius), steps = 5,
+                ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Toggle(Res.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
                 Toggle(Res.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }

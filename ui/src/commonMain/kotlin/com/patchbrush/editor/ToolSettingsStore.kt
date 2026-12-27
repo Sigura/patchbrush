@@ -45,6 +45,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             cropRatio = CropRatio.entries.find { it.name == p[CROP_RATIO] } ?: d.cropRatio,
             cropSnap = p[CROP_SNAP] ?: d.cropSnap,
             searchArea = SearchArea.entries.find { it.name == p[SEARCH_AREA] } ?: d.searchArea,
+            fillEngine = FillEngine.entries.find { it.name == p[FILL_ENGINE] } ?: d.fillEngine,
             patchRadius = p[PATCH_RADIUS] ?: d.patchRadius,
             healStrength = p[HEAL_STRENGTH] ?: d.healStrength,
             autoApply = p[AUTO_APPLY] ?: d.autoApply,
@@ -85,6 +86,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[CROP_RATIO] = s.cropRatio.name
             it[CROP_SNAP] = s.cropSnap
             it[SEARCH_AREA] = s.searchArea.name
+            it[FILL_ENGINE] = s.fillEngine.name
             it[PATCH_RADIUS] = s.patchRadius
             it[HEAL_STRENGTH] = s.healStrength
             it[AUTO_APPLY] = s.autoApply
@@ -126,6 +128,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val CROP_RATIO = stringPreferencesKey("crop_ratio")
         val CROP_SNAP = intPreferencesKey("crop_snap")
         val SEARCH_AREA = stringPreferencesKey("search_area")
+        val FILL_ENGINE = stringPreferencesKey("fill_engine")
         val PATCH_RADIUS = intPreferencesKey("patch_radius")
         val HEAL_STRENGTH = floatPreferencesKey("heal_strength")
         val AUTO_APPLY = booleanPreferencesKey("auto_apply")

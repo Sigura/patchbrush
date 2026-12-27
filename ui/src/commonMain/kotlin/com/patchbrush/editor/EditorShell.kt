@@ -329,7 +329,7 @@ fun EditorShell(
     if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null), touch = !isTelevision) { helpOpen = false }
     if (openByDefaultHelp) OpenByDefaultDialog { openByDefaultHelp = false }
     actions.errorLog?.let { if (errorsOpen) ErrorLogDialog(it) { errorsOpen = false } }
-    if (aboutOpen) AboutDialog { aboutOpen = false }
+    if (aboutOpen) AboutDialog(ui.neuralFill) { aboutOpen = false }
     if (toolbarOpen) ToolbarDialog(ui.settings, actions.changeSettings) { toolbarOpen = false }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
@@ -758,6 +758,7 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
                 ToolOptions(
                     ui.tool, ui.settings, canvas, actions.changeSettings,
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    ui.neuralFill,
                 )
             }
         }
@@ -783,7 +784,7 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
             Text(stringResource(ui.tool.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            ToolOptions(ui.tool, ui.settings, canvas, actions.changeSettings, Modifier.padding(vertical = 8.dp))
+            ToolOptions(ui.tool, ui.settings, canvas, actions.changeSettings, Modifier.padding(vertical = 8.dp), ui.neuralFill)
             ToolButtons(ui, canvas, actions)
             if (layers) {
                 HorizontalDivider()
@@ -929,7 +930,7 @@ private fun OpenByDefaultDialog(onClose: () -> Unit) {
 }
 
 @Composable
-fun AboutDialog(onClose: () -> Unit) {
+fun AboutDialog(neuralFill: Boolean = false, onClose: () -> Unit) {
     val version = appVersion()
     AlertDialog(
         onDismissRequest = onClose,
@@ -941,7 +942,15 @@ fun AboutDialog(onClose: () -> Unit) {
                     stringResource(Res.string.about_licence),
                     stringResource(Res.string.about_source, stringResource(Res.string.source_url)),
                     stringResource(Res.string.about_licence_text, stringResource(Res.string.licence_url)),
-                )
+                ) + if (neuralFill) {
+                    listOf(
+                        stringResource(Res.string.about_neural),
+                        stringResource(Res.string.mit_licence, "Copyright (c) 2024 Picsart AI Research (PAIR)"),
+                        stringResource(Res.string.mit_licence, "Copyright (c) Microsoft Corporation"),
+                    )
+                } else {
+                    emptyList()
+                }
                 for (text in texts) {
                     // Without a pointer, the focus is what scrolls the text.
                     Text(text, Modifier.focusRing().focusable())

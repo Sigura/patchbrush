@@ -31,6 +31,7 @@ import com.patchbrush.editor.EditorTheme
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.ErrorLog
 import com.patchbrush.editor.FileLog
+import com.patchbrush.editor.NeuralInpainter
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.PlatformUri
 import com.patchbrush.editor.RecoveryStore
@@ -108,6 +109,8 @@ private class Session {
     // Shared by the windows. The density of 1 is for the pixel sizes of old Android versions, which the desktop never wrote.
     val settings = ToolSettingsStore(PreferenceDataStoreFactory.create { File(configFolder, "tool_settings.preferences_pb") }, density = 1f)
     val unsavedWork = RecoveryStore(File(stateFolder, "unsaved"))
+    // Loaded with the first AI fill, then kept for every window.
+    val neural = NeuralInpainter(OnnxFillModel::miGan)
     val errors = ErrorLog(FileLog(File(dataFolder.apply { mkdirs() }, "error_log.txt")), text = { runBlocking { getString(it) } })
 }
 
@@ -126,6 +129,7 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
                     toClipboard = ::copyToClipboard,
                     session.unsavedWork,
                     session.errors,
+                    session.neural,
                 )
             }
         }

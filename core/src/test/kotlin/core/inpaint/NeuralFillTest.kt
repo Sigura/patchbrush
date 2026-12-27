@@ -40,6 +40,15 @@ class NeuralFillTest {
     }
 
     @Test
+    fun theHolesOfSeveralRegionsShareOneSquare() {
+        val left = FillRegion(IntRect(10, 20, 4, 3), rect(4, 3, IntRect(1, 1, 2, 1)))
+        val right = FillRegion(IntRect(900, 700, 2, 2), ByteArray(4) { 1 })
+        val joined = joinedHoles(listOf(left, right), 1000, 800)
+        assertArrayEquals(rect(1000, 800, IntRect(11, 21, 2, 1)).also { it[700 * 1000 + 900] = 1; it[700 * 1000 + 901] = 1; it[701 * 1000 + 900] = 1; it[701 * 1000 + 901] = 1 }, joined)
+        assertEquals(IntRect(0, 0, 1000, 800), neuralRegion(joined, 1000, 800)?.area)
+    }
+
+    @Test
     fun theInputMarksTheHoleAndHidesItsPixels() {
         val input = neuralInput(flat(512, 512, 255, 0, 51, 255), 512, 512, rect(512, 512, IntRect(100, 200, 10, 10)))
         assertEquals(4 * plane, input.size)
