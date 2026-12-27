@@ -54,7 +54,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -62,7 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
 import core.LRect
 import core.Point
 import core.brush.TipShape
@@ -73,6 +71,7 @@ import core.layer.cropResult
 import core.layer.intersectRect
 import core.mask.visibleOutline
 import core.view.ViewTransform
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -102,14 +101,14 @@ fun EditorCanvas(
 ) {
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.surfaceDim
-    val description = stringResource(R.string.canvas)
-    val zoomIn = stringResource(R.string.shortcut_zoom_in)
-    val zoomOut = stringResource(R.string.shortcut_zoom_out)
-    val fit = stringResource(R.string.shortcut_fit)
-    val menu = stringResource(R.string.canvas_menu)
+    val description = stringResource(Res.string.canvas)
+    val zoomIn = stringResource(Res.string.shortcut_zoom_in)
+    val zoomOut = stringResource(Res.string.shortcut_zoom_out)
+    val fit = stringResource(Res.string.shortcut_fit)
+    val menu = stringResource(Res.string.canvas_menu)
     var area by remember { mutableStateOf(IntSize.Zero) }
     canvas.revision
-    val status = canvas.image?.let { stringResource(R.string.image_status_spoken, it.width, it.height, (canvas.view.scale * 100).roundToInt()) }
+    val status = canvas.image?.let { stringResource(Res.string.image_status_spoken, it.width, it.height, (canvas.view.scale * 100).roundToInt()) }
     val focus = remember { FocusRequester() }
     val remote = remember(canvas, input) { RemoteKeys(canvas, input) }
     var spaceHeld by remember { mutableStateOf(false) }

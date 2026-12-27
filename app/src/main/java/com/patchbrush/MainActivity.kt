@@ -51,7 +51,9 @@ import com.patchbrush.editor.severalWindows
 import com.patchbrush.editor.shareImage
 import com.patchbrush.editor.shortcutGroups
 import com.patchbrush.editor.toolSettingsData
+import org.jetbrains.compose.resources.getString
 import java.io.File
+import kotlinx.coroutines.runBlocking
 
 /** Shared by every window, so that two with the same image keep their changes apart. Only used on the main thread. */
 private var recoveries: RecoveryStore? = null
@@ -89,7 +91,7 @@ open class MainActivity : ComponentActivity() {
                     },
                     // Not in the backup: it would not fit, and the image is not on the next device.
                     recoveries ?: RecoveryStore(File(app.noBackupFilesDir, RECOVERY_FOLDER)).also { recoveries = it },
-                    errorLog ?: ErrorLog(File(app.filesDir, "error_log.txt"), app::getString).also { errorLog = it },
+                    errorLog ?: ErrorLog(File(app.filesDir, "error_log.txt"), text = { runBlocking { getString(it) } }).also { errorLog = it },
                 ).also {
                     val canvas = it.canvas
                     own = canvas
@@ -149,7 +151,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data += shortcutGroups(resources, severalWindows(Desktop.isDesktop(this), editorLayout(resources.configuration.screenWidthDp.dp)))
+        data += shortcutGroups(severalWindows(Desktop.isDesktop(this), editorLayout(resources.configuration.screenWidthDp.dp)))
     }
 
     /** The grant of a picked image ends with this window, so the new one gets its own. */

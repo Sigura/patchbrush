@@ -12,10 +12,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
-import com.patchbrush.R
 import core.IntRect
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +30,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 class SaveTest {
@@ -191,7 +190,7 @@ class SaveTest {
         waitFor("save") { !model.ui.value.saving }
         assertEquals(listOf(target), targets)
         assertFalse(model.ui.value.dirty)
-        assertEquals(R.string.saved, model.ui.value.message?.text)
+        assertEquals(Res.string.saved, model.ui.value.message?.text)
 
         model.undo()
         waitFor("undo") { !model.ui.value.busy }
@@ -210,7 +209,7 @@ class SaveTest {
             model.heal()
             model.save(Uri.parse("content://test/copy"))
             waitFor("save") { !model.ui.value.saving }
-            assertEquals(R.string.save_failed, model.ui.value.message?.text)
+            assertEquals(Res.string.save_failed, model.ui.value.message?.text)
             assertTrue(model.ui.value.dirty)
         }
     }

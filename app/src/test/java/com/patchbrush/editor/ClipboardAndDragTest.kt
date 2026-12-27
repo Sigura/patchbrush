@@ -25,14 +25,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import com.patchbrush.R
 import core.LRect
 import core.Point
 import core.document.SizeLimit
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -50,6 +45,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** Copies go through real PNG files and the clipboard. [testImage] is 400 x 300. */
 @OptIn(ExperimentalTestApi::class)
@@ -220,7 +219,7 @@ class ClipboardAndDragTest {
         for (copy in listOf(model::copy, model::cut)) {
             copy()
             settle()
-            assertEquals(R.string.copy_too_large, ui.message?.text)
+            assertEquals(Res.string.copy_too_large, ui.message?.text)
         }
         assertEquals(0, exports)
         assertFalse(ui.canUndo)
@@ -240,7 +239,7 @@ class ClipboardAndDragTest {
         canvas.selection = image.selection(ByteArray(400 * 300) { if (it == 0) 1 else 0 })
         model.copy()
         settle()
-        assertEquals(R.string.copy_empty, ui.message?.text)
+        assertEquals(Res.string.copy_empty, ui.message?.text)
         assertEquals(0, exports)
     }
 
@@ -327,7 +326,7 @@ class ClipboardAndDragTest {
         waitUntil { released == 11 }
         model.pasteLayer(MISSING, Point(0.0, 0.0)) { released += 100 }
         waitUntil { released == 111 }
-        assertEquals(R.string.drop_failed, ui.message?.text)
+        assertEquals(Res.string.drop_failed, ui.message?.text)
     }
 
     @Test

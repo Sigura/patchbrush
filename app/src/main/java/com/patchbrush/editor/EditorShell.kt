@@ -16,7 +16,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -49,6 +48,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -141,7 +141,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -160,15 +159,16 @@ import androidx.compose.ui.unit.round
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.patchbrush.R
-import core.document.Turn
 import core.Point
+import core.document.Turn
 import core.mask.MaskOp
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
 
@@ -378,7 +378,7 @@ fun EditorShell(
                         Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp),
                         shape = CircleShape, tonalElevation = 3.dp, shadowElevation = 1.dp,
                     ) {
-                        TipIconButton(Icons.Outlined.FullscreenExit, stringResource(R.string.leave_full_screen)) { canvas.fullScreen = false }
+                        TipIconButton(Icons.Outlined.FullscreenExit, stringResource(Res.string.leave_full_screen)) { canvas.fullScreen = false }
                     }
                 }
                 if (hidesStrip && stripOpen && !fullScreen) {
@@ -403,7 +403,7 @@ fun EditorShell(
             if (!fullScreen && fold == null && layout == EditorLayout.COMPACT) {
                 BottomRail(rail, bars) {
                     if (hidesStrip) {
-                        TipIconButton(Icons.Outlined.Tune, stringResource(if (stripOpen) R.string.hide_options else R.string.show_options)) { stripOpen = !stripOpen }
+                        TipIconButton(Icons.Outlined.Tune, stringResource(if (stripOpen) Res.string.hide_options else Res.string.show_options)) { stripOpen = !stripOpen }
                     }
                 }
             }
@@ -447,46 +447,46 @@ private fun EditorTopBar(
     TopAppBar(
         modifier = modifier,
         title = {},
-        navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, labels) { confirmThen(actions.exit) } },
+        navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, Res.string.back, labels) { confirmThen(actions.exit) } },
         actions = {
-            BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, Shortcut.UNDO, onClick = actions.undo)
-            BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo && !ui.busy, Shortcut.REDO, onClick = actions.redo)
+            BarButton(Icons.AutoMirrored.Outlined.Undo, Res.string.undo, labels, ui.canUndo && !ui.busy, Shortcut.UNDO, onClick = actions.undo)
+            BarButton(Icons.AutoMirrored.Outlined.Redo, Res.string.redo, labels, ui.canRedo && !ui.busy, Shortcut.REDO, onClick = actions.redo)
             // Holding is not possible with TalkBack, so its double tap turns the original on and off.
-            val showing = stringResource(R.string.comparing)
+            val showing = stringResource(Res.string.comparing)
             val toggle = Modifier.semantics {
                 if (canvas.comparing) stateDescription = showing
                 if (canvas.image != null) onClick { canvas.comparing = !canvas.comparing; true }
             }
-            BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, Shortcut.COMPARE, press, toggle) {}
+            BarButton(Icons.Outlined.Compare, Res.string.compare, labels, canvas.image != null, Shortcut.COMPARE, press, toggle) {}
             val ready = !ui.busy && !ui.saving
-            BarButton(Icons.Outlined.Save, R.string.save, labels, ui.dirty && ready, Shortcut.SAVE, onClick = actions.save)
-            BarButton(Icons.Outlined.Fullscreen, R.string.full_screen, labels, canvas.image != null) { canvas.fullScreen = true }
+            BarButton(Icons.Outlined.Save, Res.string.save, labels, ui.dirty && ready, Shortcut.SAVE, onClick = actions.save)
+            BarButton(Icons.Outlined.Fullscreen, Res.string.full_screen, labels, canvas.image != null) { canvas.fullScreen = true }
             Box {
-                TipIconButton(Icons.Outlined.MoreVert, stringResource(R.string.more_options)) { menuOpen = true }
+                TipIconButton(Icons.Outlined.MoreVert, stringResource(Res.string.more_options)) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                    MenuItem(R.string.save_as, ui.dirty && ready, Shortcut.SAVE_AS) { menuOpen = false; actions.saveAs() }
-                    MenuItem(R.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
+                    MenuItem(Res.string.save_as, ui.dirty && ready, Shortcut.SAVE_AS) { menuOpen = false; actions.saveAs() }
+                    MenuItem(Res.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
                     actions.sendBack?.let {
-                        MenuItem(stringResource(R.string.send_back, it.app), canvas.image != null && ready) { menuOpen = false; it.send() }
+                        MenuItem(stringResource(Res.string.send_back, it.app), canvas.image != null && ready) { menuOpen = false; it.send() }
                     }
                     if (canvas.image != null && canvas.image?.format != ImageFormat.PNG) {
                         val quality = ui.settings.quality
                         Box(Modifier.width(300.dp).padding(horizontal = 12.dp)) {
-                            ValueSlider(R.string.quality, quality.toFloat(), QUALITIES, quality.toString()) {
+                            ValueSlider(Res.string.quality, quality.toFloat(), QUALITIES, quality.toString()) {
                                 actions.changeSettings(ui.settings.copy(quality = it.roundToInt()))
                             }
                         }
                     }
                     HorizontalDivider()
-                    MenuItem(R.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
-                    MenuItem(R.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
-                    MenuItem(R.string.browse, true) { menuOpen = false; confirmThen(actions.browse) }
-                    actions.openInNewWindow?.let { open -> MenuItem(R.string.open_in_new_window, true) { menuOpen = false; open() } }
-                    MenuItem(R.string.open_by_default, true) { menuOpen = false; onOpenByDefault() }
-                    MenuItem(R.string.edit_toolbar, true) { menuOpen = false; onToolbar() }
-                    MenuItem(R.string.shortcuts, true) { menuOpen = false; onHelp() }
-                    if (actions.errorLog != null) MenuItem(R.string.error_log, true) { menuOpen = false; onErrors() }
-                    MenuItem(R.string.about, true) { menuOpen = false; onAbout() }
+                    MenuItem(Res.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
+                    MenuItem(Res.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
+                    MenuItem(Res.string.browse, true) { menuOpen = false; confirmThen(actions.browse) }
+                    actions.openInNewWindow?.let { open -> MenuItem(Res.string.open_in_new_window, true) { menuOpen = false; open() } }
+                    MenuItem(Res.string.open_by_default, true) { menuOpen = false; onOpenByDefault() }
+                    MenuItem(Res.string.edit_toolbar, true) { menuOpen = false; onToolbar() }
+                    MenuItem(Res.string.shortcuts, true) { menuOpen = false; onHelp() }
+                    if (actions.errorLog != null) MenuItem(Res.string.error_log, true) { menuOpen = false; onErrors() }
+                    MenuItem(Res.string.about, true) { menuOpen = false; onAbout() }
                 }
             }
         },
@@ -497,7 +497,7 @@ private fun EditorTopBar(
 }
 
 @Composable
-private fun MenuItem(label: Int, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) =
+private fun MenuItem(label: StringResource, enabled: Boolean, shortcut: Shortcut? = null, onClick: () -> Unit) =
     MenuItem(stringResource(label), enabled, shortcut, onClick)
 
 @Composable
@@ -590,7 +590,7 @@ internal fun TipIconButton(
 @Composable
 private fun BarButton(
     icon: ImageVector,
-    label: Int,
+    label: StringResource,
     showLabel: Boolean,
     enabled: Boolean = true,
     shortcut: Shortcut? = null,
@@ -642,7 +642,7 @@ private class RailTools(val selected: Tool, val lastSelect: Tool, val items: Lis
         for (item in items) {
             val tool = item.tool
             when {
-                tool == null -> ToolButton("tool-SELECT", lastSelect.icon, stringResource(R.string.tool_select), Shortcut.of(lastSelect), selected.selects) {
+                tool == null -> ToolButton("tool-SELECT", lastSelect.icon, stringResource(Res.string.tool_select), Shortcut.of(lastSelect), selected.selects) {
                     onSelect(lastSelect)
                 }
                 tool == Tool.PAN && !showPan -> Unit
@@ -728,20 +728,20 @@ private fun CanvasArea(
         if (ui.pickingColor) {
             Chip(Modifier.align(Alignment.TopCenter).testTag("pick-color").semantics { liveRegion = LiveRegionMode.Polite }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.pick_color_hint), style = MaterialTheme.typography.labelLarge)
-                    TextButton(actions.skipColorPick, Modifier.padding(start = 8.dp).hand()) { Text(stringResource(R.string.skip)) }
+                    Text(stringResource(Res.string.pick_color_hint), style = MaterialTheme.typography.labelLarge)
+                    TextButton(actions.skipColorPick, Modifier.padding(start = 8.dp).hand()) { Text(stringResource(Res.string.skip)) }
                 }
             }
         }
         Chip(bars.align(Alignment.BottomEnd)) {
-            val spoken = stringResource(R.string.image_status_spoken, image.width, image.height, percent)
+            val spoken = stringResource(Res.string.image_status_spoken, image.width, image.height, percent)
             Text(
-                stringResource(R.string.image_status, image.width, image.height, percent),
+                stringResource(Res.string.image_status, image.width, image.height, percent),
                 Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium,
             )
         }
         if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus))
-        if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).semantics { liveRegion = LiveRegionMode.Polite }) { Text(stringResource(R.string.saving)) }
+        if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).semantics { liveRegion = LiveRegionMode.Polite }) { Text(stringResource(Res.string.saving)) }
         MessageBar(
             ui.message, actions, Modifier.align(Alignment.BottomCenter),
             Modifier.focusRequester(undoFocus).onFocusChanged { undoFocused = it.isFocused }.focusProperties { up = canvasFocus },
@@ -754,36 +754,36 @@ private fun CanvasArea(
 }
 
 private fun remoteHint(canvas: CanvasState, tool: Tool) = when {
-    canvas.pointer == null -> R.string.remote_start
-    tool == Tool.PAN -> R.string.remote_pan
-    canvas.pointerDown -> R.string.remote_drag
-    else -> R.string.remote_move
+    canvas.pointer == null -> Res.string.remote_start
+    tool == Tool.PAN -> Res.string.remote_pan
+    canvas.pointerDown -> Res.string.remote_drag
+    else -> Res.string.remote_move
 }
 
 /** What a right-click on the image or a held OK key opens. */
 @Composable
 private fun CanvasMenu(ui: EditorUiState, canvas: CanvasState, at: Offset, actions: EditorActions, onClose: () -> Unit) {
     @Composable
-    fun Item(label: Int, enabled: Boolean, action: () -> Unit, shortcut: Shortcut? = null) =
+    fun Item(label: StringResource, enabled: Boolean, action: () -> Unit, shortcut: Shortcut? = null) =
         MenuItem(label, enabled && !ui.busy, shortcut) { onClose(); action() }
     DropdownMenu(expanded = true, onDismissRequest = onClose, Modifier.testTag("canvas-menu")) {
-        Item(R.string.undo, ui.canUndo, actions.undo, Shortcut.UNDO)
-        Item(R.string.redo, ui.canRedo, actions.redo, Shortcut.REDO)
-        Item(R.string.cut, true, actions.cut, Shortcut.CUT)
-        Item(R.string.copy, true, actions.copy, Shortcut.COPY)
-        Item(R.string.paste_as_layer, true, actions.pasteLayer, Shortcut.PASTE)
+        Item(Res.string.undo, ui.canUndo, actions.undo, Shortcut.UNDO)
+        Item(Res.string.redo, ui.canRedo, actions.redo, Shortcut.REDO)
+        Item(Res.string.cut, true, actions.cut, Shortcut.CUT)
+        Item(Res.string.copy, true, actions.copy, Shortcut.COPY)
+        Item(Res.string.paste_as_layer, true, actions.pasteLayer, Shortcut.PASTE)
         if (ui.selectionPresent) {
             HorizontalDivider()
-            Item(R.string.selection_fill, true, actions.fillSelection, Shortcut.FILL_SELECTION)
-            Item(R.string.selection_clear, true, actions.clearSelection, Shortcut.CLEAR_SELECTION)
-            Item(R.string.selection_invert, true, actions.invertSelection, Shortcut.INVERT_SELECTION)
-            Item(R.string.selection_none, true, actions.deselect, Shortcut.DESELECT)
+            Item(Res.string.selection_fill, true, actions.fillSelection, Shortcut.FILL_SELECTION)
+            Item(Res.string.selection_clear, true, actions.clearSelection, Shortcut.CLEAR_SELECTION)
+            Item(Res.string.selection_invert, true, actions.invertSelection, Shortcut.INVERT_SELECTION)
+            Item(Res.string.selection_none, true, actions.deselect, Shortcut.DESELECT)
         }
         HorizontalDivider()
         // These leave the menu open, to zoom by several steps.
-        MenuItem(R.string.shortcut_zoom_in, true, Shortcut.ZOOM_IN) { canvas.zoomBy(ZOOM_STEP, at.x, at.y) }
-        MenuItem(R.string.shortcut_zoom_out, true, Shortcut.ZOOM_OUT) { canvas.zoomBy(1 / ZOOM_STEP, at.x, at.y) }
-        MenuItem(R.string.shortcut_fit, true, Shortcut.FIT) { onClose(); canvas.fit() }
+        MenuItem(Res.string.shortcut_zoom_in, true, Shortcut.ZOOM_IN) { canvas.zoomBy(ZOOM_STEP, at.x, at.y) }
+        MenuItem(Res.string.shortcut_zoom_out, true, Shortcut.ZOOM_OUT) { canvas.zoomBy(1 / ZOOM_STEP, at.x, at.y) }
+        MenuItem(Res.string.shortcut_fit, true, Shortcut.FIT) { onClose(); canvas.fit() }
     }
 }
 
@@ -802,10 +802,10 @@ internal fun MessageBar(
     val host = remember { SnackbarHostState() }
     val text = message?.let { stringResource(it.text) }
     val label = when (message?.action) {
-        MessageAction.UNDO -> stringResource(R.string.undo)
-        MessageAction.DISCARD -> stringResource(R.string.discard)
-        MessageAction.DETAILS -> stringResource(R.string.error_details)
-        MessageAction.GESTURES -> stringResource(R.string.all_gestures)
+        MessageAction.UNDO -> stringResource(Res.string.undo)
+        MessageAction.DISCARD -> stringResource(Res.string.discard)
+        MessageAction.DETAILS -> stringResource(Res.string.error_details)
+        MessageAction.GESTURES -> stringResource(Res.string.all_gestures)
         null -> null
     }
     LaunchedEffect(message) {
@@ -847,26 +847,26 @@ private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifi
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator({ progress }, Modifier.size(20.dp))
         // Announced once: the indicator carries the percentage, so every step is not read out.
-        val spoken = stringResource(R.string.filling_spoken)
+        val spoken = stringResource(Res.string.filling_spoken)
         Text(
-            stringResource(R.string.filling, (progress * 100).roundToInt()),
+            stringResource(Res.string.filling, (progress * 100).roundToInt()),
             Modifier.padding(start = 12.dp, end = 4.dp).clearAndSetSemantics {
                 contentDescription = spoken
                 liveRegion = LiveRegionMode.Polite
             },
         )
-        TextButton(onCancel, buttonModifier.hand()) { Text(stringResource(R.string.cancel)) }
+        TextButton(onCancel, buttonModifier.hand()) { Text(stringResource(Res.string.cancel)) }
     }
 }
 
 /** A Material slider turned upright: its left end is at the bottom. */
 @Composable
 private fun BrushSizeSlider(settings: ToolSettings, image: EditorImage, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
-    val name = stringResource(R.string.brush_size)
+    val name = stringResource(Res.string.brush_size)
     val range = sizeSliderRange(settings.sizes(image))
     val size = settings.sizeIn(image)
     val position = sizeToSlider(size)
-    val value = stringResource(if (settings.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px, size.roundToInt())
+    val value = stringResource(if (settings.sizeMode == SizeMode.SCREEN) Res.string.value_dp else Res.string.value_px, size.roundToInt())
     Box(modifier.systemGestureExclusion()) {
         Slider(
             position,
@@ -899,12 +899,12 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
     Surface(modifier.fillMaxWidth(), tonalElevation = 2.dp) {
         Column {
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (ui.tool.selects) R.string.tool_select else ui.tool.label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(if (ui.tool.selects) Res.string.tool_select else ui.tool.label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 if (ui.tool.usesColor) {
                     val color = ui.settings.color
-                    val name = stringResource(R.string.option_color, "#%06X".format(color and 0xFFFFFF))
+                    val name = stringResource(Res.string.option_color, "#%06X".format(color and 0xFFFFFF))
                     Box(
-                        Modifier.size(48.dp).hand().clickable(onClickLabel = stringResource(R.string.show_options)) { open = true }
+                        Modifier.size(48.dp).hand().clickable(onClickLabel = stringResource(Res.string.show_options)) { open = true }
                             .semantics { contentDescription = name },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -913,12 +913,12 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
                                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                         )
                     }
-                    if (ui.tool != Tool.EYEDROPPER) TipIconButton(Icons.Outlined.Colorize, stringResource(R.string.pick_color), onClick = actions.startColorPick)
+                    if (ui.tool != Tool.EYEDROPPER) TipIconButton(Icons.Outlined.Colorize, stringResource(Res.string.pick_color), onClick = actions.startColorPick)
                 }
-                TipIconButton(Icons.Outlined.Layers, stringResource(R.string.layers), onClick = onLayers)
+                TipIconButton(Icons.Outlined.Layers, stringResource(Res.string.layers), onClick = onLayers)
                 if (!alwaysOpen) {
                     val icon = if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess
-                    TipIconButton(icon, stringResource(if (open) R.string.hide_options else R.string.show_options)) { open = !open }
+                    TipIconButton(icon, stringResource(if (open) Res.string.hide_options else Res.string.show_options)) { open = !open }
                 }
             }
             ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
@@ -968,22 +968,22 @@ internal fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: Edito
     val document = image.document
     AlertDialog(
         onDismissRequest = actions.cancelSave,
-        title = { Text(stringResource(if (reduced) R.string.reduced_title else R.string.hdr_title)) },
+        title = { Text(stringResource(if (reduced) Res.string.reduced_title else Res.string.hdr_title)) },
         text = {
             Text(
                 if (reduced) {
-                    stringResource(R.string.reduced_text, document.width, document.height, image.width, image.height, image.limits.pixels / 1_000_000)
+                    stringResource(Res.string.reduced_text, document.width, document.height, image.width, image.height, image.limits.pixels / 1_000_000)
                 } else {
-                    stringResource(R.string.hdr_text)
+                    stringResource(Res.string.hdr_text)
                 },
             )
         },
         confirmButton = {
             TextButton(actions.confirmSaveStep, Modifier.hand()) {
-                Text(if (reduced) stringResource(R.string.save_as_size, document.width, document.height) else stringResource(R.string.save))
+                Text(if (reduced) stringResource(Res.string.save_as_size, document.width, document.height) else stringResource(Res.string.save))
             }
         },
-        dismissButton = { TextButton(actions.cancelSave, Modifier.hand()) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(actions.cancelSave, Modifier.hand()) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -991,13 +991,13 @@ internal fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: Edito
 internal fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.unsaved_title)) },
-        text = { Text(stringResource(R.string.unsaved_text)) },
-        confirmButton = { TextButton({ onClose(); onSave() }, Modifier.hand(), enabled = canSave) { Text(stringResource(R.string.save)) } },
+        title = { Text(stringResource(Res.string.unsaved_title)) },
+        text = { Text(stringResource(Res.string.unsaved_text)) },
+        confirmButton = { TextButton({ onClose(); onSave() }, Modifier.hand(), enabled = canSave) { Text(stringResource(Res.string.save)) } },
         dismissButton = {
             Row {
-                TextButton({ onClose(); onDiscard() }, Modifier.hand()) { Text(stringResource(R.string.discard)) }
-                TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.cancel)) }
+                TextButton({ onClose(); onDiscard() }, Modifier.hand()) { Text(stringResource(Res.string.discard)) }
+                TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.cancel)) }
             }
         },
     )
@@ -1012,11 +1012,11 @@ private fun ShortcutsDialog(available: List<Shortcut>, touch: Boolean, onClose: 
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.shortcuts)) },
+        title = { Text(stringResource(Res.string.shortcuts)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (touch) {
-                    Text(stringResource(R.string.gestures), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(Res.string.gestures), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
                     for ((label, how) in GESTURES) Line(stringResource(label), stringResource(how))
                 }
                 for ((group, shortcuts) in available.groupBy { it.group }) {
@@ -1026,25 +1026,25 @@ private fun ShortcutsDialog(available: List<Shortcut>, touch: Boolean, onClose: 
                 }
             }
         },
-        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.close)) } },
     )
 }
 
 private val GESTURES = listOf(
-    R.string.undo to R.string.gesture_undo_how,
-    R.string.redo to R.string.gesture_redo_how,
-    R.string.gesture_zoom to R.string.gesture_zoom_how,
-    R.string.gesture_fit to R.string.gesture_fit_how,
-    R.string.gesture_pick to R.string.gesture_pick_how,
-    R.string.compare to R.string.gesture_compare_how,
-    R.string.full_screen to R.string.gesture_full_screen_how,
+    Res.string.undo to Res.string.gesture_undo_how,
+    Res.string.redo to Res.string.gesture_redo_how,
+    Res.string.gesture_zoom to Res.string.gesture_zoom_how,
+    Res.string.gesture_fit to Res.string.gesture_fit_how,
+    Res.string.gesture_pick to Res.string.gesture_pick_how,
+    Res.string.compare to Res.string.gesture_compare_how,
+    Res.string.full_screen to Res.string.gesture_full_screen_how,
 )
 
 @Composable
 private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
     val entries by log.entries.collectAsState()
     val context = LocalContext.current
-    val title = stringResource(R.string.error_log)
+    val title = stringResource(Res.string.error_log)
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
     fun LoggedError.lines() = listOf(format.format(Date(time)) + if (image.isEmpty()) "" else "  $image", message, cause)
     AlertDialog(
@@ -1052,7 +1052,7 @@ private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (entries.isEmpty()) Text(stringResource(R.string.error_log_empty))
+                if (entries.isEmpty()) Text(stringResource(Res.string.error_log_empty))
                 for (entry in entries.asReversed()) {
                     val (heading, message, cause) = entry.lines()
                     // Without a pointer, the focus is what scrolls the list.
@@ -1064,7 +1064,7 @@ private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.close)) } },
         dismissButton = {
             Row {
                 TextButton(
@@ -1073,8 +1073,8 @@ private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, report))
                     },
                     Modifier.hand(), enabled = entries.isNotEmpty(),
-                ) { Text(stringResource(R.string.copy)) }
-                TextButton(log::clear, Modifier.hand(), enabled = entries.isNotEmpty()) { Text(stringResource(R.string.error_log_clear)) }
+                ) { Text(stringResource(Res.string.copy)) }
+                TextButton(log::clear, Modifier.hand(), enabled = entries.isNotEmpty()) { Text(stringResource(Res.string.error_log_clear)) }
             }
         },
     )
@@ -1084,16 +1084,16 @@ private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
 private fun OpenByDefaultDialog(onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.open_by_default)) },
+        title = { Text(stringResource(Res.string.open_by_default)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (text in listOf(R.string.open_by_default_choose, R.string.open_by_default_clear, R.string.open_by_default_share)) {
+                for (text in listOf(Res.string.open_by_default_choose, Res.string.open_by_default_clear, Res.string.open_by_default_share)) {
                     // Without a pointer, the focus is what scrolls the text.
                     Text(stringResource(text), Modifier.focusRing().focusable())
                 }
             }
         },
-        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.close)) } },
     )
 }
 
@@ -1103,14 +1103,14 @@ internal fun AboutDialog(onClose: () -> Unit) {
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.about)) },
+        title = { Text(stringResource(Res.string.about)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val texts = listOf(
-                    stringResource(R.string.about_version, version),
-                    stringResource(R.string.about_licence),
-                    stringResource(R.string.about_source, stringResource(R.string.source_url)),
-                    stringResource(R.string.about_licence_text, stringResource(R.string.licence_url)),
+                    stringResource(Res.string.about_version, version),
+                    stringResource(Res.string.about_licence),
+                    stringResource(Res.string.about_source, stringResource(Res.string.source_url)),
+                    stringResource(Res.string.about_licence_text, stringResource(Res.string.licence_url)),
                 )
                 for (text in texts) {
                     // Without a pointer, the focus is what scrolls the text.
@@ -1118,6 +1118,6 @@ internal fun AboutDialog(onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.close)) } },
     )
 }

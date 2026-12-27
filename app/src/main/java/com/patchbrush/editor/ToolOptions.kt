@@ -15,17 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateLeft
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.automirrored.outlined.RotateLeft
-import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -46,19 +46,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
 import core.brush.TipShape
 import core.document.Turn
 import core.layer.cropResult
 import core.mask.MaskOp
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 private val COLORS = listOf(
@@ -72,93 +72,93 @@ private val COLORS = listOf(
 fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
-            val unit = if (s.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px
+            val unit = if (s.sizeMode == SizeMode.SCREEN) Res.string.value_dp else Res.string.value_px
             val image = canvas.image
             val size = s.sizeIn(image)
             ValueSlider(
-                R.string.option_size, sizeToSlider(size), sizeSliderRange(s.sizes(image)), stringResource(unit, size.roundToInt()),
+                Res.string.option_size, sizeToSlider(size), sizeSliderRange(s.sizes(image)), stringResource(unit, size.roundToInt()),
                 onStep = { onChange(s.resized(it > 0, image)) },
             ) { onChange(s.withSize(sliderToSize(it))) }
             Choices(SizeMode.entries, s.sizeMode, { stringResource(it.label) }) { onChange(s.copy(sizeMode = it)) }
             val inImage = s.diameterInImage(canvas.view.scale, canvas.density, image)
-            val other = if (s.sizeMode == SizeMode.SCREEN) stringResource(R.string.size_in_image, inImage)
-            else stringResource(R.string.size_on_screen, inImage * canvas.view.scale / canvas.density)
+            val other = if (s.sizeMode == SizeMode.SCREEN) stringResource(Res.string.size_in_image, "%.1f".format(inImage))
+            else stringResource(Res.string.size_on_screen, "%.1f".format(inImage * canvas.view.scale / canvas.density))
             Text(other, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val paints = tool.hasBrushSize && tool != Tool.HEAL
         if (paints) {
-            Labelled(R.string.option_tip_shape) {
+            Labelled(Res.string.option_tip_shape) {
                 Choices(TipShape.entries, s.tipShape, { stringResource(it.label) }) { onChange(s.copy(tipShape = it)) }
             }
-            Percent(R.string.option_hardness, s.hardness, 0f) { onChange(s.copy(hardness = it)) }
-            Percent(R.string.option_opacity, s.opacity, 0.01f) { onChange(s.copy(opacity = it)) }
+            Percent(Res.string.option_hardness, s.hardness, 0f) { onChange(s.copy(hardness = it)) }
+            Percent(Res.string.option_opacity, s.opacity, 0.01f) { onChange(s.copy(opacity = it)) }
         }
         when (tool) {
             Tool.WET -> {
-                Percent(R.string.option_wetness, s.wetness, 0f) { onChange(s.copy(wetness = it)) }
-                Percent(R.string.option_mix, s.mix, 0f) { onChange(s.copy(mix = it)) }
+                Percent(Res.string.option_wetness, s.wetness, 0f) { onChange(s.copy(wetness = it)) }
+                Percent(Res.string.option_mix, s.mix, 0f) { onChange(s.copy(mix = it)) }
             }
             Tool.CROP -> {
                 Choices(CropRatio.entries, s.cropRatio, { it.text() }) { onChange(s.copy(cropRatio = it)) }
                 Choices(
                     listOf(1, 8, 64),
                     s.cropSnap,
-                    { if (it == 1) stringResource(R.string.snap_none) else stringResource(R.string.snap_multiple, it) },
+                    { if (it == 1) stringResource(Res.string.snap_none) else stringResource(Res.string.snap_multiple, it) },
                 ) { onChange(s.copy(cropSnap = it)) }
             }
-            Tool.WAND -> ValueSlider(R.string.option_tolerance, s.tolerance.toFloat(), 0f..255f, s.tolerance.toString()) {
+            Tool.WAND -> ValueSlider(Res.string.option_tolerance, s.tolerance.toFloat(), 0f..255f, s.tolerance.toString()) {
                 onChange(s.copy(tolerance = it.roundToInt()))
             }
             Tool.HEAL -> {
-                Percent(R.string.option_heal_strength, s.healStrength, 0.05f) { onChange(s.copy(healStrength = it)) }
-                Labelled(R.string.option_search_area) {
+                Percent(Res.string.option_heal_strength, s.healStrength, 0.05f) { onChange(s.copy(healStrength = it)) }
+                Labelled(Res.string.option_search_area) {
                     Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
                 }
             }
-            Tool.PAN, Tool.MOVE -> Text(stringResource(R.string.no_options))
+            Tool.PAN, Tool.MOVE -> Text(stringResource(Res.string.no_options))
             else -> Unit
         }
         if (tool.usesColor) {
             var picking by rememberSaveable { mutableStateOf(false) }
-            FlowRow { COLORS.forEach { Swatch(R.string.option_color, it, it == s.color) { onChange(s.withColor(it)) } } }
+            FlowRow { COLORS.forEach { Swatch(Res.string.option_color, it, it == s.color) { onChange(s.withColor(it)) } } }
             if (s.recentColors.isNotEmpty()) {
-                Text(stringResource(R.string.recent_colors), style = MaterialTheme.typography.labelLarge)
-                FlowRow { s.recentColors.forEach { Swatch(R.string.option_recent_color, it, it == s.color) { onChange(s.withColor(it)) } } }
+                Text(stringResource(Res.string.recent_colors), style = MaterialTheme.typography.labelLarge)
+                FlowRow { s.recentColors.forEach { Swatch(Res.string.option_recent_color, it, it == s.color) { onChange(s.withColor(it)) } } }
             }
-            TextButton({ picking = true }, Modifier.hand()) { Text(stringResource(R.string.other_color)) }
+            TextButton({ picking = true }, Modifier.hand()) { Text(stringResource(Res.string.other_color)) }
             if (picking) ColorDialog(s.color, onPick = { onChange(s.withColor(it)) }) { picking = false }
-            if (tool.picksColorFirst) Toggle(R.string.option_pick_on_select, s.pickOnSelect) { onChange(s.copy(pickOnSelect = it)) }
+            if (tool.picksColorFirst) Toggle(Res.string.option_pick_on_select, s.pickOnSelect) { onChange(s.copy(pickOnSelect = it)) }
         }
         if (!tool.hasBrushSize && !tool.selects && !tool.usesColor) return@Column
         val more = s.moreOptions
         TextButton({ onChange(s.copy(moreOptions = !more)) }, Modifier.hand()) {
             Icon(if (more) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
-            Text(stringResource(if (more) R.string.fewer_settings else R.string.more_settings), Modifier.padding(start = 8.dp))
+            Text(stringResource(if (more) Res.string.fewer_settings else Res.string.more_settings), Modifier.padding(start = 8.dp))
         }
         if (!more) return@Column
         if (paints) {
-            Percent(R.string.option_flow, s.flow, 0.01f) { onChange(s.copy(flow = it)) }
-            Percent(R.string.option_spacing, s.spacing, 0.02f) { onChange(s.copy(spacing = it)) }
+            Percent(Res.string.option_flow, s.flow, 0.01f) { onChange(s.copy(flow = it)) }
+            Percent(Res.string.option_spacing, s.spacing, 0.02f) { onChange(s.copy(spacing = it)) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Toggle(R.string.option_pressure_size, s.pressureSize) { onChange(s.copy(pressureSize = it)) }
-                Toggle(R.string.option_pressure_flow, s.pressureFlow) { onChange(s.copy(pressureFlow = it)) }
+                Toggle(Res.string.option_pressure_size, s.pressureSize) { onChange(s.copy(pressureSize = it)) }
+                Toggle(Res.string.option_pressure_flow, s.pressureFlow) { onChange(s.copy(pressureFlow = it)) }
             }
         }
-        if (tool == Tool.CLONE) Toggle(R.string.option_sample_merged, s.cloneMerged) { onChange(s.copy(cloneMerged = it)) }
+        if (tool == Tool.CLONE) Toggle(Res.string.option_sample_merged, s.cloneMerged) { onChange(s.copy(cloneMerged = it)) }
         if (tool == Tool.HEAL) {
             ValueSlider(
-                R.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
-                stringResource(R.string.value_px, s.patchRadius), steps = 5,
+                Res.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
+                stringResource(Res.string.value_px, s.patchRadius), steps = 5,
             ) { onChange(s.copy(patchRadius = it.roundToInt())) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Toggle(R.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
-                Toggle(R.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
-                Toggle(R.string.option_pressure_mask, s.pressureMask) { onChange(s.copy(pressureMask = it)) }
+                Toggle(Res.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
+                Toggle(Res.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
+                Toggle(Res.string.option_pressure_mask, s.pressureMask) { onChange(s.copy(pressureMask = it)) }
             }
         }
-        if (tool.hasBrushSize || tool.selects) Toggle(R.string.option_pen_only, s.penOnly) { onChange(s.copy(penOnly = it)) }
+        if (tool.hasBrushSize || tool.selects) Toggle(Res.string.option_pen_only, s.penOnly) { onChange(s.copy(penOnly = it)) }
         if (tool.usesColor) {
-            Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(R.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
+            Choices(listOf(1, 3, 5), s.sampleSize, { stringResource(Res.string.option_sample_size, it) }) { onChange(s.copy(sampleSize = it)) }
         }
     }
 }
@@ -171,93 +171,93 @@ fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, 
     when (ui.tool) {
         Tool.HEAL -> if (!ui.settings.autoApply || maskPresent && !ui.busy) {
             FlowRow(modifier) {
-                ActionButton(R.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
-                ActionButton(R.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
+                ActionButton(Res.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
+                ActionButton(Res.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
             }
         }
         Tool.CROP -> canvas.image?.document?.let { document ->
             canvas.revision
             val result = canvas.crop?.let { cropResult(it, ui.settings.cropSnap, document.width, document.height) }
             FlowRow(modifier, verticalArrangement = Arrangement.Center) {
-                val size = if (result == null) stringResource(R.string.crop_too_small) else stringResource(R.string.crop_size, result.w, result.h)
+                val size = if (result == null) stringResource(Res.string.crop_too_small) else stringResource(Res.string.crop_size, result.w, result.h)
                 Text(size, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp), style = MaterialTheme.typography.labelLarge)
                 val changes = result != null && (result.w != document.width || result.h != document.height)
-                ActionButton(R.string.crop_apply, changes && !ui.busy, actions.applyCrop)
-                ActionButton(R.string.cancel, !ui.busy, actions.cancelCrop)
-                TurnButton(Icons.AutoMirrored.Outlined.RotateLeft, R.string.rotate_left, !ui.busy) { actions.turn(Turn.LEFT) }
-                TurnButton(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate_right, !ui.busy) { actions.turn(Turn.RIGHT) }
-                TurnButton(Icons.Outlined.Flip, R.string.flip_horizontal, !ui.busy) { actions.turn(Turn.FLIP_HORIZONTAL) }
-                TurnButton(Icons.Outlined.Flip, R.string.flip_vertical, !ui.busy, Modifier.rotate(90f)) { actions.turn(Turn.FLIP_VERTICAL) }
+                ActionButton(Res.string.crop_apply, changes && !ui.busy, actions.applyCrop)
+                ActionButton(Res.string.cancel, !ui.busy, actions.cancelCrop)
+                TurnButton(Icons.AutoMirrored.Outlined.RotateLeft, Res.string.rotate_left, !ui.busy) { actions.turn(Turn.LEFT) }
+                TurnButton(Icons.AutoMirrored.Outlined.RotateRight, Res.string.rotate_right, !ui.busy) { actions.turn(Turn.RIGHT) }
+                TurnButton(Icons.Outlined.Flip, Res.string.flip_horizontal, !ui.busy) { actions.turn(Turn.FLIP_HORIZONTAL) }
+                TurnButton(Icons.Outlined.Flip, Res.string.flip_vertical, !ui.busy, Modifier.rotate(90f)) { actions.turn(Turn.FLIP_VERTICAL) }
             }
         }
         Tool.CLONE -> FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-            Toggle(R.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource)
-            ActionButton(R.string.clone_reset_source, canvas.cloneSet != null && !ui.busy, actions.resetCloneSource)
-            Toggle(R.string.clone_line, ui.settings.cloneLine) { actions.changeSettings(ui.settings.copy(cloneLine = it)) }
+            Toggle(Res.string.clone_set_source, ui.settingCloneSource, actions.setCloneSource)
+            ActionButton(Res.string.clone_reset_source, canvas.cloneSet != null && !ui.busy, actions.resetCloneSource)
+            Toggle(Res.string.clone_line, ui.settings.cloneLine) { actions.changeSettings(ui.settings.copy(cloneLine = it)) }
         }
         Tool.RECTANGLE, Tool.LASSO, Tool.WAND -> Column(modifier) {
             val ready = ui.selectionPresent && !ui.busy
             Choices(listOf(Tool.RECTANGLE, Tool.LASSO, Tool.WAND), ui.tool, { stringResource(it.selectLabel) }, actions.selectTool)
             Choices(MaskOp.entries, ui.selectionMode, { stringResource(it.label) }, actions.setSelectionMode)
             FlowRow {
-                ActionButton(R.string.selection_fill, ready, actions.fillSelection)
-                ActionButton(R.string.selection_clear, ready, actions.clearSelection)
-                ActionButton(R.string.cut, ready, actions.cut)
-                ActionButton(R.string.copy, ready, actions.copy)
-                ActionButton(R.string.selection_invert, !ui.busy, actions.invertSelection)
-                ActionButton(R.string.selection_all, !ui.busy, actions.selectAll)
-                ActionButton(R.string.selection_none, ready, actions.deselect)
+                ActionButton(Res.string.selection_fill, ready, actions.fillSelection)
+                ActionButton(Res.string.selection_clear, ready, actions.clearSelection)
+                ActionButton(Res.string.cut, ready, actions.cut)
+                ActionButton(Res.string.copy, ready, actions.copy)
+                ActionButton(Res.string.selection_invert, !ui.busy, actions.invertSelection)
+                ActionButton(Res.string.selection_all, !ui.busy, actions.selectAll)
+                ActionButton(Res.string.selection_none, ready, actions.deselect)
             }
-            if (!ui.selectionPresent) Text(stringResource(R.string.selection_needed), style = MaterialTheme.typography.bodySmall)
+            if (!ui.selectionPresent) Text(stringResource(Res.string.selection_needed), style = MaterialTheme.typography.bodySmall)
         }
         else -> Unit
     }
 }
 
 @Composable
-private fun TurnButton(icon: ImageVector, label: Int, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
+private fun TurnButton(icon: ImageVector, label: StringResource, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
     TipIconButton(icon, stringResource(label), modifier, enabled, onClick = onClick)
 
 @Composable
-internal fun ActionButton(label: Int, enabled: Boolean, onClick: () -> Unit) =
+internal fun ActionButton(label: StringResource, enabled: Boolean, onClick: () -> Unit) =
     TextButton(onClick, Modifier.hand(), enabled = enabled) { Text(stringResource(label)) }
 
 @Composable
-private fun Labelled(label: Int, content: @Composable () -> Unit) {
+private fun Labelled(label: StringResource, content: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
         content()
     }
 }
 
-private val Tool.selectLabel: Int
+private val Tool.selectLabel: StringResource
     get() = when (this) {
-        Tool.LASSO -> R.string.select_lasso
-        Tool.WAND -> R.string.select_wand
-        else -> R.string.select_rectangle
+        Tool.LASSO -> Res.string.select_lasso
+        Tool.WAND -> Res.string.select_wand
+        else -> Res.string.select_rectangle
     }
 
-private val MaskOp.label: Int
+private val MaskOp.label: StringResource
     get() = when (this) {
-        MaskOp.REPLACE -> R.string.selection_replace
-        MaskOp.ADD -> R.string.selection_add
-        MaskOp.SUBTRACT -> R.string.selection_subtract
+        MaskOp.REPLACE -> Res.string.selection_replace
+        MaskOp.ADD -> Res.string.selection_add
+        MaskOp.SUBTRACT -> Res.string.selection_subtract
     }
 
 @Composable
 private fun CropRatio.text(): String = when (this) {
-    CropRatio.FREE -> stringResource(R.string.crop_free)
-    CropRatio.ORIGINAL -> stringResource(R.string.crop_original)
+    CropRatio.FREE -> stringResource(Res.string.crop_free)
+    CropRatio.ORIGINAL -> stringResource(Res.string.crop_original)
     else -> label.orEmpty()
 }
 
 @Composable
-private fun Percent(label: Int, value: Float, min: Float, onChange: (Float) -> Unit) =
-    ValueSlider(label, value, min..1f, stringResource(R.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
+private fun Percent(label: StringResource, value: Float, min: Float, onChange: (Float) -> Unit) =
+    ValueSlider(label, value, min..1f, stringResource(Res.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
 
 @Composable
 internal fun ValueSlider(
-    label: Int,
+    label: StringResource,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     text: String,
@@ -280,7 +280,7 @@ internal fun ValueSlider(
 }
 
 @Composable
-private fun Toggle(label: Int, on: Boolean, onChange: (Boolean) -> Unit) =
+private fun Toggle(label: StringResource, on: Boolean, onChange: (Boolean) -> Unit) =
     FilterChip(selected = on, onClick = { onChange(!on) }, label = { Text(stringResource(label)) }, modifier = Modifier.hand())
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -303,17 +303,17 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
     fun with(i: Int, value: Float) = hsv.copyOf().also { it[i] = value }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.other_color)) },
+        title = { Text(stringResource(Res.string.other_color)) },
         text = {
             Column {
                 Box(Modifier.fillMaxWidth().height(48.dp).background(Color(chosen), MaterialTheme.shapes.small))
-                ValueSlider(R.string.color_hue, hsv[0], 0f..360f, stringResource(R.string.value_degrees, hsv[0].roundToInt())) { hsv = with(0, it) }
-                Percent(R.string.color_saturation, hsv[1], 0f) { hsv = with(1, it) }
-                Percent(R.string.color_brightness, hsv[2], 0f) { hsv = with(2, it) }
+                ValueSlider(Res.string.color_hue, hsv[0], 0f..360f, stringResource(Res.string.value_degrees, hsv[0].roundToInt())) { hsv = with(0, it) }
+                Percent(Res.string.color_saturation, hsv[1], 0f) { hsv = with(1, it) }
+                Percent(Res.string.color_brightness, hsv[2], 0f) { hsv = with(2, it) }
             }
         },
-        confirmButton = { TextButton({ onPick(chosen); onClose() }, Modifier.hand()) { Text(stringResource(R.string.use_color)) } },
-        dismissButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton({ onPick(chosen); onClose() }, Modifier.hand()) { Text(stringResource(Res.string.use_color)) } },
+        dismissButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -322,42 +322,42 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
 internal fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.edit_toolbar)) },
+        title = { Text(stringResource(Res.string.edit_toolbar)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 s.railOrder.forEachIndexed { i, item ->
                     val tool = item.tool
-                    val name = stringResource(tool?.label ?: R.string.tool_select)
+                    val name = stringResource(tool?.label ?: Res.string.tool_select)
                     val shown = item !in s.railHidden
                     Row(Modifier.testTag("toolbar-${item.name}"), verticalAlignment = Alignment.CenterVertically) {
-                        val show = stringResource(R.string.toolbar_show, name)
+                        val show = stringResource(Res.string.toolbar_show, name)
                         // The last button stays, so the rail never goes empty.
                         val last = shown && s.railHidden.size == s.railOrder.size - 1
                         Checkbox(shown, { onChange(s.withRailItemShown(item, it)) }, Modifier.hand().semantics { contentDescription = show }, enabled = !last)
                         Icon((tool ?: Tool.RECTANGLE).icon, null, Modifier.padding(end = 8.dp))
                         Text(name, Modifier.weight(1f))
-                        TipIconButton(Icons.Outlined.ArrowUpward, stringResource(R.string.toolbar_move_up, name), enabled = i > 0) {
+                        TipIconButton(Icons.Outlined.ArrowUpward, stringResource(Res.string.toolbar_move_up, name), enabled = i > 0) {
                             onChange(s.withRailItemMoved(item, -1))
                         }
-                        TipIconButton(Icons.Outlined.ArrowDownward, stringResource(R.string.toolbar_move_down, name), enabled = i < s.railOrder.lastIndex) {
+                        TipIconButton(Icons.Outlined.ArrowDownward, stringResource(Res.string.toolbar_move_down, name), enabled = i < s.railOrder.lastIndex) {
                             onChange(s.withRailItemMoved(item, 1))
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClose, Modifier.hand()) { Text(stringResource(Res.string.close)) } },
         dismissButton = {
             val d = ToolSettings()
             TextButton({ onChange(s.copy(railOrder = d.railOrder, railHidden = d.railHidden)) }, Modifier.hand()) {
-                Text(stringResource(R.string.toolbar_reset))
+                Text(stringResource(Res.string.toolbar_reset))
             }
         },
     )
 }
 
 @Composable
-private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Unit) {
+private fun Swatch(label: StringResource, color: Int, selected: Boolean, onClick: () -> Unit) {
     val name = stringResource(label, "#%06X".format(color and 0xFFFFFF))
     val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Box(
@@ -373,7 +373,7 @@ private fun Swatch(label: Int, color: Int, selected: Boolean, onClick: () -> Uni
 }
 
 private val TipShape.label get() = when (this) {
-    TipShape.ROUND -> R.string.tip_round
-    TipShape.SQUARE -> R.string.tip_square
-    TipShape.FLAT -> R.string.tip_flat
+    TipShape.ROUND -> Res.string.tip_round
+    TipShape.SQUARE -> Res.string.tip_square
+    TipShape.FLAT -> Res.string.tip_flat
 }

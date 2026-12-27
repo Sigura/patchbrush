@@ -8,12 +8,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.patchbrush.MainActivity
-import com.patchbrush.R
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +23,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 class EditorStateTest {
@@ -147,7 +146,7 @@ class EditorStateTest {
     fun anUnreadableImageShowsAMessage() {
         val model = testModel(load = { throw IOException("broken") })
         model.open(Uri.parse("content://test/broken"))
-        waitFor("message") { model.ui.value.message?.text == R.string.open_failed }
+        waitFor("message") { model.ui.value.message?.text == Res.string.open_failed }
         assertNull(model.canvas.image)
     }
 
@@ -180,7 +179,7 @@ class EditorStateTest {
         model.canvas.show(second)
         release.complete(Unit)
         waitFor("fill end") { !model.ui.value.busy }
-        assertEquals(R.string.fill_outdated, model.ui.value.message?.text)
+        assertEquals(Res.string.fill_outdated, model.ui.value.message?.text)
         assertArrayEquals(pixels, first.pixels())
         assertArrayEquals(pixels, second.pixels())
         assertFalse(model.ui.value.canUndo)
@@ -190,8 +189,8 @@ class EditorStateTest {
     @Test
     fun aFailedFillShowsWhyAndLeavesTheImageAlone() {
         for ((error, text) in listOf(
-            NotEnoughSurroundingsException() to R.string.fill_no_surroundings,
-            OutOfMemoryError() to R.string.fill_out_of_memory,
+            NotEnoughSurroundingsException() to Res.string.fill_no_surroundings,
+            OutOfMemoryError() to Res.string.fill_out_of_memory,
         )) {
             val model = testModel(object : Inpainter {
                 override suspend fun fill(

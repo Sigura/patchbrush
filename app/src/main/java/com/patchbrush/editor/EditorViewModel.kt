@@ -5,12 +5,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
-import androidx.lifecycle.SavedStateHandle
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.patchbrush.R
 import core.IntRect
 import core.LRect
 import core.Point
@@ -34,14 +33,14 @@ import core.inpaint.FillRegion
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
-import core.inpaint.blendFill
 import core.inpaint.Stroke
+import core.inpaint.blendFill
 import core.inpaint.maskRegion
 import core.layer.Corner
 import core.layer.cropResult
 import core.layer.fitRatio
-import core.layer.middleFrame
 import core.layer.handleAt
+import core.layer.middleFrame
 import core.layer.moveFrame
 import core.layer.pastedPlace
 import core.layer.resizeByCorner
@@ -50,6 +49,13 @@ import core.layer.slideFrame
 import core.mask.MaskOp
 import core.mask.combineMasks
 import core.mask.invertMask
+import org.jetbrains.compose.resources.StringResource
+import java.io.FileNotFoundException
+import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -69,12 +75,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.FileNotFoundException
-import java.io.IOException
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 class EditorViewModel(
     private val saved: SavedStateHandle,
@@ -224,20 +224,20 @@ class EditorViewModel(
                 cloneOffset = null
                 resetCrop()
                 state.update {
-                    val message = if (restored) Message(R.string.restored, MessageAction.DISCARD) else null
+                    val message = if (restored) Message(Res.string.restored, MessageAction.DISCARD) else null
                     it.copy(message = message, selectionPresent = false, pickingColor = it.picksFirst(it.tool))
                 }
                 offerGestureHint()
                 showHistory(image)
             } catch (e: FileNotFoundException) {
                 recoveries.forget(uri)
-                showMessage(R.string.open_failed, e)
+                showMessage(Res.string.open_failed, e)
             } catch (e: IOException) {
-                showMessage(R.string.open_failed, e)
+                showMessage(Res.string.open_failed, e)
             } catch (e: SecurityException) {
-                showMessage(R.string.open_failed, e)
+                showMessage(Res.string.open_failed, e)
             } catch (e: OutOfMemoryError) {
-                showMessage(R.string.open_out_of_memory, e)
+                showMessage(Res.string.open_out_of_memory, e)
             }
         }
     }
@@ -290,9 +290,9 @@ class EditorViewModel(
 
     fun declineOffer() = state.update { it.copy(offered = null) }
 
-    fun showMessage(message: Int) = state.update { it.copy(message = Message(message)) }
+    fun showMessage(message: StringResource) = state.update { it.copy(message = Message(message)) }
 
-    private fun showMessage(message: Int, cause: Throwable) {
+    private fun showMessage(message: StringResource, cause: Throwable) {
         Log.w(TAG, "An action failed and shows a message", cause)
         val uri = opened.value
         // While another image opens, the canvas still shows the previous one.
@@ -324,7 +324,7 @@ class EditorViewModel(
         val ui = ui.value
         if (!settingsLoaded || !ui.compact || ui.settings.gestureHintSeen || canvas.image == null || ui.message != null) return
         changeSettings(ui.settings.copy(gestureHintSeen = true))
-        state.update { it.copy(message = Message(R.string.gesture_hint, MessageAction.GESTURES)) }
+        state.update { it.copy(message = Message(Res.string.gesture_hint, MessageAction.GESTURES)) }
     }
 
     /** The next tap on the image picks the colour. */
@@ -385,7 +385,7 @@ class EditorViewModel(
     fun pasteLayer(uri: Uri, at: Point? = null, release: () -> Unit = {}) {
         val image = canvas.image
         if (image == null || ui.value.busy) return release()
-        val failed = if (at == null) R.string.paste_failed else R.string.drop_failed
+        val failed = if (at == null) Res.string.paste_failed else Res.string.drop_failed
         state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
             try {
@@ -404,7 +404,7 @@ class EditorViewModel(
             } catch (e: SecurityException) {
                 showMessage(failed, e)
             } catch (e: OutOfMemoryError) {
-                showMessage(R.string.undo_out_of_memory, e)
+                showMessage(Res.string.undo_out_of_memory, e)
             } finally {
                 state.update { it.copy(busy = false) }
             }
@@ -417,7 +417,7 @@ class EditorViewModel(
             copying { image ->
                 toClipboard(renderCopy(image, image.document.activeIndex, canvas.selection?.mask) ?: return@copying)
                 // Newer versions show the copy themselves.
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showMessage(R.string.copied)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showMessage(Res.string.copied)
             }
         }
     }
@@ -459,9 +459,9 @@ class EditorViewModel(
             selecting.children.forEach { it.join() }
             if (canvas.image === image) action(image)
         } catch (e: IOException) {
-            showMessage(R.string.copy_failed, e)
+            showMessage(Res.string.copy_failed, e)
         } catch (e: OutOfMemoryError) {
-            showMessage(R.string.undo_out_of_memory, e)
+            showMessage(Res.string.undo_out_of_memory, e)
         } finally {
             state.update { it.copy(busy = false) }
         }
@@ -472,7 +472,7 @@ class EditorViewModel(
         val document = image.document
         val area = withContext(Dispatchers.Default) { document.copyArea(index, mask) }
         if (area == null || !image.limits.bitmap.allows(area.w, area.h)) {
-            showMessage(if (area == null) R.string.copy_empty else R.string.copy_too_large)
+            showMessage(if (area == null) Res.string.copy_empty else Res.string.copy_too_large)
             return null
         }
         val bitmap = withContext(Dispatchers.Default) { document.copyLayer(index, area, mask).tiles.single().surface.bitmap }
@@ -801,7 +801,7 @@ class EditorViewModel(
                 cloneOffset = null
                 return setCloneSource(false)
             }
-            val source = canvas.cloneSource ?: return showMessage(R.string.clone_needs_source)
+            val source = canvas.cloneSource ?: return showMessage(Res.string.clone_needs_source)
             // The first stroke after setting the source fixes the distance for all that follow.
             if (cloneOffset == null) cloneOffset = Point(source.x - p.x, source.y - p.y)
         } else if ((keys.alt || keys.ctrl) && tool.usesColor) {
@@ -895,7 +895,7 @@ class EditorViewModel(
                 document.cancelStroke()
             }
             canvas.pixelsChanged()
-            showMessage(R.string.undo_out_of_memory, e)
+            showMessage(Res.string.undo_out_of_memory, e)
         }
     }
 
@@ -962,7 +962,7 @@ class EditorViewModel(
                 val selection = withContext(Dispatchers.Default) { image.selection(change(image, old)) }
                 if (canvas.image === image) setSelection(selection, ready = selectJob === coroutineContext[Job])
             } catch (e: OutOfMemoryError) {
-                showMessage(R.string.undo_out_of_memory, e)
+                showMessage(Res.string.undo_out_of_memory, e)
                 if (canvas.image === image) setSelection(old, ready = selectJob === coroutineContext[Job])
             } finally {
                 if (canvas.dragged === shape) canvas.dragged = null
@@ -1061,16 +1061,16 @@ class EditorViewModel(
                 val regions = withContext(Dispatchers.Default) { findRegions(image, image.document.active.box, settings.searchArea.marginFactor) }
                 val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed), strength)
                 if (canvas.image !== image || image.document.historyMark() != mark) {
-                    showMessage(R.string.fill_outdated)
+                    showMessage(Res.string.fill_outdated)
                 } else {
                     // Once writing starts it has to finish, or a late Cancel would leave half a fill.
                     if (filled.isNotEmpty()) withContext(NonCancellable) { apply(image, filled) }
                     applied = true
                 }
             } catch (_: NotEnoughSurroundingsException) {
-                showMessage(R.string.fill_no_surroundings)
+                showMessage(Res.string.fill_no_surroundings)
             } catch (e: OutOfMemoryError) {
-                showMessage(R.string.fill_out_of_memory, e)
+                showMessage(Res.string.fill_out_of_memory, e)
             } finally {
                 onEnd(applied)
                 state.update { it.copy(busy = false, progress = null) }
@@ -1104,7 +1104,7 @@ class EditorViewModel(
         }
         documentChanged(image)
         if (canvas.image !== image) return
-        state.update { it.copy(message = Message(R.string.fill_done, MessageAction.UNDO)) }
+        state.update { it.copy(message = Message(Res.string.fill_done, MessageAction.UNDO)) }
     }
 
     private fun showHistory(image: EditorImage) {
@@ -1132,7 +1132,7 @@ class EditorViewModel(
                 }
                 documentChanged(image)
             } catch (e: OutOfMemoryError) {
-                showMessage(R.string.undo_out_of_memory, e)
+                showMessage(Res.string.undo_out_of_memory, e)
             } finally {
                 after()
                 state.update { it.copy(busy = false) }
@@ -1185,12 +1185,12 @@ class EditorViewModel(
     fun save(target: Uri? = null) {
         val image = canvas.image ?: return
         val uri = target ?: image.source?.target ?: return
-        export(image, R.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
+        export(image, Res.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
             write(rendering, uri)
             image.savedMark = mark
             if (canvas.image === image) recovery?.saved(mark)
             showHistory(image)
-            state.update { it.copy(savedTo = uri, message = Message(R.string.saved)) }
+            state.update { it.copy(savedTo = uri, message = Message(Res.string.saved)) }
             // Edits made during the save are not in the file, so this can ask again.
             val next = afterSave
             afterSave = null
@@ -1201,7 +1201,7 @@ class EditorViewModel(
     /** `to` is the package of an app; null lets the user choose. */
     fun share(to: String? = null) {
         val image = canvas.image ?: return
-        export(image, R.string.share_failed) { rendering, _ ->
+        export(image, Res.string.share_failed) { rendering, _ ->
             val uri = share(rendering)
             state.update { it.copy(shared = uri, sharedTo = to) }
         }
@@ -1209,7 +1209,7 @@ class EditorViewModel(
 
     fun shareShown() = state.update { it.copy(shared = null, sharedTo = null) }
 
-    private fun export(image: EditorImage, failed: Int, onDenied: () -> Unit = {}, use: suspend (Rendering, Int) -> Unit) {
+    private fun export(image: EditorImage, failed: StringResource, onDenied: () -> Unit = {}, use: suspend (Rendering, Int) -> Unit) {
         if (ui.value.busy || ui.value.saving) return
         state.update { it.copy(busy = true, saving = true, message = null) }
         viewModelScope.launch {
@@ -1232,7 +1232,7 @@ class EditorViewModel(
                 showMessage(failed, e)
             } catch (e: OutOfMemoryError) {
                 afterSave = null
-                showMessage(R.string.save_out_of_memory, e)
+                showMessage(Res.string.save_out_of_memory, e)
             } finally {
                 state.update { it.copy(saving = false) }
             }

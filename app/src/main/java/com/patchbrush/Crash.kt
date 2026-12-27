@@ -38,15 +38,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.patchbrush.editor.EditorTheme
 import com.patchbrush.editor.RECOVERY_FOLDER
+import com.patchbrush.editor.Res
+import com.patchbrush.editor.close
+import com.patchbrush.editor.crash_copied
+import com.patchbrush.editor.crash_copy
+import com.patchbrush.editor.crash_discard
+import com.patchbrush.editor.crash_no_report
+import com.patchbrush.editor.crash_restart
+import com.patchbrush.editor.crash_text
+import com.patchbrush.editor.crash_title
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlin.system.exitProcess
+import kotlinx.coroutines.runBlocking
 
 private const val TAG = "Patchbrush"
 
@@ -115,7 +126,7 @@ class CrashActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val report = CrashHandler.takeReport(this) ?: getString(R.string.crash_no_report)
+        val report = CrashHandler.takeReport(this) ?: runBlocking { getString(Res.string.crash_no_report) }
         // The exception itself is the first line after the header.
         val summary = report.substringAfter("\n\n", report).lineSequence().first()
         setContent {
@@ -129,17 +140,17 @@ class CrashActivity : ComponentActivity() {
     private fun CrashScreen(summary: String, report: String) {
         val restart = remember { FocusRequester() }
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.crash_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.crash_title), style = MaterialTheme.typography.headlineSmall)
             Text(summary, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.crash_text), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(Res.string.crash_text), style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(::restart, Modifier.focusRequester(restart)) { Text(stringResource(R.string.crash_restart)) }
+                Button(::restart, Modifier.focusRequester(restart)) { Text(stringResource(Res.string.crash_restart)) }
                 OutlinedButton({
                     CrashHandler.discardUnsavedChanges(this@CrashActivity)
                     restart()
-                }) { Text(stringResource(R.string.crash_discard)) }
-                TextButton({ copy(report) }) { Text(stringResource(R.string.crash_copy)) }
-                TextButton(::quit) { Text(stringResource(R.string.close)) }
+                }) { Text(stringResource(Res.string.crash_discard)) }
+                TextButton({ copy(report) }) { Text(stringResource(Res.string.crash_copy)) }
+                TextButton(::quit) { Text(stringResource(Res.string.close)) }
             }
             Surface(Modifier.fillMaxWidth().weight(1f), RoundedCornerShape(8.dp), MaterialTheme.colorScheme.surfaceVariant) {
                 Text(
@@ -153,8 +164,8 @@ class CrashActivity : ComponentActivity() {
     }
 
     private fun copy(report: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.crash_title), report))
-        Toast.makeText(this, R.string.crash_copied, Toast.LENGTH_SHORT).show()
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(runBlocking { getString(Res.string.crash_title) }, report))
+        Toast.makeText(this, runBlocking { getString(Res.string.crash_copied) }, Toast.LENGTH_SHORT).show()
     }
 
     private fun restart() {

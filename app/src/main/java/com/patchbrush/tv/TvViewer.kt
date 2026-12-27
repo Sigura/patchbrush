@@ -54,7 +54,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
@@ -62,7 +61,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
 import com.patchbrush.editor.Chip
 import com.patchbrush.editor.CropRatio
 import com.patchbrush.editor.EditorActions
@@ -70,30 +68,69 @@ import com.patchbrush.editor.EditorCanvas
 import com.patchbrush.editor.EditorUiState
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.MessageBar
+import com.patchbrush.editor.Res
 import com.patchbrush.editor.Tool
 import com.patchbrush.editor.UnsavedDialog
+import com.patchbrush.editor.cancel
 import com.patchbrush.editor.cropChanges
+import com.patchbrush.editor.filling
 import com.patchbrush.editor.isGalleryItem
+import com.patchbrush.editor.review_actions
+import com.patchbrush.editor.review_back
+import com.patchbrush.editor.review_close
+import com.patchbrush.editor.review_is_kept
+import com.patchbrush.editor.review_is_marked
+import com.patchbrush.editor.review_is_skipped
+import com.patchbrush.editor.review_keep
+import com.patchbrush.editor.review_mark
+import com.patchbrush.editor.review_position
+import com.patchbrush.editor.review_skip
+import com.patchbrush.editor.rotate_left
+import com.patchbrush.editor.rotate_right
+import com.patchbrush.editor.save
+import com.patchbrush.editor.saving
+import com.patchbrush.editor.tool_crop
+import com.patchbrush.editor.tv_actions
+import com.patchbrush.editor.tv_area_hint
+import com.patchbrush.editor.tv_compare
+import com.patchbrush.editor.tv_crop_hint
+import com.patchbrush.editor.tv_delete
+import com.patchbrush.editor.tv_delete_failed
+import com.patchbrush.editor.tv_delete_text
+import com.patchbrush.editor.tv_delete_title
+import com.patchbrush.editor.tv_flip
+import com.patchbrush.editor.tv_move_down
+import com.patchbrush.editor.tv_move_left
+import com.patchbrush.editor.tv_move_right
+import com.patchbrush.editor.tv_move_up
+import com.patchbrush.editor.tv_next
+import com.patchbrush.editor.tv_opening
+import com.patchbrush.editor.tv_position
+import com.patchbrush.editor.tv_previous
+import com.patchbrush.editor.tv_remove_area
+import com.patchbrush.editor.tv_viewer_hint
 import core.document.Turn
 import core.layer.moveFrame
 import core.layer.scaleFrame
 import core.review.Review
 import core.review.Verdict
-import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private enum class Mode { VIEW, ACTIONS, CROP, AREA }
 
-private enum class Action(val icon: ImageVector, val label: Int) {
-    ROTATE_LEFT(Icons.AutoMirrored.Outlined.RotateLeft, R.string.rotate_left),
-    ROTATE_RIGHT(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate_right),
-    FLIP(Icons.Outlined.Flip, R.string.tv_flip),
-    CROP(Icons.Outlined.Crop, R.string.tool_crop),
-    REMOVE_AREA(Icons.Outlined.AutoFixHigh, R.string.tv_remove_area),
-    COMPARE(Icons.Outlined.Compare, R.string.tv_compare),
-    SAVE(Icons.Outlined.Save, R.string.save),
-    DELETE(Icons.Outlined.Delete, R.string.tv_delete),
+private enum class Action(val icon: ImageVector, val label: StringResource) {
+    ROTATE_LEFT(Icons.AutoMirrored.Outlined.RotateLeft, Res.string.rotate_left),
+    ROTATE_RIGHT(Icons.AutoMirrored.Outlined.RotateRight, Res.string.rotate_right),
+    FLIP(Icons.Outlined.Flip, Res.string.tv_flip),
+    CROP(Icons.Outlined.Crop, Res.string.tool_crop),
+    REMOVE_AREA(Icons.Outlined.AutoFixHigh, Res.string.tv_remove_area),
+    COMPARE(Icons.Outlined.Compare, Res.string.tv_compare),
+    SAVE(Icons.Outlined.Save, Res.string.save),
+    DELETE(Icons.Outlined.Delete, Res.string.tv_delete),
 }
 
 private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Menu)
@@ -101,11 +138,11 @@ private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key
 private val RATIOS = CropRatio.entries.filter { it.ratio != null }
 
 /** The steps of a review and the arrow of each. */
-private enum class Step(val key: Key, val label: Int) {
-    BACK(Key.DirectionLeft, R.string.review_back),
-    DELETE(Key.DirectionUp, R.string.review_mark),
-    SKIP(Key.DirectionDown, R.string.review_skip),
-    KEEP(Key.DirectionRight, R.string.review_keep),
+private enum class Step(val key: Key, val label: StringResource) {
+    BACK(Key.DirectionLeft, Res.string.review_back),
+    DELETE(Key.DirectionUp, Res.string.review_mark),
+    SKIP(Key.DirectionDown, Res.string.review_skip),
+    KEEP(Key.DirectionRight, Res.string.review_keep),
 }
 
 private fun Review.after(step: Step) = when (step) {
@@ -115,11 +152,11 @@ private fun Review.after(step: Step) = when (step) {
     Step.KEEP -> decide(Verdict.KEEP)
 }
 
-private val Verdict.label: Int
+private val Verdict.label: StringResource
     get() = when (this) {
-        Verdict.KEEP -> R.string.review_is_kept
-        Verdict.DELETE -> R.string.review_is_marked
-        Verdict.SKIP -> R.string.review_is_skipped
+        Verdict.KEEP -> Res.string.review_is_kept
+        Verdict.DELETE -> Res.string.review_is_marked
+        Verdict.SKIP -> Res.string.review_is_skipped
     }
 
 /** Makes the arrows decide about the image instead of stepping through the folder. */
@@ -243,10 +280,10 @@ fun TvViewer(
     var okDown by remember { mutableStateOf(false) }
     // A review has chips for its steps, which TalkBack can reach already.
     val browse = if (reviewing != null) emptyList() else listOf(
-        CustomAccessibilityAction(stringResource(R.string.tv_previous)) { step(-1); true },
-        CustomAccessibilityAction(stringResource(R.string.tv_next)) { step(1); true },
+        CustomAccessibilityAction(stringResource(Res.string.tv_previous)) { step(-1); true },
+        CustomAccessibilityAction(stringResource(Res.string.tv_next)) { step(1); true },
     )
-    val viewerActions = browse + CustomAccessibilityAction(stringResource(R.string.tv_actions)) { if (isLoaded) mode = Mode.ACTIONS; isLoaded }
+    val viewerActions = browse + CustomAccessibilityAction(stringResource(Res.string.tv_actions)) { if (isLoaded) mode = Mode.ACTIONS; isLoaded }
     Column(Modifier.fillMaxSize().padding(if (mode == Mode.VIEW) PaddingValues() else safeArea), Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier.weight(1f).fillMaxWidth().testTag("tv-viewer").focusRequester(focus)
@@ -283,27 +320,27 @@ fun TvViewer(
                 )
             }
             if (!isLoaded) {
-                Chip(Modifier.align(Alignment.Center)) { Text(stringResource(ui.message?.text ?: R.string.tv_opening), style = MaterialTheme.typography.titleMedium) }
+                Chip(Modifier.align(Alignment.Center)) { Text(stringResource(ui.message?.text ?: Res.string.tv_opening), style = MaterialTheme.typography.titleMedium) }
             }
             if (mode == Mode.VIEW && reviewing != null) {
                 // For a finger or a mouse. A remote uses the arrows, so these never take the focus.
                 FlowRow(Modifier.align(Alignment.BottomStart).padding(safeArea).focusProperties { canFocus = false }) {
                     val review = reviewing.review
-                    Chip { Text(stringResource(R.string.review_position, review.at + 1, review.ids.size, review.marked.size), style = MaterialTheme.typography.bodyMedium) }
+                    Chip { Text(stringResource(Res.string.review_position, review.at + 1, review.ids.size, review.marked.size), style = MaterialTheme.typography.bodyMedium) }
                     review.earlier?.let { Chip { Text(stringResource(it.label), style = MaterialTheme.typography.bodyMedium) } }
                     for (step in Step.entries) StepChip(step.label) { review(step) }
-                    StepChip(R.string.review_actions) { if (isLoaded) mode = Mode.ACTIONS }
-                    StepChip(R.string.review_close) { if (ui.dirty) leaving = true else onClose() }
+                    StepChip(Res.string.review_actions) { if (isLoaded) mode = Mode.ACTIONS }
+                    StepChip(Res.string.review_close) { if (ui.dirty) leaving = true else onClose() }
                 }
             } else if (mode == Mode.VIEW) {
                 Row(Modifier.align(Alignment.BottomStart).padding(safeArea)) {
                     if (index >= 0) {
-                        Chip { Text(stringResource(R.string.tv_position, index + 1, images.size), style = MaterialTheme.typography.bodyMedium) }
+                        Chip { Text(stringResource(Res.string.tv_position, index + 1, images.size), style = MaterialTheme.typography.bodyMedium) }
                     }
-                    Chip { Text(stringResource(R.string.tv_viewer_hint), style = MaterialTheme.typography.bodyMedium) }
+                    Chip { Text(stringResource(Res.string.tv_viewer_hint), style = MaterialTheme.typography.bodyMedium) }
                 }
             }
-            if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).padding(safeArea)) { Text(stringResource(R.string.saving)) }
+            if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).padding(safeArea)) { Text(stringResource(Res.string.saving)) }
             if (isLoaded) MessageBar(ui.message, actions, Modifier.align(Alignment.TopCenter).padding(safeArea))
         }
         when (mode) {
@@ -332,7 +369,7 @@ fun TvViewer(
     if (leaving) UnsavedDialog(ready, onSave = actions.save, onDiscard = onClose, onClose = { leaving = false })
     deleting?.let { target ->
         DeleteDialog(images.find { it.uri == target }?.name ?: canvas.image?.source?.name.orEmpty(), onClose = { deleting = null }) {
-            scope.launch { if (library.delete(target)) removed(target) else model.showMessage(R.string.tv_delete_failed) }
+            scope.launch { if (library.delete(target)) removed(target) else model.showMessage(Res.string.tv_delete_failed) }
         }
     }
 }
@@ -344,7 +381,7 @@ private fun Action.isAvailable(ready: Boolean, dirty: Boolean, uri: Uri) = ready
 }
 
 @Composable
-private fun StepChip(label: Int, onClick: () -> Unit) =
+private fun StepChip(label: StringResource, onClick: () -> Unit) =
     Chip(Modifier.focusProperties { canFocus = false }.clickable(onClick = onClick)) { Text(stringResource(label), style = MaterialTheme.typography.bodyMedium) }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -395,7 +432,7 @@ private fun CropRow(selected: CropRatio, onRatio: (CropRatio) -> Unit, onMove: (
                 )
             }
         }
-        Text(stringResource(R.string.tv_crop_hint), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(Res.string.tv_crop_hint), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -406,10 +443,10 @@ private fun AreaRow(progress: Float?, onMove: (Int, Int) -> Unit, onResize: (Int
     var resized by remember { mutableStateOf(false) }
     var okDown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val remove = stringResource(R.string.tv_remove_area)
+    val remove = stringResource(Res.string.tv_remove_area)
     val moves = listOf(
-        R.string.tv_move_left to Key.DirectionLeft, R.string.tv_move_right to Key.DirectionRight,
-        R.string.tv_move_up to Key.DirectionUp, R.string.tv_move_down to Key.DirectionDown,
+        Res.string.tv_move_left to Key.DirectionLeft, Res.string.tv_move_right to Key.DirectionRight,
+        Res.string.tv_move_up to Key.DirectionUp, Res.string.tv_move_down to Key.DirectionDown,
     ).map { (label, key) ->
         val (x, y) = ARROWS.getValue(key)
         CustomAccessibilityAction(stringResource(label)) { onMove(x, y); true }
@@ -437,7 +474,7 @@ private fun AreaRow(progress: Float?, onMove: (Int, Int) -> Unit, onResize: (Int
         Alignment.Center,
     ) {
         Text(
-            if (progress == null) stringResource(R.string.tv_area_hint) else stringResource(R.string.filling, (progress * 100).roundToInt()),
+            if (progress == null) stringResource(Res.string.tv_area_hint) else stringResource(Res.string.filling, (progress * 100).roundToInt()),
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -448,11 +485,11 @@ private fun DeleteDialog(name: String, onClose: () -> Unit, onDelete: () -> Unit
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.tv_delete_title)) },
-        text = { Text(stringResource(R.string.tv_delete_text, name)) },
-        confirmButton = { TextButton({ onClose(); onDelete() }, Modifier.tvFocus()) { Text(stringResource(R.string.tv_delete)) } },
+        title = { Text(stringResource(Res.string.tv_delete_title)) },
+        text = { Text(stringResource(Res.string.tv_delete_text, name)) },
+        confirmButton = { TextButton({ onClose(); onDelete() }, Modifier.tvFocus()) { Text(stringResource(Res.string.tv_delete)) } },
         dismissButton = {
-            TextButton(onClose, Modifier.focusRequester(focus).tvFocus()) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClose, Modifier.focusRequester(focus).tvFocus()) { Text(stringResource(Res.string.cancel)) }
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
     )

@@ -1,5 +1,6 @@
 package com.patchbrush.editor
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -27,8 +28,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.activity.ComponentActivity
-import com.patchbrush.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -312,7 +311,7 @@ class EditorShellTest {
     fun theMessageAboutRestoredChangesCanDiscardThem() {
         var discarded = 0
         rule.setContent {
-            EditorTheme { MessageBar(Message(R.string.restored, MessageAction.DISCARD), EditorActions(discardRestored = { discarded++ }), Modifier) }
+            EditorTheme { MessageBar(Message(Res.string.restored, MessageAction.DISCARD), EditorActions(discardRestored = { discarded++ }), Modifier) }
         }
         rule.onNodeWithText("Discard").performClick()
         rule.waitForIdle()

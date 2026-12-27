@@ -2,7 +2,7 @@
 agp = "9.1.1"
 kotlin = "2.2.10"
 ksp = "2.3.16"
-compose-bom = "2025.04.01"
+compose-bom = "2026.03.00"
 activity = "1.10.1"
 lifecycle = "2.8.7"
 datastore = "1.1.4"
@@ -14,7 +14,7 @@ appfunctions = "1.0.0"
 junit = "4.13.2"
 robolectric = "4.15.1"
 roborazzi = "1.82.0"
-compose-multiplatform = "1.8.2"
+compose-multiplatform = "1.10.3"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
@@ -49,6 +49,8 @@ junit = { module = "junit:junit", version.ref = "junit" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }

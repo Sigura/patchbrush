@@ -39,13 +39,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 private val TILE = 104.dp
 
@@ -59,15 +59,15 @@ fun StartScreen(message: Message?, actions: EditorActions, openFocus: FocusReque
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(message?.text ?: R.string.no_image), Modifier.padding(8.dp), textAlign = TextAlign.Center)
-        if (message?.action == MessageAction.DETAILS) TextButton(onDetails, Modifier.hand()) { Text(stringResource(R.string.error_details)) }
-        Button(actions.openImage, Modifier.focusRequester(openFocus).hand()) { Label(Icons.Outlined.Image, R.string.open_image) }
+        Text(stringResource(message?.text ?: Res.string.no_image), Modifier.padding(8.dp), textAlign = TextAlign.Center)
+        if (message?.action == MessageAction.DETAILS) TextButton(onDetails, Modifier.hand()) { Text(stringResource(Res.string.error_details)) }
+        Button(actions.openImage, Modifier.focusRequester(openFocus).hand()) { Label(Icons.Outlined.Image, Res.string.open_image) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(actions.openFile, Modifier.hand()) { Label(Icons.Outlined.FolderOpen, R.string.open_file) }
-            OutlinedButton(actions.pasteImage, Modifier.hand()) { Label(Icons.Outlined.ContentPaste, R.string.paste) }
+            OutlinedButton(actions.openFile, Modifier.hand()) { Label(Icons.Outlined.FolderOpen, Res.string.open_file) }
+            OutlinedButton(actions.pasteImage, Modifier.hand()) { Label(Icons.Outlined.ContentPaste, Res.string.paste) }
         }
         if (recent.isNotEmpty()) {
-            Text(stringResource(R.string.recent_images), Modifier.fillMaxWidth().padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(Res.string.recent_images), Modifier.fillMaxWidth().padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.forEach { RecentTile(it, actions) }
             }
@@ -76,7 +76,7 @@ fun StartScreen(message: Message?, actions: EditorActions, openFocus: FocusReque
 }
 
 @Composable
-private fun Label(icon: ImageVector, text: Int) {
+private fun Label(icon: ImageVector, text: StringResource) {
     Icon(icon, null, Modifier.size(18.dp))
     Text(stringResource(text), Modifier.padding(start = 8.dp))
 }

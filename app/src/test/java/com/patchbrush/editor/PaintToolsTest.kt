@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performMultiModalInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
 import core.LRect
 import core.Point
 import org.junit.Assert.assertArrayEquals
@@ -235,7 +234,7 @@ class PaintToolsTest {
         assertTrue(model.ui.value.settingCloneSource)
         rule.onNodeWithText("Set source").performClick()
         tap(200, 200)
-        assertEquals(R.string.clone_needs_source, model.ui.value.message?.text)
+        assertEquals(Res.string.clone_needs_source, model.ui.value.message?.text)
         model.selectTool(Tool.HEAL)
         model.selectTool(Tool.CLONE)
         tap(20, 20)

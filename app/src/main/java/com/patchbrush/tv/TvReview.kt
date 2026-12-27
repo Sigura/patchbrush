@@ -31,17 +31,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.patchbrush.R
 import com.patchbrush.editor.EditorActions
 import com.patchbrush.editor.EditorUiState
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.MessageBar
+import com.patchbrush.editor.Res
 import com.patchbrush.editor.UnsavedDialog
+import com.patchbrush.editor.review_delete
+import com.patchbrush.editor.review_delete_failed
+import com.patchbrush.editor.review_done
+import com.patchbrush.editor.review_later
+import com.patchbrush.editor.review_marked
+import com.patchbrush.editor.review_restart
+import com.patchbrush.editor.review_result
+import com.patchbrush.editor.review_skipped_again
 import core.review.Review
 import core.review.Verdict
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 /** Android refuses longer lists in one question. */
@@ -92,7 +100,7 @@ fun TvReview(
     } else {
         Summary(
             shown, images, ui, actions, library, safeArea, onChange = { show(it) },
-            onFailed = { model.showMessage(R.string.review_delete_failed) },
+            onFailed = { model.showMessage(Res.string.review_delete_failed) },
             onForget = { scope.launch { reviews.save(folder, null); onClose() } },
             onClose = onClose,
         )
@@ -143,23 +151,23 @@ private fun Summary(
         Column {
             Column(Modifier.padding(safeArea).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
                 Text(
-                    stringResource(R.string.review_result, review.count(Verdict.KEEP), marked.size, review.count(Verdict.SKIP)),
+                    stringResource(Res.string.review_result, review.count(Verdict.KEEP), marked.size, review.count(Verdict.SKIP)),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // The button that deletes nothing has the focus first.
                     Button(if (marked.isEmpty()) onForget else onClose, Modifier.focusRequester(focus).tvFocus()) {
-                        Text(stringResource(if (marked.isEmpty()) R.string.review_done else R.string.review_later))
+                        Text(stringResource(if (marked.isEmpty()) Res.string.review_done else Res.string.review_later))
                     }
                     if (marked.isNotEmpty()) {
-                        OutlinedButton({ delete() }, Modifier.tvFocus()) { Text(stringResource(R.string.review_delete, marked.size)) }
+                        OutlinedButton({ delete() }, Modifier.tvFocus()) { Text(stringResource(Res.string.review_delete, marked.size)) }
                     }
                     if (review.count(Verdict.SKIP) > 0) {
-                        OutlinedButton({ onChange(review.repeatSkipped()) }, Modifier.tvFocus()) { Text(stringResource(R.string.review_skipped_again)) }
+                        OutlinedButton({ onChange(review.repeatSkipped()) }, Modifier.tvFocus()) { Text(stringResource(Res.string.review_skipped_again)) }
                     }
-                    OutlinedButton({ onChange(Review(review.ids)) }, Modifier.tvFocus()) { Text(stringResource(R.string.review_restart)) }
+                    OutlinedButton({ onChange(Review(review.ids)) }, Modifier.tvFocus()) { Text(stringResource(Res.string.review_restart)) }
                 }
-                if (marked.isNotEmpty()) Text(stringResource(R.string.review_marked), style = MaterialTheme.typography.bodyMedium)
+                if (marked.isNotEmpty()) Text(stringResource(Res.string.review_marked), style = MaterialTheme.typography.bodyMedium)
             }
             if (marked.isNotEmpty()) {
                 val tiles = marked.map { id -> images.getValue(id).let { Tile(id, it.name, it) { if (!deleting) onChange(review.keep(id)) } } }
