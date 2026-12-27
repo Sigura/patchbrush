@@ -5,10 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.Bitmap
-import android.net.Uri
 import android.os.Build
-import android.view.DragEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,9 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,7 +73,6 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -86,10 +80,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
@@ -100,10 +92,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,24 +106,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -159,16 +141,12 @@ import androidx.compose.ui.unit.round
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import core.Point
-import core.document.Turn
-import core.mask.MaskOp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
 
@@ -178,73 +156,6 @@ class Fold(val isTabletop: Boolean, val before: Dp, val hinge: Dp, val after: Dp
 /** Shows the canvas in a window of its own. */
 typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
 
-/** Hands the image to the app that sent it. */
-class SendBack(val app: String, val send: () -> Unit)
-
-/** Everything the user can do outside the canvas. */
-class EditorActions(
-    val selectTool: (Tool) -> Unit = {},
-    val changeSettings: (ToolSettings) -> Unit = {},
-    val openImage: () -> Unit = {},
-    val openFile: () -> Unit = {},
-    /** Opens the image on the clipboard. */
-    val pasteImage: () -> Unit = {},
-    val recentImages: suspend () -> List<RecentImage> = { emptyList() },
-    val recentThumbnail: suspend (uri: Uri, size: Int) -> Bitmap? = { _, _ -> null },
-    val openRecent: (Uri) -> Unit = {},
-    /** Shows the folders, where a folder can be reviewed. */
-    val browse: () -> Unit = {},
-    /** Null where windows do not fit side by side. */
-    val openInNewWindow: (() -> Unit)? = null,
-    val undo: () -> Unit = {},
-    val redo: () -> Unit = {},
-    val save: () -> Unit = {},
-    val saveAs: () -> Unit = {},
-    val share: () -> Unit = {},
-    /** Null when no app sent the image, or when that app takes none. */
-    val sendBack: SendBack? = null,
-    val confirmSaveStep: () -> Unit = {},
-    val cancelSave: () -> Unit = {},
-    val cancelFill: () -> Unit = {},
-    val applyMask: () -> Unit = {},
-    val clearMask: () -> Unit = {},
-    val fillSelection: () -> Unit = {},
-    val deselect: () -> Unit = {},
-    val setCloneSource: (Boolean) -> Unit = {},
-    val resetCloneSource: () -> Unit = {},
-    val setSelectionMode: (MaskOp) -> Unit = {},
-    val clearSelection: () -> Unit = {},
-    val invertSelection: () -> Unit = {},
-    val selectAll: () -> Unit = {},
-    val applyCrop: () -> Unit = {},
-    val cancelCrop: () -> Unit = {},
-    val turn: (Turn) -> Unit = {},
-    val setActiveLayer: (Int) -> Unit = {},
-    val setLayerVisible: (Int, Boolean) -> Unit = { _, _ -> },
-    val moveLayer: (Int, Int) -> Unit = { _, _ -> },
-    val mergeLayerDown: (Int) -> Unit = {},
-    val removeLayer: (Int) -> Unit = {},
-    val pasteLayer: () -> Unit = {},
-    /** Of the selection, or of the active layer when nothing is selected. */
-    val copy: () -> Unit = {},
-    val cut: () -> Unit = {},
-    /** The file of a layer, for other apps. */
-    val exportLayer: suspend (Int) -> Uri? = { null },
-    /** False when the event has nothing to open. The point is in image coordinates. */
-    val dropImage: (DragEvent, Point) -> Boolean = { _, _ -> false },
-    val nudgeLayer: (Int, Int) -> Unit = { _, _ -> },
-    val endNudge: () -> Unit = {},
-    val messageShown: (Message) -> Unit = {},
-    val discardRestored: () -> Unit = {},
-    val openOffered: (Uri) -> Unit = {},
-    val saveThenOpen: (Uri) -> Unit = {},
-    val declineOffer: () -> Unit = {},
-    val exit: () -> Unit = {},
-    val errorLog: ErrorLog? = null,
-    val setCompact: (Boolean) -> Unit = {},
-    val startColorPick: () -> Unit = {},
-    val skipColorPick: () -> Unit = {},
-)
 
 internal val Tool.icon: ImageVector
     get() = when (this) {
@@ -506,27 +417,8 @@ private fun MenuItem(label: String, enabled: Boolean, shortcut: Shortcut? = null
     trailingIcon = shortcut?.let { { Text(it.chords.first().text) } }, enabled = enabled,
 )
 
-/** For everything that can be clicked. */
-internal fun Modifier.hand() = pointerHoverIcon(PointerIcon.Hand).focusRing()
 
-/** Shows which control the keyboard acts on. */
-internal fun Modifier.focusRing() = composed {
-    var focused by remember { mutableStateOf(false) }
-    val visible = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val color = MaterialTheme.colorScheme.onSurface
-    onFocusChanged { focused = it.isFocused }.drawWithContent {
-        drawContent()
-        if (!visible) return@drawWithContent
-        val width = 2.dp.toPx()
-        drawRoundRect(
-            color, Offset(width / 2, width / 2), Size(size.width - width, size.height - width), CornerRadius(8.dp.toPx()), Stroke(width),
-        )
-    }
-}
 
-private fun withKeys(label: String, shortcut: Shortcut?) = if (shortcut == null) label else "$label (${shortcut.keys})"
-
-private const val TOOLTIP_DELAY_MS = 500L
 private const val BARS_OUT_MS = 150
 private const val BARS_IN_MS = 200
 private const val BARS_BACK_DELAY_MS = 400
@@ -552,40 +444,7 @@ private tailrec fun Context.activity(): Activity? = when (this) {
     else -> null
 }
 
-/** Shows `text` while the mouse rests on the content. Touch shows none: Compare is held down, and a tooltip would end that. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun Tip(text: String, content: @Composable () -> Unit) {
-    val state = rememberTooltipState(isPersistent = true)
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    LaunchedEffect(hovered) {
-        if (hovered) {
-            delay(TOOLTIP_DELAY_MS)
-            state.show()
-        } else {
-            state.dismiss()
-        }
-    }
-    TooltipBox(
-        TooltipDefaults.rememberPlainTooltipPositionProvider(), { PlainTooltip { Text(text) } }, state,
-        Modifier.hoverable(interaction), focusable = false, enableUserInput = false, content = content,
-    )
-}
 
-@Composable
-internal fun TipIconButton(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    shortcut: Shortcut? = null,
-    interaction: MutableInteractionSource? = null,
-    buttonModifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) = Tip(withKeys(label, shortcut)) {
-    IconButton(onClick, buttonModifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
-}
 
 @Composable
 private fun BarButton(

@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -52,7 +53,7 @@ class PhoneScreenshotTest {
                         deselect = model::deselect, setSelectionMode = model::setSelectionMode, clearSelection = model::clearSelection,
                         invertSelection = model::invertSelection, selectAll = model::selectAll, messageShown = model::messageShown,
                         setCompact = model::setCompact, startColorPick = model::startColorPick, skipColorPick = model::skipColorPick,
-                        recentImages = { recent }, recentThumbnail = { _, _ -> picture.bitmap },
+                        recentImages = { recent }, recentThumbnail = { _, _ -> picture.bitmap.asImageBitmap() },
                     ))
                 }
             }

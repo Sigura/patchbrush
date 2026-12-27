@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -170,7 +172,7 @@ fun EditorScreen(
             if (uri != null) model.open(uri) else model.showMessage(Res.string.paste_failed)
         },
         recentImages = recent::list,
-        recentThumbnail = recent::thumbnail,
+        recentThumbnail = { uri, size -> recent.thumbnail(uri, size)?.asImageBitmap() },
         openRecent = model::open,
         pasteLayer = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
@@ -179,7 +181,8 @@ fun EditorScreen(
         copy = model::copy,
         cut = model::cut,
         exportLayer = model::exportLayer,
-        dropImage = { event, at ->
+        dropImage = { dropped, at ->
+            val event = dropped.toAndroidDragEvent()
             val uri = event.clipData?.contentUri
             if (uri == null || ui.busy) {
                 false

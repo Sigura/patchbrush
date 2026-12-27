@@ -13,3 +13,5 @@ actual abstract class PlatformUri {
 data class DesktopFile(val path: String) : PlatformUri() {
     override fun toString() = path
 }
+
+actual fun currentTimeMillis() = System.currentTimeMillis()
