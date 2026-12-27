@@ -740,7 +740,7 @@ private fun CanvasArea(
                 Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium,
             )
         }
-        if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus))
+        ui.progress?.let { FillProgress(it, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus)) }
         if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).semantics { liveRegion = LiveRegionMode.Polite }) { Text(stringResource(Res.string.saving)) }
         MessageBar(
             ui.message, actions, Modifier.align(Alignment.BottomCenter),

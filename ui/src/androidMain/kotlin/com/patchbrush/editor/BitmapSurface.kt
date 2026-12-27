@@ -127,8 +127,6 @@ val PlatformSurface.bitmap: Bitmap get() = (this as BitmapSurface).bitmap
 
 private val PlatformSurface.bitmapSurface get() = this as BitmapSurface
 
-fun EditorImage(background: Bitmap, openedWidth: Int, openedHeight: Int, source: ImageSource? = null, limits: ImageLimits = ImageLimits()) =
-    EditorImage(ImageSurface(BitmapSurface(background)), openedWidth, openedHeight, source, limits, background.isUltraHdr)
 
 val ImageSurface.colorSpace: ColorSpace get() = tiles[0].surface.bitmap.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)
 
@@ -164,8 +162,7 @@ private const val REDUCED_LEVELS = 5
 
 private fun reducedSide(side: Int, level: Int) = max(1, ((side - 1) shr level) + 1)
 
-/** Draws the whole surface in its own pixels; `scale` is the size of one of them on the screen. */
-fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Boolean = true) {
+actual fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Boolean) {
     val only = surface.tiles.singleOrNull()
     if (only != null) {
         val quality = if (smooth) FilterQuality.Medium else FilterQuality.None

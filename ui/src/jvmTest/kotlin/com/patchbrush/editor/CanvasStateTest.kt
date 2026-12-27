@@ -44,10 +44,11 @@ private object ByteSurfaces : SurfaceFactory<PlatformSurface> {
 class CanvasStateTest {
     private val whole = IntRect(0, 0, 250, 50)
 
-    private fun pattern() = ByteArray(whole.w * whole.h * 4) { it.toByte() }
+    /** Opaque, so that every byte is a valid premultiplied colour. */
+    private fun pattern() = ByteArray(whole.w * whole.h * 4) { if (it % 4 == 3) -1 else it.toByte() }
 
-    private fun image(tileSide: Int): EditorImage {
-        val background = TiledSurfaces(ByteSurfaces, SizeLimit(tileSide, Long.MAX_VALUE)).create(whole.w, whole.h)
+    private fun image(tileSide: Int, surfaces: SurfaceFactory<PlatformSurface> = ByteSurfaces): EditorImage {
+        val background = TiledSurfaces(surfaces, SizeLimit(tileSide, Long.MAX_VALUE)).create(whole.w, whole.h)
         background.write(whole, pattern())
         return EditorImage(background, whole.w, whole.h, limits = ImageLimits(SizeLimit(tileSide, Long.MAX_VALUE)))
     }
@@ -57,6 +58,14 @@ class CanvasStateTest {
         val other = image(tileSide = 100).document.layers[0].surface
         val copy = image(tileSide = 64).surfaceOf(other)
         assertEquals(4, copy.tiles.size)
+        assertArrayEquals(pattern(), copy.read(whole))
+    }
+
+    @Test
+    fun skiaSurfacesKeepTheBytesTheyAreGiven() {
+        val other = image(tileSide = 100, SkiaSurfaces).document.layers[0].surface
+        assertArrayEquals(pattern(), other.read(whole))
+        val copy = image(tileSide = 64, SkiaSurfaces).surfaceOf(other)
         assertArrayEquals(pattern(), copy.read(whole))
     }
 

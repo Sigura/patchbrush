@@ -26,6 +26,9 @@ import kotlin.math.roundToInt
 
 fun ImageLimits.surfaces(colorSpace: ColorSpace) = TiledSurfaces(BitmapSurfaces(colorSpace), bitmap)
 
+fun EditorImage(background: Bitmap, openedWidth: Int, openedHeight: Int, source: ImageSource? = null, limits: ImageLimits = ImageLimits()) =
+    EditorImage(ImageSurface(BitmapSurface(background)), openedWidth, openedHeight, source, limits, background.isUltraHdr)
+
 /**
  * Bitmaps are in native memory, and an image needs up to 20 bytes there for each pixel: 4 bytes for
  * the layer, for the original kept for comparing and for what an undo step brings back, each a third

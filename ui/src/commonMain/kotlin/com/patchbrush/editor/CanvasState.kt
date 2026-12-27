@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntSize
 import core.LRect
 import core.Point
@@ -38,6 +39,14 @@ interface PlatformSurface : PixelSurface {
 
 /** The pixels of a layer: one surface, or several side by side when the platform could not draw one. */
 typealias ImageSurface = TiledSurface<PlatformSurface>
+
+/** Where a file is: Android's `Uri`, or a [DesktopFile] on the desktop. */
+expect abstract class PlatformUri {
+    abstract override fun toString(): String
+}
+
+/** Draws the whole surface in its own pixels; `scale` is the size of one of them on the screen. */
+expect fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Boolean = true)
 
 /** Where an image came from. Each platform adds where its file is. */
 interface ImageOrigin {

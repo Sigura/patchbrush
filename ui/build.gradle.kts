@@ -18,6 +18,8 @@ kotlin {
     jvm {
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
+    // PlatformUri is Android's Uri on Android, which only an expected class can stand for.
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
 
     sourceSets {
         commonMain.dependencies {
@@ -31,6 +33,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.junit)
+            implementation(compose.desktop.currentOs)
         }
     }
 }

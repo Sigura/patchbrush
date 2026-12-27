@@ -1,7 +1,5 @@
 package com.patchbrush.editor
 
-import android.net.Uri
-import com.patchbrush.R
 import core.mask.MaskOp
 import org.jetbrains.compose.resources.StringResource
 import kotlin.math.min
@@ -38,16 +36,16 @@ data class EditorUiState(
     val saving: Boolean = false,
     val saveStep: SaveStep? = null,
     /** The file of the last successful save. */
-    val savedTo: Uri? = null,
+    val savedTo: PlatformUri? = null,
     /** An image that is ready to be handed to another app. */
-    val shared: Uri? = null,
+    val shared: PlatformUri? = null,
     /** The package of the app that gets it; null lets the user choose. */
     val sharedTo: String? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val dirty: Boolean = false,
     /** An image another app sent while this one has unsaved changes. */
-    val offered: Uri? = null,
+    val offered: PlatformUri? = null,
     val message: Message? = null,
     /** The window is a phone's, where touch gestures are worth a hint. */
     val compact: Boolean = false,

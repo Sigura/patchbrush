@@ -12,3 +12,5 @@ actual fun maxBitmapSide(): Int {
 }
 
 actual fun heapBytes(): Long = Runtime.getRuntime().maxMemory()
+
+actual typealias PlatformUri = android.net.Uri
