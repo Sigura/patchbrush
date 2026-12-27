@@ -19,12 +19,14 @@
     <string name="shortcut_cancel_fill">Cancel the running fill</string>
     <string name="shortcut_cancel_stroke">Cancel the current stroke</string>
     <string name="shortcut_clear_selection">Erase selection to transparent</string>
+    <string name="shortcut_close_window">Close the window</string>
     <string name="shortcut_fill_selection">Remove object in selection</string>
     <string name="shortcut_fit">Fit the image</string>
     <string name="shortcut_invert_selection">Invert selection</string>
     <string name="shortcut_larger_brush">Larger brush</string>
     <string name="shortcut_nudge">Move the layer by 1 px</string>
     <string name="shortcut_nudge_far">Move the layer by 10 px</string>
+    <string name="shortcut_quit">Quit</string>
     <string name="shortcut_select_all">Select all</string>
     <string name="shortcut_skip_color_pick">Keep the color instead of picking one</string>
     <string name="shortcut_smaller_brush">Smaller brush</string>

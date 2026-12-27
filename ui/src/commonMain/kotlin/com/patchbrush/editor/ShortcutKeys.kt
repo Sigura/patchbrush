@@ -15,6 +15,8 @@ class ShortcutKeys(
     private val actions: EditorActions,
     private val canvasFocused: Boolean,
     private val focusCanvas: () -> Unit,
+    /** Runs the action once the user agreed to leave unsaved changes. */
+    private val confirmThen: (() -> Unit) -> Unit,
     private val showHelp: () -> Unit,
 ) {
     /** False leaves the key to the rest of the screen, so arrows and Enter still work on the controls. */
@@ -25,8 +27,10 @@ class ShortcutKeys(
         val isRepeat = event.repeatCount > 0
         val done = matching.filter { isActive(it.context) }.sortedBy { it.context }
             .any { isRepeat && !it.repeats || run(it, event.key) }
+        if (done) return true
+        if (event.key == Key.Escape && canvas.fullScreen) canvas.fullScreen = false
         // Android turns an Esc that nobody handled into Back, which would close the editor.
-        return done || event.key == Key.Escape
+        return event.key == Key.Escape
     }
 
     private fun released(key: Key): Boolean {
@@ -78,6 +82,10 @@ class ShortcutKeys(
             Shortcut.COMPARE -> canvas.comparing = canvas.image != null
             Shortcut.HELP -> showHelp()
             Shortcut.NEW_WINDOW -> (actions.openInNewWindow ?: return false)()
+            Shortcut.OPEN -> confirmThen(actions.openImage)
+            Shortcut.CLOSE_WINDOW -> if (actions.quit != null) confirmThen(actions.exit) else return false
+            Shortcut.QUIT -> (actions.quit ?: return false)()
+            Shortcut.FULL_SCREEN -> canvas.fullScreen = !canvas.fullScreen && canvas.image != null
             else -> return ui.busy || edit(shortcut)
         }
         return true

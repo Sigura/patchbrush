@@ -30,7 +30,7 @@ Every action works by touch, by mouse and keyboard, and by TV remote.
 | --- | --- |
 | Wheel, or Ctrl + wheel | Zooms at the pointer |
 | Alt + wheel, Shift + wheel | Moves the image up and down, or sideways |
-| Middle button drag, or Space + drag | Moves the image with any tool |
+| Middle button drag, or Space + drag | Moves the image with any tool. The pointer turns into a hand |
 | Right-click | A menu with Undo, Redo, Cut, Copy, Paste as layer and the selection actions |
 | Alt + click with Clone | Sets the source |
 | Shift + click with a brush-sized tool | Draws a straight line from where the last stroke ended |
@@ -63,10 +63,14 @@ Press `?` or choose "Gestures and shortcuts" in the menu (⋮) to see the list, 
 | Enter, Esc | Apply or cancel a crop |
 | Esc | Cancel the current stroke or the running fill, or keep the colour instead of picking one |
 | Arrows, Shift + arrows | Move the layer by 1 or 10 px with Move |
-| Ctrl + 0, Ctrl + 1 | Fit the image, zoom to 100% |
-| Ctrl + `+`, Ctrl + `-` | Zoom in and out |
+| Ctrl + 0 | Fit the image |
+| Ctrl + 1 or 1 | Zoom to 100% |
+| Ctrl + `+` or `+`, Ctrl + `-` or `-` | Zoom in and out |
+| F11 | Full screen on and off; Esc leaves it too |
 | `\` | Compare with the original |
+| Ctrl + O | Open an image |
 | Ctrl + N | Open in a new window, where windows are possible |
+| Ctrl + W, Ctrl + Q | Close the window, close all windows (Linux app) |
 
 ## TV remote in the editor
 

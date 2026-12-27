@@ -34,6 +34,7 @@ class Chord(val key: Key, val ctrl: Boolean = false, val shift: Boolean = false,
         Key.RightBracket -> "]"
         Key.Backslash -> "\\"
         Key.Minus -> "-"
+        Key.F11 -> "F11"
         in LETTERS -> ('A' + LETTERS.indexOf(key)).toString()
         else -> ('0' + DIGITS.indexOf(key)).toString()
     }
@@ -81,7 +82,10 @@ enum class Shortcut(
     SMALLER_BRUSH(ShortcutGroup.TOOLS, Res.string.shortcut_smaller_brush, KeyContext.BRUSH, listOf(Chord(Key.LeftBracket)), repeats = true),
     LARGER_BRUSH(ShortcutGroup.TOOLS, Res.string.shortcut_larger_brush, KeyContext.BRUSH, listOf(Chord(Key.RightBracket)), repeats = true),
 
+    OPEN(ShortcutGroup.EDIT, Res.string.open_image, KeyContext.ANY, listOf(ctrl(Key.O))),
     NEW_WINDOW(ShortcutGroup.EDIT, Res.string.open_in_new_window, KeyContext.ANY, listOf(ctrl(Key.N))),
+    CLOSE_WINDOW(ShortcutGroup.EDIT, Res.string.shortcut_close_window, KeyContext.ANY, listOf(ctrl(Key.W))),
+    QUIT(ShortcutGroup.EDIT, Res.string.shortcut_quit, KeyContext.ANY, listOf(ctrl(Key.Q))),
     UNDO(ShortcutGroup.EDIT, Res.string.undo, KeyContext.ANY, listOf(ctrl(Key.Z)), repeats = true),
     REDO(ShortcutGroup.EDIT, Res.string.redo, KeyContext.ANY, listOf(ctrl(Key.Z, shift = true), ctrl(Key.Y)), repeats = true),
     SAVE(ShortcutGroup.EDIT, Res.string.save, KeyContext.ANY, listOf(ctrl(Key.S))),
@@ -103,15 +107,17 @@ enum class Shortcut(
     NUDGE_FAR(ShortcutGroup.EDIT, Res.string.shortcut_nudge_far, KeyContext.MOVE, arrows(shift = true), repeats = true),
 
     FIT(ShortcutGroup.VIEW, Res.string.shortcut_fit, KeyContext.ANY, listOf(ctrl(Key.Zero))),
-    ACTUAL_SIZE(ShortcutGroup.VIEW, Res.string.shortcut_actual_size, KeyContext.ANY, listOf(ctrl(Key.One))),
+    ACTUAL_SIZE(ShortcutGroup.VIEW, Res.string.shortcut_actual_size, KeyContext.ANY, listOf(ctrl(Key.One), Chord(Key.One))),
     ZOOM_IN(
-        ShortcutGroup.VIEW, Res.string.shortcut_zoom_in, KeyContext.ANY, listOf(ctrl(Key.Equals, symbol = "+")),
-        also = listOf(ctrl(Key.Equals, shift = true), ctrl(Key.Plus), ctrl(Key.NumPadAdd)), repeats = true,
+        ShortcutGroup.VIEW, Res.string.shortcut_zoom_in, KeyContext.ANY, listOf(ctrl(Key.Equals, symbol = "+"), Chord(Key.Equals, symbol = "+")),
+        also = listOf(ctrl(Key.Equals, shift = true), ctrl(Key.Plus), ctrl(Key.NumPadAdd), Chord(Key.Equals, shift = true), Chord(Key.Plus), Chord(Key.NumPadAdd)),
+        repeats = true,
     ),
     ZOOM_OUT(
-        ShortcutGroup.VIEW, Res.string.shortcut_zoom_out, KeyContext.ANY, listOf(ctrl(Key.Minus)),
-        also = listOf(ctrl(Key.NumPadSubtract)), repeats = true,
+        ShortcutGroup.VIEW, Res.string.shortcut_zoom_out, KeyContext.ANY, listOf(ctrl(Key.Minus), Chord(Key.Minus)),
+        also = listOf(ctrl(Key.NumPadSubtract), Chord(Key.NumPadSubtract)), repeats = true,
     ),
+    FULL_SCREEN(ShortcutGroup.VIEW, Res.string.full_screen, KeyContext.ANY, listOf(Chord(Key.F11))),
     COMPARE(ShortcutGroup.VIEW, Res.string.compare, KeyContext.ANY, listOf(Chord(Key.Backslash))),
     HELP(ShortcutGroup.VIEW, Res.string.shortcuts, KeyContext.ANY, listOf(Chord(Key.Slash, shift = true, symbol = "?")));
 
@@ -123,7 +129,9 @@ enum class Shortcut(
     companion object {
         fun of(tool: Tool) = entries.first { it.tool == tool }
 
-        fun available(newWindow: Boolean) = entries.filter { it != NEW_WINDOW || newWindow }
+        /** `windows`: the app closes its own windows and quits, as on the desktop. */
+        fun available(newWindow: Boolean, windows: Boolean = false) =
+            entries.filter { (it != NEW_WINDOW || newWindow) && (it != CLOSE_WINDOW && it != QUIT || windows) }
     }
 }
 

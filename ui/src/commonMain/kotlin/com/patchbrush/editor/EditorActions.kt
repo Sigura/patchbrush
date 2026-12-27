@@ -73,6 +73,8 @@ class EditorActions(
     val exit: () -> Unit = {},
     /** False where the window has its own close button and nothing lies behind the editor. */
     val hasBack: Boolean = true,
+    /** Closes every window of the app. Null where the app has no windows of its own. */
+    val quit: (() -> Unit)? = null,
     val errorLog: ErrorLog? = null,
     val setCompact: (Boolean) -> Unit = {},
     val startColorPick: () -> Unit = {},
@@ -88,6 +90,7 @@ fun EditorViewModel.actions(
     dropImage: (DragAndDropEvent, Point) -> Boolean,
     exit: () -> Unit,
     hasBack: Boolean = true,
+    quit: (() -> Unit)? = null,
     share: () -> Unit = { this.share() },
     sendBack: SendBack? = null,
     openInNewWindow: (() -> Unit)? = null,
@@ -146,6 +149,7 @@ fun EditorViewModel.actions(
     declineOffer = ::declineOffer,
     exit = { discardChanges(); exit() },
     hasBack = hasBack,
+    quit = quit,
     errorLog = errors,
     setCompact = ::setCompact,
     startColorPick = ::startColorPick,

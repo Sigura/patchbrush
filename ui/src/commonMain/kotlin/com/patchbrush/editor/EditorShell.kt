@@ -187,9 +187,9 @@ fun EditorShell(
     val canvasFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     var canvasFocused by remember { mutableStateOf(false) }
-    val keys = ShortcutKeys(ui, canvas, input, actions, canvasFocused, canvasFocus::requestFocus) { helpOpen = true }
-    var backProgress by remember { mutableFloatStateOf(0f) }
     val confirmThen = { action: () -> Unit -> if (ui.dirty) leave = action else action() }
+    val keys = ShortcutKeys(ui, canvas, input, actions, canvasFocused, canvasFocus::requestFocus, confirmThen) { helpOpen = true }
+    var backProgress by remember { mutableFloatStateOf(0f) }
     val fullScreen = canvas.fullScreen
     // Leaves the image clear while a finger draws on a phone, and brings the bars back a moment after the last one is lifted.
     val wasHidden = remember { booleanArrayOf(false) }
@@ -326,7 +326,7 @@ fun EditorShell(
         }
     }
     SaveStepDialog(ui.saveStep, canvas.image, actions)
-    if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null), touch = !isTelevision) { helpOpen = false }
+    if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null, windows = actions.quit != null), touch = !isTelevision) { helpOpen = false }
     if (openByDefaultHelp) OpenByDefaultDialog { openByDefaultHelp = false }
     actions.errorLog?.let { if (errorsOpen) ErrorLogDialog(it) { errorsOpen = false } }
     if (aboutOpen) AboutDialog(ui.neuralFill) { aboutOpen = false }
