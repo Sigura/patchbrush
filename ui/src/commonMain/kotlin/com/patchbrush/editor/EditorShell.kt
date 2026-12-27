@@ -351,7 +351,9 @@ private fun EditorTopBar(
     TopAppBar(
         modifier = modifier,
         title = {},
-        navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, Res.string.back, labels) { confirmThen(actions.exit) } },
+        navigationIcon = {
+            if (actions.hasBack) BarButton(Icons.AutoMirrored.Outlined.ArrowBack, Res.string.back, labels) { confirmThen(actions.exit) }
+        },
         actions = {
             BarButton(Icons.AutoMirrored.Outlined.Undo, Res.string.undo, labels, ui.canUndo && !ui.busy, Shortcut.UNDO, onClick = actions.undo)
             BarButton(Icons.AutoMirrored.Outlined.Redo, Res.string.redo, labels, ui.canRedo && !ui.busy, Shortcut.REDO, onClick = actions.redo)
@@ -527,7 +529,7 @@ private fun CanvasArea(
     // Two while one message fades out and the next one is already there.
     var undoButtons by remember { mutableIntStateOf(0) }
     var undoFocused by remember { mutableStateOf(false) }
-    // While the message fades out. Once its button is gone, Compose gives the focus to the first control, which is Back.
+    // While the message fades out. Once its button is gone, Compose gives the focus to the first control, which is Back or Undo.
     LaunchedEffect(ui.message) { if (undoFocused) canvasFocus.requestFocus() }
     val links = Modifier.focusRequester(canvasFocus).onFocusChanged { focused = it.isFocused }.focusProperties {
         if (image == null) down = openFocus

@@ -172,6 +172,7 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
                 }
             },
             exit = onClose,
+            hasBack = false,
         )
         EditorTheme {
             Surface(Modifier.fillMaxSize()) {
