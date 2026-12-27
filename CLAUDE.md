@@ -12,6 +12,7 @@ scripts/core-tests.sh                 # core tests with only a JDK and curl, no 
 ./gradlew :core:benchmark             # inpaint timings, not part of the checks
 ./gradlew :app:compileDebugKotlin     # type-check the app
 ./build-apk.sh                        # debug APK in release/; --help lists the options
+./build-deb.sh                        # Linux .deb of :desktop in release/; --help lists the options
 ```
 
 One test class: `./gradlew :core:test --tests '*InpaintTest'`.
