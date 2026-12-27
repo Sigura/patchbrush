@@ -31,6 +31,9 @@ kotlin {
             implementation(compose.ui)
             api(compose.components.resources)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
+        }
         jvmTest.dependencies {
             implementation(libs.junit)
             implementation(compose.desktop.currentOs)

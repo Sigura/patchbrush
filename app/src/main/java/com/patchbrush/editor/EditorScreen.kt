@@ -18,12 +18,9 @@ import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.currentWindowSize
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -200,7 +197,11 @@ fun EditorScreen(
     when {
         rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)
         browsing -> TvScreen(model, ui, actions, library, reviews, onLeave = { browsing = false })
-        else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp) }
+        else -> EditorTheme {
+            CompositionLocalProvider(LocalPenLayerView provides penLayerView) {
+                EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp)
+            }
+        }
     }
 }
 
@@ -237,9 +238,8 @@ fun editorLayout(width: Dp): EditorLayout = when {
 
 fun severalWindows(isDesktop: Boolean, layout: EditorLayout) = isDesktop || layout != EditorLayout.COMPACT
 
-@Composable
-fun EditorTheme(content: @Composable () -> Unit) =
-    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
+// The front buffer needs Android 10.
+private val penLayerView: @Composable (CanvasState) -> Unit = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) StrokeLayerView(it) }
 
 private object NoInput : ToolInput {
     override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) = Unit

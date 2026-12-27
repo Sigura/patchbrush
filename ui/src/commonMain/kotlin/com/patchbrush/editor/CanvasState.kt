@@ -410,3 +410,19 @@ class CanvasState {
         const val KEEP_VISIBLE = 96.0
     }
 }
+
+enum class ImageFormat(val mimeType: String, val extension: String) {
+    PNG("image/png", "png"),
+    JPEG("image/jpeg", "jpg"),
+    WEBP("image/webp", "webp"),
+}
+
+/** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
+val EditorImage.format: ImageFormat
+    get() = ImageFormat.entries.find { it.mimeType == source?.mimeType }
+        ?: if (document.isOpaque) ImageFormat.JPEG else ImageFormat.PNG
+
+val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeType == format.mimeType
+
+/** False when saving would replace the file with another format or with a smaller image. */
+val EditorImage.canReplaceSource: Boolean get() = keepsFormat && source?.writable == true

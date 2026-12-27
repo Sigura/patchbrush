@@ -20,12 +20,6 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-enum class ImageFormat(val mimeType: String, val extension: String) {
-    PNG("image/png", "png"),
-    JPEG("image/jpeg", "jpg"),
-    WEBP("image/webp", "webp"),
-}
-
 /**
  * Where an image came from. `writable` is true when the app may replace the file, `mayAsk` when
  * Android can ask the user to allow it. `exif` is read on opening, because the file can be gone by
@@ -65,15 +59,6 @@ fun galleryItemOf(uri: Uri): Uri {
 
 private const val LOCAL_PICKER = "com.android.providers.media.photopicker"
 
-/** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
-val EditorImage.format: ImageFormat
-    get() = ImageFormat.entries.find { it.mimeType == source?.mimeType }
-        ?: if (document.isOpaque) ImageFormat.JPEG else ImageFormat.PNG
-
-private val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeType == format.mimeType
-
-/** False when saving would replace the file with another format or with a smaller image. */
-val EditorImage.canReplaceSource: Boolean get() = keepsFormat && source?.writable == true
 
 /** Like [canReplaceSource], once the user has allowed it. */
 val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && file?.mayAsk == true
