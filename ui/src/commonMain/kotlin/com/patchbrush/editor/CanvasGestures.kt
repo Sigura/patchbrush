@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 data class HeldKeys(val shift: Boolean = false, val alt: Boolean = false, val ctrl: Boolean = false)
 
@@ -57,7 +58,7 @@ private enum class Mode { IDLE, TOOL, PINCH, FINGER_PAN, MOUSE_PAN, IGNORED }
 private const val IGNORED_AFTER_PEN_MS = 300
 
 /**
- * Two fingers zoom and pan, the wheel scrolls, Shift + wheel scrolls sideways, Ctrl + wheel zooms,
+ * Two fingers zoom and pan, the wheel zooms at the pointer, a trackpad swipe and Alt + wheel scroll, Shift + wheel scrolls sideways,
  * the middle button and Space + left button pan, the right button opens the menu. Everything else
  * goes to the tool. A second finger takes a running tool gesture over as a pinch, and the rest of
  * that gesture never reaches the tool again. A pen comes before fingers, which may be a resting palm:
@@ -193,13 +194,14 @@ private fun Modifier.canvasPointerInput(
                 if (event.type == PointerEventType.Scroll) {
                     val change = event.changes.first()
                     val delta = change.scrollDelta
-                    if (event.keyboardModifiers.isCtrlPressed) {
-                        val levels = zoomLimit.allowed(-delta.y, change.uptimeMillis)
-                        canvas.zoomBy(ZOOM_STEP.pow(levels), change.position.x, change.position.y)
-                    } else if (event.keyboardModifiers.isShiftPressed) {
-                        canvas.panBy(-(delta.x + delta.y) * wheelStep, 0f)
-                    } else {
-                        canvas.panBy(-delta.x * wheelStep, -delta.y * wheelStep)
+                    val keys = event.keyboardModifiers
+                    when {
+                        keys.isShiftPressed -> canvas.panBy(-(delta.x + delta.y) * wheelStep, 0f)
+                        keys.isAltPressed || !keys.isCtrlPressed && !isWheelNotch(delta) -> canvas.panBy(-delta.x * wheelStep, -delta.y * wheelStep)
+                        else -> {
+                            val levels = zoomLimit.allowed(-delta.y, change.uptimeMillis)
+                            canvas.zoomBy(ZOOM_STEP.pow(levels), change.position.x, change.position.y)
+                        }
                     }
                     change.consume()
                     continue
@@ -281,6 +283,12 @@ class PointerDevice {
     fun pressure(change: PointerInputChange, time: Long = change.uptimeMillis): Float =
         if (isPen(change)) (penHistory[time] ?: change.pressure).coerceIn(0f, 1f) else 1f
 }
+
+/**
+ * A mouse wheel moves in whole steps and only up and down. A trackpad swipe also arrives as scrolling,
+ * in fractions of a step or sideways, and moves the image instead of zooming it.
+ */
+private fun isWheelNotch(delta: Offset) = delta.x == 0f && delta.y != 0f && abs(delta.y - delta.y.roundToInt()) < 0.001f
 
 private const val ZOOM_LEVELS_PER_SECOND = 10
 

@@ -387,24 +387,38 @@ class HealPaintingTest {
     }
 
     @Test
-    fun wheelScrollsCtrlWheelZoomsAndMiddleButtonPans() {
+    fun wheelZoomsAtThePointerAltWheelAndTrackpadScrollAndMiddleButtonPans() {
         show(Tool.PAN)
         val start = canvas.view
-        node().performMultiModalInput { mouse { moveTo(center); scroll(1f) } }
-        assertEquals(start.scale, canvas.view.scale, 0.0)
-        assertTrue("wheel down moves the image up", canvas.view.ty < start.ty)
-
         val pointer = Offset(150f, 250f)
         val anchor = canvas.toImage(pointer.x, pointer.y)
-        node().performMultiModalInput {
-            key { keyDown(Key.CtrlLeft) }
-            mouse { moveTo(pointer); repeat(3) { advanceEventTime(100); scroll(-1f) } }
-            key { keyUp(Key.CtrlLeft) }
-        }
+        node().performMultiModalInput { mouse { moveTo(pointer); repeat(3) { advanceEventTime(100); scroll(-1f) } } }
         assertEquals(start.scale * 1.15 * 1.15 * 1.15, canvas.view.scale, 1e-3)
         val after = canvas.toImage(pointer.x, pointer.y)
         assertEquals(anchor.x, after.x, 0.01)
         assertEquals(anchor.y, after.y, 0.01)
+
+        val wheeled = canvas.view
+        node().performMultiModalInput {
+            key { keyDown(Key.CtrlLeft) }
+            mouse { advanceEventTime(100); scroll(1f) }
+            key { keyUp(Key.CtrlLeft) }
+        }
+        assertEquals(wheeled.scale / 1.15, canvas.view.scale, 1e-3)
+
+        val zoomedOut = canvas.view
+        node().performMultiModalInput {
+            key { keyDown(Key.AltLeft) }
+            mouse { scroll(1f) }
+            key { keyUp(Key.AltLeft) }
+        }
+        assertEquals(zoomedOut.scale, canvas.view.scale, 0.0)
+        assertTrue("Alt + wheel down moves the image up", canvas.view.ty < zoomedOut.ty)
+
+        val scrolled = canvas.view
+        node().performMultiModalInput { mouse { scroll(0.4f) } }
+        assertEquals("a trackpad swipe does not zoom", scrolled.scale, canvas.view.scale, 0.0)
+        assertTrue("a trackpad swipe down moves the image up", canvas.view.ty < scrolled.ty)
 
         val zoomed = canvas.view
         node().performMultiModalInput { mouse { press(MouseButton.Tertiary); moveBy(Offset(25f, 10f)); release(MouseButton.Tertiary) } }

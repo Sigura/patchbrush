@@ -28,8 +28,8 @@ Every action works by touch, by mouse and keyboard, and by TV remote.
 
 | Input | What it does |
 | --- | --- |
-| Wheel, Shift + wheel | Moves the image up and down, or sideways |
-| Ctrl + wheel | Zooms at the pointer |
+| Wheel, or Ctrl + wheel | Zooms at the pointer |
+| Alt + wheel, Shift + wheel | Moves the image up and down, or sideways |
 | Middle button drag, or Space + drag | Moves the image with any tool |
 | Right-click | A menu with Undo, Redo, Cut, Copy, Paste as layer and the selection actions |
 | Alt + click with Clone | Sets the source |
@@ -37,7 +37,8 @@ Every action works by touch, by mouse and keyboard, and by TV remote.
 | Shift + drag with a brush-sized tool | Changes the brush size instead of painting: right is larger, left is smaller |
 | Ctrl + click or Alt + click with Brush, Wet or Eyedropper | Picks a colour |
 | Shift or Alt with a selection tool | Adds to or subtracts from the selection |
-| Two-finger swipe or pinch on a trackpad (Android 14 and later) | Moves or zooms the image |
+| Two-finger swipe on a trackpad | Moves the image. On Linux most trackpads scroll like a wheel and zoom instead |
+| Pinch on a trackpad (Android 14 and later) | Zooms the image |
 
 With a brush-sized tool the pointer shows the brush outline.
 
