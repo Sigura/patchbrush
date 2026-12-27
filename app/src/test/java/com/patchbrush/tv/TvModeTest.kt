@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
@@ -455,6 +456,22 @@ class TvModeTest {
     }
 
     private val area get() = (canvas.dragged as RectangleShape).rect
+
+    @Test
+    fun talkBackCanBrowseAndPlaceAndRemoveAnArea() {
+        open(removesAreas = true)
+        fun actions(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Previous image", "Next image", "Actions"), actions("tv-viewer").map { it.label })
+        action("Remove area")
+        assertEquals(LRect(170.0, 120.0, 60.0, 60.0), area)
+        val moves = actions("tv-area")
+        assertEquals(listOf("Move left", "Move right", "Move up", "Move down"), moves.map { it.label })
+        rule.runOnIdle { moves[1].action() }
+        assertEquals("the same step as the right arrow", LRect(185.0, 120.0, 60.0, 60.0), area)
+        rule.onNodeWithTag("tv-area").performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil { ui.dirty && !ui.busy }
+        assertEquals(1, inpainter.calls)
+    }
 
     @Test
     fun theArrowsPlaceAnAreaAndOkRemovesIt() {

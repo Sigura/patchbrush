@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
@@ -42,7 +44,7 @@ import kotlin.math.min
 @Composable
 fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier) {
     Column(modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.layers), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.layers), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         val document = canvas.image?.document
         if (document == null) {
             Text(stringResource(R.string.no_image), Modifier.padding(vertical = 16.dp))

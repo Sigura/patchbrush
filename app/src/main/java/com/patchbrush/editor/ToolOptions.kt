@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
@@ -49,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
@@ -266,7 +269,10 @@ internal fun ValueSlider(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge)
         Slider(
-            value, onChange, Modifier.weight(1f).sliderKeys(value, range, step = onStep, onChange = onChange).focusRing().semantics { contentDescription = name },
+            value, onChange, Modifier.weight(1f).sliderKeys(value, range, step = onStep, onChange = onChange).focusRing().semantics {
+                contentDescription = name
+                stateDescription = text
+            },
             valueRange = range, steps = steps,
         )
         Text(text, Modifier.padding(start = 8.dp).width(56.dp), style = MaterialTheme.typography.labelMedium)
@@ -280,8 +286,13 @@ private fun Toggle(label: Int, on: Boolean, onChange: (Boolean) -> Unit) =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> Choices(all: List<T>, selected: T, text: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        all.forEach { FilterChip(selected = it == selected, onClick = { onSelect(it) }, label = { Text(text(it)) }, modifier = Modifier.hand()) }
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach {
+            FilterChip(
+                selected = it == selected, onClick = { onSelect(it) }, label = { Text(text(it)) },
+                modifier = Modifier.hand().semantics { role = Role.RadioButton },
+            )
+        }
     }
 }
 

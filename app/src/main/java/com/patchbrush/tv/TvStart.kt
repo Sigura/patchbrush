@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -213,7 +215,7 @@ internal fun TileGrid(library: TvLibrary, sections: List<Section>, startAt: Any?
             for (section in sections) {
                 if (section.title != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
-                        Text(section.title, style = MaterialTheme.typography.titleLarge)
+                        Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }
                 }
                 items(section.tiles, key = { "${section.title} ${it.key}" }, contentType = { "tile" }) { tile ->

@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -169,6 +171,47 @@ class EditorShellTest {
         rule.onNodeWithContentDescription("Save").assertIsNotEnabled()
         rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Save as").assertIsNotEnabled()
+    }
+
+    private fun stateOf(node: androidx.compose.ui.test.SemanticsNodeInteraction) =
+        node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    @Test
+    fun aTalkBackTapOnCompareTurnsTheOriginalOnAndOff() {
+        show()
+        val compare = rule.onNodeWithContentDescription("Hold to compare")
+        compare.performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle { assertTrue(model.canvas.comparing) }
+        assertEquals("Showing the original", stateOf(compare))
+        compare.performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle { assertTrue(!model.canvas.comparing) }
+        assertEquals(null, stateOf(compare))
+    }
+
+    @Test
+    fun theCanvasTellsItsZoomAndZoomsWithoutGestures() {
+        show()
+        rule.waitForIdle()
+        zoomTo(1.0)
+        val canvas = rule.onNodeWithTag("canvas")
+        assertEquals("400 by 300 pixels, zoom 100%", stateOf(canvas))
+        val actions = canvas.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Zoom in", "Zoom out", "Fit the image", "Menu"), actions.map { it.label })
+        rule.runOnIdle { actions[0].action() }
+        assertEquals(ZOOM_STEP.toDouble(), model.canvas.view.scale, 1e-4)
+        assertEquals("400 by 300 pixels, zoom 115%", stateOf(canvas))
+    }
+
+    @Test
+    fun slidersSayTheirValueAndChoicesAreRadioButtons() {
+        layout = EditorLayout.EXTRA_LARGE
+        ui = ui.copy(settings = ToolSettings(sizeScreen = 24f, sizeImage = 40f, sizeMode = SizeMode.SCREEN))
+        show(Tool.BRUSH)
+        assertEquals("24 dp", stateOf(rule.onNodeWithContentDescription("Size")))
+        assertEquals("24 dp", stateOf(rule.onNodeWithContentDescription("Brush size")))
+        val choice = rule.onNodeWithText("On screen").fetchSemanticsNode().config
+        assertEquals(Role.RadioButton, choice[SemanticsProperties.Role])
+        assertEquals(true, choice[SemanticsProperties.Selected])
     }
 
     private fun zoomTo(scale: Double) {
