@@ -120,7 +120,41 @@ compose.desktop {
                 menuGroup = "Graphics"
                 appCategory = "graphics"
                 shortcut = true
+                // Lists the app under "Open with" in file managers. Matches the formats DesktopImages.kt reads.
+                fileAssociation("image/png", "png", "PNG image")
+                fileAssociation("image/jpeg", "jpg", "JPEG image")
+                fileAssociation("image/jpeg", "jpeg", "JPEG image")
+                fileAssociation("image/webp", "webp", "WebP image")
+                fileAssociation("image/bmp", "bmp", "BMP image")
+                fileAssociation("image/gif", "gif", "GIF image")
             }
+        }
+    }
+}
+
+// jpackage's launcher entry passes no file to the app, so "Open with" in a file manager started it without the image.
+// Compose gives jpackage no way to replace the entry: the package is unpacked and built again with it fixed.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    val output = destinationDir
+    doLast {
+        fun run(vararg command: String) {
+            if (ProcessBuilder(*command).inheritIO().start().waitFor() != 0) throw GradleException("${command.joinToString(" ")} failed")
+        }
+        for (deb in output.get().asFile.listFiles { f -> f.extension == "deb" }.orEmpty()) {
+            val tree = temporaryDir.resolve("deb").apply { deleteRecursively() }
+            run("dpkg-deb", "--raw-extract", deb.path, tree.path)
+            val entry = tree.resolve("opt").walk().single { it.isFile && it.extension == "desktop" }
+            entry.writeText(
+                entry.readLines().joinToString("\n", postfix = "\n") {
+                    when {
+                        it.startsWith("Exec=") -> "${it.substringBefore(" %")} %F"
+                        it.startsWith("Name=") -> "Name=Patchbrush\nGenericName=Image Editor"
+                        else -> it
+                    }
+                },
+            )
+            run("dpkg-deb", "--root-owner-group", "--build", tree.path, deb.path)
+            tree.deleteRecursively()
         }
     }
 }
