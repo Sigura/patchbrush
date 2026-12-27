@@ -1,6 +1,5 @@
 package com.patchbrush.editor
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -8,13 +7,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import core.brush.TipShape
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-
-val Context.toolSettingsData: DataStore<Preferences> by preferencesDataStore("tool_settings")
 
 /** `density` converts a brush size stored in pixels by earlier versions. */
 class ToolSettingsStore(private val data: DataStore<Preferences>, private val density: Float) : SettingsStore {

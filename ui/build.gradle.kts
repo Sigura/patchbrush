@@ -31,6 +31,7 @@ kotlin {
             implementation(compose.ui)
             api(compose.components.resources)
             api(libs.jetbrains.lifecycle.viewmodel)
+            api(libs.androidx.datastore.preferences.core)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

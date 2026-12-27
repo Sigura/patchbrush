@@ -1,7 +1,5 @@
 package com.patchbrush.editor
 
-import android.net.Uri
-import android.util.Log
 import core.document.DocumentBase
 import core.document.Journal
 import core.document.Step
@@ -26,15 +24,13 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
-private const val TAG = "Patchbrush"
-
-/** The folder of [RecoveryStore] in `noBackupFilesDir`. */
+/** The folder of [RecoveryStore] in Android's `noBackupFilesDir`. */
 const val RECOVERY_FOLDER = "recovery"
 private const val NEW = ".new"
 private const val MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000L
 
 /**
- * Unsaved work, so that it survives when Android ends the process. Each open image has a file of
+ * Unsaved work, so that it survives when the process ends. Each open image has a file of
  * its own. Above `limitBytes` a file holds the flattened image without the history.
  */
 class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L shl 20) : UnsavedWorkStore {
@@ -47,7 +43,7 @@ class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L s
     private val inUse = mutableSetOf<File>()
 
     /** The unsaved work on `uri` that no window has open, or an empty file. */
-    override suspend fun open(uri: Uri): Recovery = withContext(thread) {
+    override suspend fun open(uri: PlatformUri): Recovery = withContext(thread) {
         val old = System.currentTimeMillis() - MAX_AGE_MS
         val unused = synchronized(inUse) { dir.listFiles().orEmpty().filter { it !in inUse } }
         // A new file that the end of the process cut off is of no use.
@@ -59,11 +55,11 @@ class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L s
     }
 
     /** The image is gone, and with it what its steps belong to. */
-    override suspend fun forget(uri: Uri) = withContext(thread) {
+    override suspend fun forget(uri: PlatformUri) = withContext(thread) {
         synchronized(inUse) { dir.listFiles().orEmpty().filter { it !in inUse && it.name.startsWith(uri.key) } }.forEach { it.delete() }
     }
 
-    private val Uri.key: String
+    private val PlatformUri.key: String
         get() = MessageDigest.getInstance("SHA-256").digest(toString().toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
@@ -110,7 +106,7 @@ class Recovery(
             val size = DataInputStream(input)
             // With less memory than before the image was opened smaller, and the steps do not fit it.
             if (size.readInt() != openedWidth || size.readInt() != openedHeight) return false
-            document.replay(input, image.limits.surfaces(document.original.colorSpace))
+            document.replay(input, image.surfaces)
         } ?: return false
         image.savedMark = found.savedMark
         bytes = SIZE_BYTES + found.bytes
@@ -214,7 +210,7 @@ class Recovery(
     private fun dropStream() = try {
         out = null
     } catch (e: IOException) {
-        Log.w(TAG, "Could not close the file of the unsaved changes", e)
+        logWarning("Could not close the file of the unsaved changes", e)
     }
 
     /** Recovery must not stop the edit that it follows. The next change starts with a new base. */
@@ -224,7 +220,7 @@ class Recovery(
         try {
             copy()
         } catch (e: OutOfMemoryError) {
-            Log.w(TAG, "No memory to keep the unsaved changes", e)
+            logWarning("No memory to keep the unsaved changes", e)
             hasBase = false
         }
     }
@@ -234,7 +230,7 @@ class Recovery(
             try {
                 action()
             } catch (e: IOException) {
-                Log.w(TAG, "Could not keep the unsaved changes", e)
+                logWarning("Could not keep the unsaved changes", e)
                 hasBase = false
                 dropStream()
             }
