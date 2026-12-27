@@ -56,3 +56,9 @@ actual val hiddenPointerIcon: PointerIcon
         val context = LocalContext.current
         return remember(context) { PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL)) }
     }
+
+actual val grabPointerIcon: PointerIcon
+    @Composable get() {
+        val context = LocalContext.current
+        return remember(context) { PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_GRAB)) }
+    }

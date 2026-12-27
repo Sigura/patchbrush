@@ -83,6 +83,10 @@ fun Modifier.canvasGestures(
 expect val hiddenPointerIcon: PointerIcon
     @Composable get
 
+/** The pointer while it moves the image: a hand, where the platform has one. */
+expect val grabPointerIcon: PointerIcon
+    @Composable get
+
 /** Keeps `device` up to date with what the platform says about the pointer, and passes pen events to the front buffer. */
 expect fun Modifier.watchPointerDevice(device: PointerDevice, canvas: CanvasState): Modifier
 
@@ -242,11 +246,13 @@ private fun Modifier.canvasPointerInput(
                     event.changes.forEach { it.consume() }
                 }
                 canvas.touched = mode != Mode.IDLE
+                canvas.panning = mode == Mode.MOUSE_PAN
                 canvas.drawing = mode == Mode.TOOL && gesture.moved
             }
         } finally {
             if (mode == Mode.TOOL) tool.cancel()
             canvas.touched = false
+            canvas.panning = false
             canvas.drawing = false
         }
     }

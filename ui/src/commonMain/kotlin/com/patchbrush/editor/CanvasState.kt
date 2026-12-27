@@ -299,6 +299,9 @@ class CanvasState {
     /** A mouse moved over the canvas since the app was started. */
     var mouseSeen by mutableStateOf(false)
 
+    /** The middle button, Space + drag or a trackpad swipe is moving the image. */
+    var panning by mutableStateOf(false)
+
     /** A finger, pen or mouse is drawing or dragging on the image. */
     var drawing by mutableStateOf(false)
 

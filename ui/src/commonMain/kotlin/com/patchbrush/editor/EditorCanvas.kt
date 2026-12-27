@@ -109,6 +109,7 @@ fun EditorCanvas(
     val currentTool by rememberUpdatedState(tool)
     val penOnly by rememberUpdatedState(settings.penOnly)
     val hiddenIcon = hiddenPointerIcon
+    val grabIcon = grabPointerIcon
 
     canvas.density = LocalDensity.current.density
     canvas.handleReach = 24 * canvas.density
@@ -159,6 +160,7 @@ fun EditorCanvas(
             }
             .pointerHoverIcon(
                 when {
+                    canvas.panning || spaceHeld || tool == Tool.PAN -> grabIcon
                     picking || tool.selects -> PointerIcon.Crosshair
                     tool.hasBrushSize -> hiddenIcon
                     else -> PointerIcon.Default

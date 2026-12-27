@@ -24,3 +24,7 @@ private val blankCursor by lazy {
 
 actual val hiddenPointerIcon: PointerIcon
     @Composable get() = blankCursor
+
+// AWT has no open hand: this is the pointing one.
+actual val grabPointerIcon: PointerIcon
+    @Composable get() = PointerIcon.Hand
