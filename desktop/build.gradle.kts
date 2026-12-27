@@ -1,4 +1,15 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.awt.BasicStroke
+import java.awt.Color
+import java.awt.RenderingHints
+import java.awt.geom.Ellipse2D
+import java.awt.geom.Rectangle2D
+import java.awt.geom.RoundRectangle2D
+import java.awt.image.BufferedImage
+import java.net.URI
+import java.security.MessageDigest
+import javax.imageio.ImageIO
+import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -18,11 +29,119 @@ kotlin {
     }
 }
 
+val onnxRuntime: Configuration by configurations.creating
+
+/** The jars of `runtime` in one, with only the native library of `system`. */
+abstract class SystemJar @Inject constructor(archives: ArchiveOperations) : Jar() {
+    @get:InputFiles
+    abstract val runtime: ConfigurableFileCollection
+
+    @get:Input
+    abstract val system: Property<String>
+
+    init {
+        from(runtime.elements.map { files -> files.map { archives.zipTree(it.asFile) } })
+        val native = system.map { "ai/onnxruntime/native/$it/" }
+        exclude { it.path.startsWith("ai/onnxruntime/native/") && !it.path.startsWith(native.get()) }
+    }
+}
+
+// ONNX Runtime has its library for every system, 191 MB unpacked; the package is built for this machine.
+val onnxRuntimeJar = tasks.register<SystemJar>("onnxRuntimeJar") {
+    runtime.from(onnxRuntime)
+    system = "linux-" + if (System.getProperty("os.arch") == "aarch64") "aarch64" else "x64"
+    archiveFileName = "onnxruntime-linux.jar"
+    destinationDirectory = layout.buildDirectory.dir("onnxruntime")
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    // Dispatchers.Main on the desktop, which the editor model runs on.
+    implementation(libs.kotlinx.coroutines.swing)
+    // Runs MI-GAN, which LiteRT cannot do on the desktop.
+    onnxRuntime(libs.onnxruntime)
+    implementation(files(onnxRuntimeJar))
+    testImplementation(libs.junit)
+}
+
+// The same as in :migan, for a file that goes into the resources.
+abstract class DownloadModel : DefaultTask() {
+    @get:Input
+    abstract val url: Property<String>
+
+    @get:Input
+    abstract val sha256: Property<String>
+
+    @get:Input
+    abstract val fileName: Property<String>
+
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun download() {
+        val bytes = URI(url.get()).toURL().openConnection().run {
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            getInputStream().use { it.readBytes() }
+        }
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        if (actual != sha256.get()) throw GradleException("${url.get()} has SHA-256 $actual instead of ${sha256.get()}")
+        folder.get().file(fileName.get()).asFile.writeBytes(bytes)
+    }
+}
+
+// The generator of the official migan_pipeline_v2.onnx, without the steps around it, which core does.
+val downloadModel = tasks.register<DownloadModel>("downloadModel") {
+    description = "Downloads the MI-GAN model (MIT licence)."
+    url = "https://huggingface.co/FreeHugsForRobots/ps-inpaint-migan/resolve/42eef60d02d0736f0edf7574ebbeba6802d9f533/migan-512-generator.onnx"
+    sha256 = "40b78086443a1104b6aa47b19f91fd8679857ae1583e3730d72d6298f1a232f6"
+    fileName = "migan.onnx"
+    folder = layout.buildDirectory.dir("generated/model")
+}
+
+/** The launcher icon of the Android app on a rounded square, for the package and the window. */
+abstract class AppIcon : DefaultTask() {
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun draw() {
+        val size = 512
+        val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+        val g = image.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
+        // The `brand` colour of app/src/main/res/values/colors.xml.
+        g.color = Color(0x2D, 0x5B, 0x8A)
+        val inset = 16.0
+        g.fill(RoundRectangle2D.Double(inset, inset, size - 2 * inset, size - 2 * inset, 192.0, 192.0))
+        // ic_launcher_foreground.xml draws in 108 units, of which a launcher shows the middle 72.
+        val unit = (size - 2 * inset) / 72
+        fun at(v: Double) = inset + (v - 18) * unit
+        g.color = Color.WHITE
+        g.stroke = BasicStroke((4 * unit).toFloat())
+        g.draw(Rectangle2D.Double(at(36.0), at(36.0), 36 * unit, 36 * unit))
+        g.fill(Ellipse2D.Double(at(44.0), at(44.0), 20 * unit, 20 * unit))
+        g.dispose()
+        ImageIO.write(image, "png", folder.get().file("patchbrush.png").asFile)
+    }
+}
+
+val appIcon = tasks.register<AppIcon>("appIcon") {
+    folder = layout.buildDirectory.dir("generated/icon")
+}
+
+sourceSets.main {
+    resources.srcDir(downloadModel)
+    resources.srcDir(appIcon)
+}
+
+tasks.test {
+    System.getProperty("screenshotDir")?.let { systemProperty("screenshotDir", it) }
 }
 
 compose.desktop {
@@ -42,7 +161,42 @@ compose.desktop {
                 menuGroup = "Graphics"
                 appCategory = "graphics"
                 shortcut = true
+                iconFile.set(appIcon.flatMap { it.folder.file("patchbrush.png") })
+                // Lists the app under "Open with" in file managers. Matches the formats DesktopImages.kt reads.
+                fileAssociation("image/png", "png", "PNG image")
+                fileAssociation("image/jpeg", "jpg", "JPEG image")
+                fileAssociation("image/jpeg", "jpeg", "JPEG image")
+                fileAssociation("image/webp", "webp", "WebP image")
+                fileAssociation("image/bmp", "bmp", "BMP image")
+                fileAssociation("image/gif", "gif", "GIF image")
             }
+        }
+    }
+}
+
+// jpackage's launcher entry passes no file to the app, so "Open with" in a file manager started it without the image.
+// Compose gives jpackage no way to replace the entry: the package is unpacked and built again with it fixed.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    val output = destinationDir
+    doLast {
+        fun run(vararg command: String) {
+            if (ProcessBuilder(*command).inheritIO().start().waitFor() != 0) throw GradleException("${command.joinToString(" ")} failed")
+        }
+        for (deb in output.get().asFile.listFiles { f -> f.extension == "deb" }.orEmpty()) {
+            val tree = temporaryDir.resolve("deb").apply { deleteRecursively() }
+            run("dpkg-deb", "--raw-extract", deb.path, tree.path)
+            val entry = tree.resolve("opt").walk().single { it.isFile && it.extension == "desktop" }
+            entry.writeText(
+                entry.readLines().joinToString("\n", postfix = "\n") {
+                    when {
+                        it.startsWith("Exec=") -> "${it.substringBefore(" %")} %F"
+                        it.startsWith("Name=") -> "Name=Patchbrush\nGenericName=Image Editor"
+                        else -> it
+                    }
+                },
+            )
+            run("dpkg-deb", "--root-owner-group", "--build", tree.path, deb.path)
+            tree.deleteRecursively()
         }
     }
 }

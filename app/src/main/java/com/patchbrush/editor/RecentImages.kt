@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-class RecentImage(val uri: Uri, val name: String)
 
 /**
  * The images last opened from the Photo Picker or Files. Patchbrush keeps the access the picker gave, so it needs no

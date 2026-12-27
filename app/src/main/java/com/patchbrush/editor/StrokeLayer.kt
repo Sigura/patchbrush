@@ -38,8 +38,6 @@ import core.LRect
 import core.Point
 import core.brush.strokeBounds
 import core.document.Layer
-import core.intersect
-import core.layer.intersectRect
 import core.layer.unionRect
 import core.view.ViewTransform
 import core.view.surfacePart
@@ -72,24 +70,12 @@ interface FrontBuffer {
 /** Screen pixels from the newest position of the pen, and its pressure there. */
 class Ahead(val dx: Float, val dy: Float, val pressure: Float)
 
-/** Measures how long the stroke takes from the pen event to the screen. Only a debug activity sets one. */
-interface StrokeTiming {
-    /** False draws all strokes the way devices without a front buffer do. */
-    val usesLayer: Boolean
-
-    /** The window is about to draw what the event of `inputTime` has changed. */
-    fun onWindow(inputTime: Long)
-
-    /** The front buffer has drawn it. */
-    fun onLayer(inputTime: Long)
-}
-
 /**
  * Shows the stroke of a pen before the window does. Meanwhile the window is not drawn again, which for
  * a large photo would copy all of it to the graphics memory. When the pen is lifted, the window draws
  * the result and the layer is emptied.
  */
-class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffer) {
+class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffer) : PenLayer, MotionRecorder {
     private class Drawing(val stroke: LayerStroke, val inputTime: Long, val draw: (NativeCanvas) -> Unit)
 
     private val waiting = ConcurrentLinkedQueue<Drawing>()
@@ -107,14 +93,14 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
     var drawnInputTime = 0L
         private set
 
-    val isDrawing get() = running > 0 && newest?.isShown == true
+    override val isDrawing get() = running > 0 && newest?.isShown == true
 
-    fun record(event: MotionEvent) {
+    override fun record(event: MotionEvent) {
         if (canvas.timing?.usesLayer != false) front.record(event)
     }
 
     /** Null when the window has to show the stroke. */
-    fun start(): LayerStroke? {
+    override fun start(): LayerStroke? {
         val image = canvas.image ?: return null
         if (!front.isReady || canvas.comparing || canvas.timing?.usesLayer == false) return null
         running++
@@ -142,8 +128,8 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
     }
 
-    inner class LayerStroke(private val image: EditorImage, private val view: ViewTransform) {
-        var isShown by mutableStateOf(true)
+    inner class LayerStroke(private val image: EditorImage, private val view: ViewTransform) : PenStroke {
+        override var isShown by mutableStateOf(true)
             internal set
         private var ended = false
 
@@ -155,7 +141,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         private var drawnAhead: LRect? = null
 
         /** Shows the pixels that the document has now in `area`. Nothing may write to them meanwhile. */
-        fun paint(layers: List<Layer<ImageSurface>>, area: IntRect, inputTime: Long) {
+        override fun paint(layers: List<Layer<ImageSurface>>, area: IntRect, inputTime: Long) {
             if (!isShown) return
             // Smoothing spreads a change by a pixel.
             val shown = documentView.screenArea(LRect(area.x.toDouble(), area.y.toDouble(), area.w.toDouble(), area.h.toDouble()), margin = 1)
@@ -188,7 +174,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
 
         /** Shows what is new in the mask, with the end where the pen is expected next. */
-        fun mask(stroke: HealStroke, color: Int, inputTime: Long) {
+        override fun mask(stroke: HealStroke, color: Int, inputTime: Long) {
             if (!isShown) return
             val points = stroke.points.toMutableList()
             val radii = (stroke.shares?.map { it * stroke.diameter / 2 } ?: points.map { stroke.diameter / 2 }).toMutableList()
@@ -220,12 +206,12 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
 
         /** Brings what was added to the screen. Call it on the main thread. */
-        fun show() {
+        override fun show() {
             if (isShown) front.render()
         }
 
         /** Call it once the window has been told to show the result, or that there is none. */
-        fun end() {
+        override fun end() {
             if (ended) return
             ended = true
             if (!isShown) return
@@ -328,6 +314,3 @@ private class LowLatencyFront(private val view: LowLatencyCanvasView) : FrontBuf
         return ahead
     }
 }
-
-fun MotionEvent.penIndex(): Int? =
-    (0 until pointerCount).firstOrNull { getToolType(it) == MotionEvent.TOOL_TYPE_STYLUS || getToolType(it) == MotionEvent.TOOL_TYPE_ERASER }

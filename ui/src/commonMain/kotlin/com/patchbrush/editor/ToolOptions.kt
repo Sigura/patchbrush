@@ -1,6 +1,5 @@
 package com.patchbrush.editor
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +53,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import core.brush.TipShape
+import core.brush.argbOf
+import core.brush.hsvOf
 import core.document.Turn
 import core.layer.cropResult
 import core.mask.MaskOp
@@ -69,7 +70,8 @@ private val COLORS = listOf(
 /** The options of `tool`, as a column that the caller makes scrollable. Those that are seldom changed wait under "More settings". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier) {
+fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (ToolSettings) -> Unit, modifier: Modifier = Modifier, neuralFill: Boolean = false) {
+    val neural = neuralFill && s.fillEngine == FillEngine.NEURAL
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tool.hasBrushSize) {
             val unit = if (s.sizeMode == SizeMode.SCREEN) Res.string.value_dp else Res.string.value_px
@@ -111,8 +113,16 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
             }
             Tool.HEAL -> {
                 Percent(Res.string.option_heal_strength, s.healStrength, 0.05f) { onChange(s.copy(healStrength = it)) }
-                Labelled(Res.string.option_search_area) {
-                    Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                if (neuralFill) {
+                    Labelled(Res.string.option_engine) {
+                        Choices(FillEngine.entries, s.fillEngine, { stringResource(it.label) }) { onChange(s.copy(fillEngine = it)) }
+                    }
+                }
+                // The model sees a square of its own and compares no patches.
+                if (!neural) {
+                    Labelled(Res.string.option_search_area) {
+                        Choices(SearchArea.entries, s.searchArea, { stringResource(it.label) }) { onChange(s.copy(searchArea = it)) }
+                    }
                 }
             }
             Tool.PAN, Tool.MOVE -> Text(stringResource(Res.string.no_options))
@@ -146,10 +156,12 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
         }
         if (tool == Tool.CLONE) Toggle(Res.string.option_sample_merged, s.cloneMerged) { onChange(s.copy(cloneMerged = it)) }
         if (tool == Tool.HEAL) {
-            ValueSlider(
-                Res.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
-                stringResource(Res.string.value_px, s.patchRadius), steps = 5,
-            ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+            if (!neural) {
+                ValueSlider(
+                    Res.string.option_detail_size, s.patchRadius.toFloat(), PATCH_RADII,
+                    stringResource(Res.string.value_px, s.patchRadius), steps = 5,
+                ) { onChange(s.copy(patchRadius = it.roundToInt())) }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Toggle(Res.string.option_auto_apply, s.autoApply) { onChange(s.copy(autoApply = it)) }
                 Toggle(Res.string.option_show_mask, s.showMask) { onChange(s.copy(showMask = it)) }
@@ -219,7 +231,7 @@ private fun TurnButton(icon: ImageVector, label: StringResource, enabled: Boolea
     TipIconButton(icon, stringResource(label), modifier, enabled, onClick = onClick)
 
 @Composable
-internal fun ActionButton(label: StringResource, enabled: Boolean, onClick: () -> Unit) =
+fun ActionButton(label: StringResource, enabled: Boolean, onClick: () -> Unit) =
     TextButton(onClick, Modifier.hand(), enabled = enabled) { Text(stringResource(label)) }
 
 @Composable
@@ -256,7 +268,7 @@ private fun Percent(label: StringResource, value: Float, min: Float, onChange: (
     ValueSlider(label, value, min..1f, stringResource(Res.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
 
 @Composable
-internal fun ValueSlider(
+fun ValueSlider(
     label: StringResource,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -298,8 +310,8 @@ private fun <T> Choices(all: List<T>, selected: T, text: @Composable (T) -> Stri
 
 @Composable
 private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
-    var hsv by remember { mutableStateOf(FloatArray(3).also { AndroidColor.colorToHSV(color, it) }) }
-    val chosen = AndroidColor.HSVToColor(hsv)
+    var hsv by remember { mutableStateOf(hsvOf(color)) }
+    val chosen = argbOf(hsv)
     fun with(i: Int, value: Float) = hsv.copyOf().also { it[i] = value }
     AlertDialog(
         onDismissRequest = onClose,
@@ -319,7 +331,7 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
 
 /** Each button can be hidden and moved; changes apply at once. */
 @Composable
-internal fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
+fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(Res.string.edit_toolbar)) },

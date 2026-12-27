@@ -1,8 +1,5 @@
 package com.patchbrush.editor
 
-import android.graphics.Bitmap
-import android.graphics.Canvas as NativeCanvas
-import android.os.Bundle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,39 +7,107 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntSize
 import core.LRect
+import core.document.Layer
+import core.IntRect
 import core.Point
 import core.document.EditDocument
+import core.document.PixelSurface
 import core.document.SizeLimit
+import core.document.SurfaceFactory
+import core.document.TiledSurface
+import core.document.TiledSurfaces
 import core.document.placedPixels
+import core.inpaint.FillRegion
+import core.inpaint.Stroke
+import core.inpaint.strokeRegions
 import core.mask.floodFill
 import core.mask.maskOutline
 import core.mask.polygonMask
 import core.mask.rectMask
 import core.view.ViewBounds
 import core.view.ViewTransform
+import kotlin.concurrent.Volatile
 import kotlin.math.floor
 import kotlin.math.roundToInt
+
+/** The pixels of one tile: an Android bitmap, or a Skia bitmap on the desktop. */
+interface PlatformSurface : PixelSurface {
+    /** Makes surfaces of the same kind and colour space, so layers can exchange raw bytes. */
+    val kind: SurfaceFactory<PlatformSurface>
+
+    /** Replaces the pixels under `from`, placed with its top left corner at `x`, `y` of this surface. */
+    fun copyFrom(from: PlatformSurface, x: Int, y: Int)
+}
+
+/** The pixels of a layer: one surface, or several side by side when the platform could not draw one. */
+typealias ImageSurface = TiledSurface<PlatformSurface>
+
+/** Where a file is: Android's `Uri`, or a [DesktopFile] on the desktop. */
+expect abstract class PlatformUri {
+    abstract override fun toString(): String
+}
+
+/** Draws the whole surface in its own pixels; `scale` is the size of one of them on the screen. */
+expect fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Boolean = true)
+
+/** Where an image came from. */
+interface ImageOrigin {
+    val uri: PlatformUri
+    val name: String
+    val mimeType: String?
+
+    /** The app may replace the file. */
+    var writable: Boolean
+
+    /** Saving over the original writes here. */
+    val target: PlatformUri get() = uri
+
+    /** The platform can ask the user to allow replacing the file. */
+    val mayAsk: Boolean get() = false
+}
+
+/** The name of the file at `uri`, where it has one. */
+expect val PlatformUri.fileName: String?
+
+/** Prepares drawing at any zoom. Slow for a new surface, so call it off the main thread. */
+expect fun ImageSurface.reduce()
+
+/** The three colour channels of an opaque sRGB colour as stored in this image. */
+expect fun ImageSurface.components(argb: Int): IntArray
+
+/** The average sRGB colour of a square of the active layer; null when it is transparent there. */
+expect fun EditorImage.colorAt(p: Point, size: Int): Int?
+
+/** Android refuses to draw bitmaps over 100 MB, which is 25 million pixels at 4 bytes each. */
+const val MAX_PIXELS = 25_000_000L
+
+/** The longest side of one surface that the platform can draw. */
+expect fun maxBitmapSide(): Int
+
+/** The most memory the Java heap may take. */
+expect fun heapBytes(): Long
+
+/** `bitmap` is for one surface that can be drawn, `pixels` for a whole image made of them. */
+class ImageLimits(val bitmap: SizeLimit = SizeLimit(maxBitmapSide(), MAX_PIXELS), val pixels: Long = bitmap.pixels)
 
 /** `openedWidth` and `openedHeight` are the real size of the file; `document` can be smaller. */
 class EditorImage(
     background: ImageSurface,
     private val openedWidth: Int,
     private val openedHeight: Int,
-    val source: ImageSource? = null,
+    val source: ImageOrigin? = null,
     val limits: ImageLimits = ImageLimits(),
     /** The photo had a gain map, which an edit removes. */
     val isUltraHdr: Boolean = false,
 ) {
-    constructor(background: Bitmap, openedWidth: Int, openedHeight: Int, source: ImageSource? = null, limits: ImageLimits = ImageLimits()) :
-        this(ImageSurface(BitmapSurface(background)), openedWidth, openedHeight, source, limits, background.isUltraHdr)
-
-    private val surfaces = limits.surfaces(background.colorSpace)
+    val surfaces = TiledSurfaces(background.tiles[0].surface.kind, limits.bitmap)
 
     /** The background layer has no name: the UI shows a translated one. */
     val document = EditDocument(
-        background, "", surfaces, Runtime.getRuntime().maxMemory() / 4, SizeLimit(Int.MAX_VALUE, limits.pixels),
+        background, "", surfaces, heapBytes() / 4, SizeLimit(Int.MAX_VALUE, limits.pixels),
     )
 
     private val openedAs = document.width to document.height
@@ -60,8 +125,7 @@ class EditorImage(
     /** The pixels of another image in the form the layers of this one have. */
     fun surfaceOf(other: ImageSurface): ImageSurface = surfaces.create(other.width, other.height).also {
         for (to in it.tiles) for (from in other.tiles) {
-            NativeCanvas(to.surface.bitmap)
-                .drawBitmap(from.surface.bitmap, (from.area.x - to.area.x).toFloat(), (from.area.y - to.area.y).toFloat(), null)
+            to.surface.copyFrom(from.surface, from.area.x - to.area.x, from.area.y - to.area.y)
         }
     }
 
@@ -71,7 +135,7 @@ class EditorImage(
 }
 
 /** A painted path in image coordinates. With `varies`, each point has its own share of the diameter. */
-class HealStroke(val diameter: Double, varies: Boolean = false, val layer: StrokeLayer.LayerStroke? = null) {
+class HealStroke(val diameter: Double, varies: Boolean = false, val layer: PenStroke? = null) {
     val points = mutableStateListOf<Point>()
     val shares = if (varies) mutableStateListOf<Double>() else null
 
@@ -131,6 +195,48 @@ data class WandShape(val at: Point, val tolerance: Int) : SelectionShape {
         return floodFill(document.width, document.height, floor(at.x * k).toInt(), floor(at.y * k).toInt(), tolerance) { placedPixels(layer, it) }
     }
 }
+
+/** A pen stroke that a front buffer shows before the canvas does, on devices that have one. */
+interface PenStroke {
+    /** The front buffer has shown some of it. */
+    val isShown: Boolean
+
+    /** Shows `area` of the document, which the stroke has just changed, in the front buffer. */
+    fun paint(layers: List<Layer<ImageSurface>>, area: IntRect, inputTime: Long)
+
+    /** Shows the Heal mask of `stroke` in `color`. */
+    fun mask(stroke: HealStroke, color: Int, inputTime: Long)
+
+    /** Puts what was painted on the screen. */
+    fun show()
+
+    /** The stroke is in the document, so the front buffer can let the canvas show it. */
+    fun end()
+}
+
+/** Shows the strokes of a pen before the window does. */
+interface PenLayer {
+    /** A pen stroke is on it. */
+    val isDrawing: Boolean
+
+    /** Null when the stroke has to be drawn the normal way. */
+    fun start(): PenStroke?
+}
+
+/** Measures how long the stroke takes from the pen event to the screen. Only a debug activity sets one. */
+interface StrokeTiming {
+    /** False draws all strokes the way devices without a front buffer do. */
+    val usesLayer: Boolean
+
+    /** The window is about to draw what the event of `inputTime` has changed. */
+    fun onWindow(inputTime: Long)
+
+    /** The front buffer has drawn it. */
+    fun onLayer(inputTime: Long)
+}
+
+/** The zoom and position of the canvas, kept while the window is recreated. */
+data class ViewState(val fitted: Boolean, val view: ViewTransform, val size: IntSize)
 
 /** How much one wheel step or key press zooms. */
 const val ZOOM_STEP = 1.15f
@@ -193,6 +299,9 @@ class CanvasState {
     /** A mouse moved over the canvas since the app was started. */
     var mouseSeen by mutableStateOf(false)
 
+    /** The middle button, Space + drag or a trackpad swipe is moving the image. */
+    var panning by mutableStateOf(false)
+
     /** A finger, pen or mouse is drawing or dragging on the image. */
     var drawing by mutableStateOf(false)
 
@@ -203,7 +312,7 @@ class CanvasState {
     var penDown = false
 
     /** Shows the stroke of a pen early. Null until a pen was seen, and on devices that cannot do it. */
-    var layer: StrokeLayer? = null
+    var layer: PenLayer? = null
     var timing: StrokeTiming? = null
 
     /** When the newest touch event happened, by the uptime clock. */
@@ -231,8 +340,8 @@ class CanvasState {
         return ViewBounds(i.width.toDouble(), i.height.toDouble(), size.width.toDouble(), size.height.toDouble())
     }
 
-    /** `saved` is a view stored by [saveView] for the same image. */
-    fun show(image: EditorImage, saved: Bundle? = null) {
+    /** `saved` is a view stored by [viewState] for the same image. */
+    fun show(image: EditorImage, saved: ViewState? = null) {
         this.image = image
         geometry = image.document.geometry
         crop = null
@@ -250,9 +359,9 @@ class CanvasState {
             return
         }
         val current = size
-        fitted = saved.getBoolean("fitted")
-        view = ViewTransform(saved.getDouble("scale"), saved.getDouble("tx"), saved.getDouble("ty"))
-        size = IntSize(saved.getInt("w"), saved.getInt("h"))
+        fitted = saved.fitted
+        view = saved.view
+        size = saved.size
         if (current != IntSize.Zero) resize(current)
     }
 
@@ -280,14 +389,7 @@ class CanvasState {
         bounds(this.size)?.let { view = it.fit }
     }
 
-    fun saveView() = Bundle().apply {
-        putBoolean("fitted", fitted)
-        putDouble("scale", view.scale)
-        putDouble("tx", view.tx)
-        putDouble("ty", view.ty)
-        putInt("w", size.width)
-        putInt("h", size.height)
-    }
+    fun viewState() = ViewState(fitted, view, size)
 
     fun resize(newSize: IntSize) {
         if (newSize.width == 0 || newSize.height == 0) return
@@ -344,3 +446,29 @@ class CanvasState {
         const val KEEP_VISIBLE = 96.0
     }
 }
+
+enum class ImageFormat(val mimeType: String, val extension: String) {
+    PNG("image/png", "png"),
+    JPEG("image/jpeg", "jpg"),
+    WEBP("image/webp", "webp"),
+}
+
+/** Formats the app cannot write, such as HEIC, become JPEG, or PNG when they have transparency. */
+val EditorImage.format: ImageFormat
+    get() = ImageFormat.entries.find { it.mimeType == source?.mimeType }
+        ?: if (document.isOpaque) ImageFormat.JPEG else ImageFormat.PNG
+
+val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeType == format.mimeType
+
+/** False when saving would replace the file with another format or with a smaller image. */
+val EditorImage.canReplaceSource: Boolean get() = keepsFormat && source?.writable == true
+
+/** What to fill in the active layer, whose box is `box`, for strokes painted in image coordinates. */
+fun EditorImage.regionsOf(strokes: List<Stroke>, box: IntRect, marginFactor: Double): List<FillRegion> {
+    val k = document.width.toDouble() / width
+    val scaled = strokes.map { s -> Stroke(s.points.map { Point(it.x * k - box.x, it.y * k - box.y) }, s.diameter * k, s.shares) }
+    return strokeRegions(scaled, box.w, box.h, marginFactor)
+}
+
+/** Like [canReplaceSource], once the user has allowed it. */
+val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && source?.mayAsk == true

@@ -1,6 +1,5 @@
 package com.patchbrush.editor
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -8,20 +7,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import core.brush.TipShape
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-val Context.toolSettingsData: DataStore<Preferences> by preferencesDataStore("tool_settings")
-
 /** `density` converts a brush size stored in pixels by earlier versions. */
-class ToolSettingsStore(private val data: DataStore<Preferences>, private val density: Float) {
+class ToolSettingsStore(private val data: DataStore<Preferences>, private val density: Float) : SettingsStore {
     /** Changes whenever any window saves. */
-    val settings: Flow<ToolSettings> = data.data.map(::read)
+    override val settings: Flow<ToolSettings> = data.data.map(::read)
 
-    suspend fun load(): ToolSettings = settings.first()
+    override suspend fun load(): ToolSettings = settings.first()
 
     private fun read(p: Preferences): ToolSettings {
         val d = ToolSettings()
@@ -49,6 +45,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             cropRatio = CropRatio.entries.find { it.name == p[CROP_RATIO] } ?: d.cropRatio,
             cropSnap = p[CROP_SNAP] ?: d.cropSnap,
             searchArea = SearchArea.entries.find { it.name == p[SEARCH_AREA] } ?: d.searchArea,
+            fillEngine = FillEngine.entries.find { it.name == p[FILL_ENGINE] } ?: d.fillEngine,
             patchRadius = p[PATCH_RADIUS] ?: d.patchRadius,
             healStrength = p[HEAL_STRENGTH] ?: d.healStrength,
             autoApply = p[AUTO_APPLY] ?: d.autoApply,
@@ -64,7 +61,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         )
     }
 
-    suspend fun save(s: ToolSettings) {
+    override suspend fun save(s: ToolSettings) {
         data.edit {
             it[SIZE_SCREEN_DP] = s.sizeScreen
             it[SIZE_IMAGE] = s.sizeImage
@@ -89,6 +86,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
             it[CROP_RATIO] = s.cropRatio.name
             it[CROP_SNAP] = s.cropSnap
             it[SEARCH_AREA] = s.searchArea.name
+            it[FILL_ENGINE] = s.fillEngine.name
             it[PATCH_RADIUS] = s.patchRadius
             it[HEAL_STRENGTH] = s.healStrength
             it[AUTO_APPLY] = s.autoApply
@@ -130,6 +128,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         val CROP_RATIO = stringPreferencesKey("crop_ratio")
         val CROP_SNAP = intPreferencesKey("crop_snap")
         val SEARCH_AREA = stringPreferencesKey("search_area")
+        val FILL_ENGINE = stringPreferencesKey("fill_engine")
         val PATCH_RADIUS = intPreferencesKey("patch_radius")
         val HEAL_STRENGTH = floatPreferencesKey("heal_strength")
         val AUTO_APPLY = booleanPreferencesKey("auto_apply")

@@ -12,6 +12,7 @@ import com.patchbrush.editor.BitmapSurface
 import com.patchbrush.editor.ImageLimits
 import com.patchbrush.editor.ImageSurface
 import com.patchbrush.editor.ToolSettings
+import com.patchbrush.editor.bitmap
 import com.patchbrush.editor.loadImage
 import com.patchbrush.editor.toBitmap
 import core.IntRect
@@ -179,7 +180,7 @@ private suspend fun measure(block: suspend () -> Unit): Measured = coroutineScop
 
 private fun ImageSurface.recycle() = tiles.forEach { tile ->
     tile.surface.bitmap.recycle()
-    tile.surface.reduced.forEach { it.recycle() }
+    (tile.surface as BitmapSurface).reduced.forEach { it.recycle() }
 }
 
 private fun whitePixels(mask: ImageSurface): ByteArray {

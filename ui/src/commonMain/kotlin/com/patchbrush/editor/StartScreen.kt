@@ -1,6 +1,5 @@
 package com.patchbrush.editor
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -84,14 +83,14 @@ private fun Label(icon: ImageVector, text: StringResource) {
 @Composable
 private fun RecentTile(image: RecentImage, actions: EditorActions) {
     val size = with(LocalDensity.current) { TILE.roundToPx() }
-    val thumbnail by produceState<Bitmap?>(null, image.uri) { value = actions.recentThumbnail(image.uri, size) }
+    val thumbnail by produceState<ImageBitmap?>(null, image.uri) { value = actions.recentThumbnail(image.uri, size) }
     Column(
         Modifier.size(TILE, TILE + 24.dp).clip(RoundedCornerShape(8.dp)).hand().clickable { actions.openRecent(image.uri) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(Modifier.size(TILE), shape = RoundedCornerShape(8.dp), tonalElevation = 2.dp) {
             Box(contentAlignment = Alignment.Center) {
-                thumbnail?.let { Image(it.asImageBitmap(), null, Modifier.size(TILE), contentScale = ContentScale.Crop) }
+                thumbnail?.let { Image(it, null, Modifier.size(TILE), contentScale = ContentScale.Crop) }
             }
         }
         Text(image.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)

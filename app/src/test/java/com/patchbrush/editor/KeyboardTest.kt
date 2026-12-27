@@ -90,7 +90,9 @@ class KeyboardTest {
     private var saves = 0
     private var newWindows = 0
 
-    private fun show(tool: Tool, openInNewWindow: (() -> Unit)? = null) {
+    private fun show(
+        tool: Tool, openInNewWindow: (() -> Unit)? = null, openImage: () -> Unit = {}, exit: () -> Unit = {}, quit: (() -> Unit)? = null,
+    ) {
         waitUntil { ui.settings.tolerance == 50 }
         canvas.show(image)
         model.selectTool(tool)
@@ -103,6 +105,7 @@ class KeyboardTest {
                         openInNewWindow = openInNewWindow, save = { saves++ }, cancelFill = model::cancelFill, fillSelection = model::fillSelection, deselect = model::deselect,
                         clearSelection = model::clearSelection, invertSelection = model::invertSelection, selectAll = model::selectAll,
                         applyCrop = model::applyCrop, cancelCrop = model::resetCrop, nudgeLayer = model::nudgeLayer, endNudge = model::endNudge,
+                        openImage = openImage, exit = exit, quit = quit,
                     ))
                 }
             }
@@ -375,10 +378,56 @@ class KeyboardTest {
     }
 
     @Test
+    fun plusMinusAndOneZoomWithoutCtrl() {
+        show(Tool.PAN)
+        press(Key.One)
+        assertEquals(1.0, canvas.view.scale, 1e-6)
+        press(Key.Equals)
+        assertEquals(1.15, canvas.view.scale, 1e-6)
+        press(Key.Minus)
+        assertEquals(1.0, canvas.view.scale, 1e-6)
+    }
+
+    @Test
+    fun f11TurnsFullScreenOnAndOffAndEscLeavesIt() {
+        show(Tool.PAN)
+        press(Key.F11)
+        assertTrue(canvas.fullScreen)
+        press(Key.F11)
+        assertFalse(canvas.fullScreen)
+        press(Key.F11)
+        press(Key.Escape)
+        assertFalse(canvas.fullScreen)
+    }
+
+    @Test
+    fun ctrlOOpensAndCtrlWAndCtrlQDoNothingWithoutWindows() {
+        var opened = 0
+        var exits = 0
+        show(Tool.PAN, openImage = { opened++ }, exit = { exits++ })
+        press(Key.O, Key.CtrlLeft)
+        assertEquals(1, opened)
+        press(Key.W, Key.CtrlLeft)
+        press(Key.Q, Key.CtrlLeft)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    fun ctrlWClosesTheWindowAndCtrlQQuitsWhereTheAppHasWindows() {
+        var exits = 0
+        var quits = 0
+        show(Tool.PAN, exit = { exits++ }, quit = { quits++ })
+        press(Key.W, Key.CtrlLeft)
+        assertEquals(1, exits)
+        press(Key.Q, Key.CtrlLeft)
+        assertEquals(1, quits)
+    }
+
+    @Test
     fun lettersTypedIntoATextFieldAreNoShortcuts() {
         var text by mutableStateOf("")
         var selected: Tool? = null
-        val keys = ShortcutKeys(ui, canvas, model, EditorActions(selectTool = { selected = it }), canvasFocused = false, {}, {})
+        val keys = ShortcutKeys(ui, canvas, model, EditorActions(selectTool = { selected = it }), canvasFocused = false, {}, { it() }, {})
         rule.setContent {
             Box(Modifier.onKeyEvent(keys::onKey)) { BasicTextField(text, { text = it }, Modifier.testTag("field")) }
         }
@@ -485,7 +534,9 @@ class KeyboardTest {
         val groups = mutableListOf<KeyboardShortcutGroup>()
         Robolectric.buildActivity(MainActivity::class.java).setup().use { it.get().onProvideKeyboardShortcuts(groups, null, 0) }
         assertEquals(listOf("Tools", "Edit", "View"), groups.map { it.label.toString() })
-        assertEquals(Shortcut.entries.sumOf { it.chords.size }, groups.sumOf { it.items.size })
+        // A phone has no windows of the app's own to close or quit.
+        val listed = Shortcut.entries - Shortcut.CLOSE_WINDOW - Shortcut.QUIT
+        assertEquals(listed.sumOf { it.chords.size }, groups.sumOf { it.items.size })
         val undo = groups.flatMap { it.items }.single { it.label == "Undo" }
         assertEquals('z', undo.baseCharacter)
         assertEquals(KeyEvent.META_CTRL_ON, undo.modifiers)

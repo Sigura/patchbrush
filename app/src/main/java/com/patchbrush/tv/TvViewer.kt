@@ -73,6 +73,7 @@ import com.patchbrush.editor.Tool
 import com.patchbrush.editor.UnsavedDialog
 import com.patchbrush.editor.cancel
 import com.patchbrush.editor.cropChanges
+import com.patchbrush.editor.file
 import com.patchbrush.editor.filling
 import com.patchbrush.editor.isGalleryItem
 import com.patchbrush.editor.review_actions
@@ -190,7 +191,7 @@ fun TvViewer(
     val focus = remember { FocusRequester() }
 
     // The canvas keeps the image before this one until this one is loaded.
-    val isLoaded = canvas.image?.source?.uri == uri
+    val isLoaded = canvas.image?.file?.uri == uri
     val ready = isLoaded && !ui.busy && !ui.saving
     val index = images.indexOfFirst { it.uri == uri }
 

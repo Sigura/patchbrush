@@ -1,16 +1,5 @@
 package com.patchbrush.editor
 
-import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.ContextWrapper
-import android.graphics.Bitmap
-import android.net.Uri
-import android.os.Build
-import android.view.DragEvent
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -18,9 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,36 +36,22 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Approval
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.AutoFixNormal
-import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Compare
-import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material.icons.outlined.Healing
-import androidx.compose.material.icons.outlined.HighlightAlt
-import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenWith
-import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -86,10 +59,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
@@ -100,10 +71,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,29 +85,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
+import kotlinx.coroutines.flow.Flow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -156,112 +117,55 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import core.Point
-import core.document.Turn
-import core.mask.MaskOp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import java.text.DateFormat
-import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
+
+/** The window size classes, with one above 840 dp, which the resolved androidx.window lacks. */
+fun editorLayout(width: Dp): EditorLayout = when {
+    width < 600.dp -> EditorLayout.COMPACT
+    width < 840.dp -> EditorLayout.MEDIUM
+    width < 1600.dp -> EditorLayout.EXPANDED
+    else -> EditorLayout.EXTRA_LARGE
+}
 
 /** A hinge that divides the window into two halves: `before` is the size of the upper or the left one, `after` of the other. */
 class Fold(val isTabletop: Boolean, val before: Dp, val hinge: Dp, val after: Dp)
 
+/** Draws a pen's stroke before the window does; only Android devices with a front buffer have one. */
+val LocalPenLayerView = staticCompositionLocalOf<@Composable (CanvasState) -> Unit> { {} }
+
+/** Back, from a gesture, the back button or a remote; the desktop has none. */
+@Composable
+expect fun EditorBackHandler(enabled: Boolean, onBack: () -> Unit)
+
+/** Back that shows its progress while the gesture lasts. `progress` ends when the gesture is done and fails when it is called off. */
+@Composable
+expect fun EditorPredictiveBackHandler(enabled: Boolean, onBack: suspend (progress: Flow<Float>) -> Unit)
+
+/** Hides the status and navigation bars while `hidden`; a swipe from the edge shows them for a moment. */
+@Composable
+expect fun SystemBarsHidden(hidden: Boolean)
+
+/** Puts text on the clipboard; `label` names it where the system shows one. */
+@Composable
+expect fun rememberTextCopier(): (label: String, text: String) -> Unit
+
+/** Keeps the system's edge gestures off this element, where Android has them. */
+expect fun Modifier.excludeSystemGestures(): Modifier
+
+/** Date and time as the user's locale writes them. */
+expect fun formatTime(millis: Long): String
+
+@Composable
+expect fun appVersion(): String
+
 /** Shows the canvas in a window of its own. */
 typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
 
-/** Hands the image to the app that sent it. */
-class SendBack(val app: String, val send: () -> Unit)
-
-/** Everything the user can do outside the canvas. */
-class EditorActions(
-    val selectTool: (Tool) -> Unit = {},
-    val changeSettings: (ToolSettings) -> Unit = {},
-    val openImage: () -> Unit = {},
-    val openFile: () -> Unit = {},
-    /** Opens the image on the clipboard. */
-    val pasteImage: () -> Unit = {},
-    val recentImages: suspend () -> List<RecentImage> = { emptyList() },
-    val recentThumbnail: suspend (uri: Uri, size: Int) -> Bitmap? = { _, _ -> null },
-    val openRecent: (Uri) -> Unit = {},
-    /** Shows the folders, where a folder can be reviewed. */
-    val browse: () -> Unit = {},
-    /** Null where windows do not fit side by side. */
-    val openInNewWindow: (() -> Unit)? = null,
-    val undo: () -> Unit = {},
-    val redo: () -> Unit = {},
-    val save: () -> Unit = {},
-    val saveAs: () -> Unit = {},
-    val share: () -> Unit = {},
-    /** Null when no app sent the image, or when that app takes none. */
-    val sendBack: SendBack? = null,
-    val confirmSaveStep: () -> Unit = {},
-    val cancelSave: () -> Unit = {},
-    val cancelFill: () -> Unit = {},
-    val applyMask: () -> Unit = {},
-    val clearMask: () -> Unit = {},
-    val fillSelection: () -> Unit = {},
-    val deselect: () -> Unit = {},
-    val setCloneSource: (Boolean) -> Unit = {},
-    val resetCloneSource: () -> Unit = {},
-    val setSelectionMode: (MaskOp) -> Unit = {},
-    val clearSelection: () -> Unit = {},
-    val invertSelection: () -> Unit = {},
-    val selectAll: () -> Unit = {},
-    val applyCrop: () -> Unit = {},
-    val cancelCrop: () -> Unit = {},
-    val turn: (Turn) -> Unit = {},
-    val setActiveLayer: (Int) -> Unit = {},
-    val setLayerVisible: (Int, Boolean) -> Unit = { _, _ -> },
-    val moveLayer: (Int, Int) -> Unit = { _, _ -> },
-    val mergeLayerDown: (Int) -> Unit = {},
-    val removeLayer: (Int) -> Unit = {},
-    val pasteLayer: () -> Unit = {},
-    /** Of the selection, or of the active layer when nothing is selected. */
-    val copy: () -> Unit = {},
-    val cut: () -> Unit = {},
-    /** The file of a layer, for other apps. */
-    val exportLayer: suspend (Int) -> Uri? = { null },
-    /** False when the event has nothing to open. The point is in image coordinates. */
-    val dropImage: (DragEvent, Point) -> Boolean = { _, _ -> false },
-    val nudgeLayer: (Int, Int) -> Unit = { _, _ -> },
-    val endNudge: () -> Unit = {},
-    val messageShown: (Message) -> Unit = {},
-    val discardRestored: () -> Unit = {},
-    val openOffered: (Uri) -> Unit = {},
-    val saveThenOpen: (Uri) -> Unit = {},
-    val declineOffer: () -> Unit = {},
-    val exit: () -> Unit = {},
-    val errorLog: ErrorLog? = null,
-    val setCompact: (Boolean) -> Unit = {},
-    val startColorPick: () -> Unit = {},
-    val skipColorPick: () -> Unit = {},
-)
-
-internal val Tool.icon: ImageVector
-    get() = when (this) {
-        Tool.PAN -> Icons.Outlined.PanTool
-        Tool.BRUSH -> Icons.Outlined.Brush
-        Tool.LINE -> Icons.Outlined.HorizontalRule
-        Tool.ERASER -> Icons.Outlined.AutoFixNormal
-        Tool.WET -> Icons.Outlined.WaterDrop
-        Tool.CLONE -> Icons.Outlined.Approval
-        Tool.HEAL -> Icons.Outlined.Healing
-        Tool.EYEDROPPER -> Icons.Outlined.Colorize
-        Tool.CROP -> Icons.Outlined.Crop
-        Tool.MOVE -> Icons.Outlined.OpenWith
-        Tool.RECTANGLE -> Icons.Outlined.HighlightAlt
-        Tool.LASSO -> Icons.Outlined.Gesture
-        Tool.WAND -> Icons.Outlined.AutoFixHigh
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -283,9 +187,9 @@ fun EditorShell(
     val canvasFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     var canvasFocused by remember { mutableStateOf(false) }
-    val keys = ShortcutKeys(ui, canvas, input, actions, canvasFocused, canvasFocus::requestFocus) { helpOpen = true }
-    var backProgress by remember { mutableFloatStateOf(0f) }
     val confirmThen = { action: () -> Unit -> if (ui.dirty) leave = action else action() }
+    val keys = ShortcutKeys(ui, canvas, input, actions, canvasFocused, canvasFocus::requestFocus, confirmThen) { helpOpen = true }
+    var backProgress by remember { mutableFloatStateOf(0f) }
     val fullScreen = canvas.fullScreen
     // Leaves the image clear while a finger draws on a phone, and brings the bars back a moment after the last one is lifted.
     val wasHidden = remember { booleanArrayOf(false) }
@@ -300,9 +204,9 @@ fun EditorShell(
     val rail = RailTools(ui.tool, lastSelect, ui.settings.railOrder - ui.settings.railHidden, showPan = isTelevision || canvas.mouseSeen || ui.tool == Tool.PAN ||
         LocalInputModeManager.current.inputMode == InputMode.Keyboard, actions.selectTool)
 
-    PredictiveBackHandler(enabled = ui.dirty) { events ->
+    EditorPredictiveBackHandler(enabled = ui.dirty) { progress ->
         try {
-            events.collect { backProgress = it.progress }
+            progress.collect { backProgress = it }
             leave = actions.exit
         } catch (_: CancellationException) {
             // The user swiped back again: stay in the editor.
@@ -311,9 +215,9 @@ fun EditorShell(
         }
     }
 
-    BackHandler(enabled = fullScreen) { canvas.fullScreen = false }
+    EditorBackHandler(enabled = fullScreen) { canvas.fullScreen = false }
 
-    BackHandler(enabled = canvas.pointer != null) {
+    EditorBackHandler(enabled = canvas.pointer != null) {
         if (canvas.pointerDown) {
             input.cancel()
             canvas.releasePointer()
@@ -422,10 +326,10 @@ fun EditorShell(
         }
     }
     SaveStepDialog(ui.saveStep, canvas.image, actions)
-    if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null), touch = !isTelevision) { helpOpen = false }
+    if (helpOpen) ShortcutsDialog(Shortcut.available(actions.openInNewWindow != null, windows = actions.quit != null), touch = !isTelevision) { helpOpen = false }
     if (openByDefaultHelp) OpenByDefaultDialog { openByDefaultHelp = false }
     actions.errorLog?.let { if (errorsOpen) ErrorLogDialog(it) { errorsOpen = false } }
-    if (aboutOpen) AboutDialog { aboutOpen = false }
+    if (aboutOpen) AboutDialog(ui.neuralFill) { aboutOpen = false }
     if (toolbarOpen) ToolbarDialog(ui.settings, actions.changeSettings) { toolbarOpen = false }
     val canSave = !ui.busy && !ui.saving
     leave?.let { UnsavedDialog(canSave, onSave = actions.save, onDiscard = it, onClose = { leave = null }) }
@@ -447,7 +351,9 @@ private fun EditorTopBar(
     TopAppBar(
         modifier = modifier,
         title = {},
-        navigationIcon = { BarButton(Icons.AutoMirrored.Outlined.ArrowBack, Res.string.back, labels) { confirmThen(actions.exit) } },
+        navigationIcon = {
+            if (actions.hasBack) BarButton(Icons.AutoMirrored.Outlined.ArrowBack, Res.string.back, labels) { confirmThen(actions.exit) }
+        },
         actions = {
             BarButton(Icons.AutoMirrored.Outlined.Undo, Res.string.undo, labels, ui.canUndo && !ui.busy, Shortcut.UNDO, onClick = actions.undo)
             BarButton(Icons.AutoMirrored.Outlined.Redo, Res.string.redo, labels, ui.canRedo && !ui.busy, Shortcut.REDO, onClick = actions.redo)
@@ -506,86 +412,14 @@ private fun MenuItem(label: String, enabled: Boolean, shortcut: Shortcut? = null
     trailingIcon = shortcut?.let { { Text(it.chords.first().text) } }, enabled = enabled,
 )
 
-/** For everything that can be clicked. */
-internal fun Modifier.hand() = pointerHoverIcon(PointerIcon.Hand).focusRing()
 
-/** Shows which control the keyboard acts on. */
-internal fun Modifier.focusRing() = composed {
-    var focused by remember { mutableStateOf(false) }
-    val visible = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val color = MaterialTheme.colorScheme.onSurface
-    onFocusChanged { focused = it.isFocused }.drawWithContent {
-        drawContent()
-        if (!visible) return@drawWithContent
-        val width = 2.dp.toPx()
-        drawRoundRect(
-            color, Offset(width / 2, width / 2), Size(size.width - width, size.height - width), CornerRadius(8.dp.toPx()), Stroke(width),
-        )
-    }
-}
 
-private fun withKeys(label: String, shortcut: Shortcut?) = if (shortcut == null) label else "$label (${shortcut.keys})"
-
-private const val TOOLTIP_DELAY_MS = 500L
 private const val BARS_OUT_MS = 150
 private const val BARS_IN_MS = 200
 private const val BARS_BACK_DELAY_MS = 400
 
-/** Hides the status and navigation bars while `hidden`; a swipe from the edge shows them for a moment. */
-@Composable
-private fun SystemBarsHidden(hidden: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(hidden) {
-        val window = view.context.activity()?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        if (hidden && controller != null) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose { if (hidden) controller?.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-}
 
-private tailrec fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
-}
 
-/** Shows `text` while the mouse rests on the content. Touch shows none: Compare is held down, and a tooltip would end that. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun Tip(text: String, content: @Composable () -> Unit) {
-    val state = rememberTooltipState(isPersistent = true)
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    LaunchedEffect(hovered) {
-        if (hovered) {
-            delay(TOOLTIP_DELAY_MS)
-            state.show()
-        } else {
-            state.dismiss()
-        }
-    }
-    TooltipBox(
-        TooltipDefaults.rememberPlainTooltipPositionProvider(), { PlainTooltip { Text(text) } }, state,
-        Modifier.hoverable(interaction), focusable = false, enableUserInput = false, content = content,
-    )
-}
-
-@Composable
-internal fun TipIconButton(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    shortcut: Shortcut? = null,
-    interaction: MutableInteractionSource? = null,
-    buttonModifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) = Tip(withKeys(label, shortcut)) {
-    IconButton(onClick, buttonModifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
-}
 
 @Composable
 private fun BarButton(
@@ -695,7 +529,7 @@ private fun CanvasArea(
     // Two while one message fades out and the next one is already there.
     var undoButtons by remember { mutableIntStateOf(0) }
     var undoFocused by remember { mutableStateOf(false) }
-    // While the message fades out. Once its button is gone, Compose gives the focus to the first control, which is Back.
+    // While the message fades out. Once its button is gone, Compose gives the focus to the first control, which is Back or Undo.
     LaunchedEffect(ui.message) { if (undoFocused) canvasFocus.requestFocus() }
     val links = Modifier.focusRequester(canvasFocus).onFocusChanged { focused = it.isFocused }.focusProperties {
         if (image == null) down = openFocus
@@ -710,7 +544,7 @@ private fun CanvasArea(
     }
     Box(modifier.imageDropTarget { event, at -> actions.dropImage(event, canvas.toImage(at.x, at.y)) }) {
         // Below the canvas, which takes the input. What the layer shows lies over the window all the same.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && image != null && canvas.penSeen) StrokeLayerView(canvas)
+        if (image != null && canvas.penSeen) LocalPenLayerView.current(canvas)
         EditorCanvas(canvas, ui.tool, ui.settings, ui.busy, oneTap, input, onMenu = { if (canvas.image != null) menuAt = it }, canvasModifier.then(links), picking = ui.pickingColor || ui.tool == Tool.EYEDROPPER)
         if (image == null) {
             StartScreen(ui.message, actions, openFocus, onDetails, Modifier.align(Alignment.Center))
@@ -740,7 +574,7 @@ private fun CanvasArea(
                 Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium,
             )
         }
-        if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus))
+        ui.progress?.let { FillProgress(it, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus)) }
         if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).semantics { liveRegion = LiveRegionMode.Polite }) { Text(stringResource(Res.string.saving)) }
         MessageBar(
             ui.message, actions, Modifier.align(Alignment.BottomCenter),
@@ -788,14 +622,14 @@ private fun CanvasMenu(ui: EditorUiState, canvas: CanvasState, at: Offset, actio
 }
 
 @Composable
-internal fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Chip(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier.padding(8.dp), shape = MaterialTheme.shapes.small, tonalElevation = 3.dp, shadowElevation = 1.dp) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { content() }
     }
 }
 
 @Composable
-internal fun MessageBar(
+fun MessageBar(
     message: Message?, actions: EditorActions, modifier: Modifier, undoModifier: Modifier = Modifier, onUndoShown: (Boolean) -> Unit = {},
     onDetails: () -> Unit = {}, onHelp: () -> Unit = {},
 ) {
@@ -867,7 +701,7 @@ private fun BrushSizeSlider(settings: ToolSettings, image: EditorImage, onChange
     val size = settings.sizeIn(image)
     val position = sizeToSlider(size)
     val value = stringResource(if (settings.sizeMode == SizeMode.SCREEN) Res.string.value_dp else Res.string.value_px, size.roundToInt())
-    Box(modifier.systemGestureExclusion()) {
+    Box(modifier.excludeSystemGestures()) {
         Slider(
             position,
             { onChange(settings.withSize(sliderToSize(it))) },
@@ -926,6 +760,7 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
                 ToolOptions(
                     ui.tool, ui.settings, canvas, actions.changeSettings,
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    ui.neuralFill,
                 )
             }
         }
@@ -951,7 +786,7 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
             Text(stringResource(ui.tool.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            ToolOptions(ui.tool, ui.settings, canvas, actions.changeSettings, Modifier.padding(vertical = 8.dp))
+            ToolOptions(ui.tool, ui.settings, canvas, actions.changeSettings, Modifier.padding(vertical = 8.dp), ui.neuralFill)
             ToolButtons(ui, canvas, actions)
             if (layers) {
                 HorizontalDivider()
@@ -962,7 +797,7 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
 }
 
 @Composable
-internal fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: EditorActions) {
+fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: EditorActions) {
     if (image == null || step != SaveStep.HDR_NOTICE && step != SaveStep.REDUCED_SIZE) return
     val reduced = step == SaveStep.REDUCED_SIZE
     val document = image.document
@@ -988,7 +823,7 @@ internal fun SaveStepDialog(step: SaveStep?, image: EditorImage?, actions: Edito
 }
 
 @Composable
-internal fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
+fun UnsavedDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(Res.string.unsaved_title)) },
@@ -1043,10 +878,9 @@ private val GESTURES = listOf(
 @Composable
 private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
     val entries by log.entries.collectAsState()
-    val context = LocalContext.current
+    val copyText = rememberTextCopier()
     val title = stringResource(Res.string.error_log)
-    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
-    fun LoggedError.lines() = listOf(format.format(Date(time)) + if (image.isEmpty()) "" else "  $image", message, cause)
+    fun LoggedError.lines() = listOf(formatTime(time) + if (image.isEmpty()) "" else "  $image", message, cause)
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
@@ -1070,7 +904,7 @@ private fun ErrorLogDialog(log: ErrorLog, onClose: () -> Unit) {
                 TextButton(
                     {
                         val report = entries.asReversed().joinToString("\n\n") { it.lines().joinToString("\n") }
-                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, report))
+                        copyText(title, report)
                     },
                     Modifier.hand(), enabled = entries.isNotEmpty(),
                 ) { Text(stringResource(Res.string.copy)) }
@@ -1098,9 +932,8 @@ private fun OpenByDefaultDialog(onClose: () -> Unit) {
 }
 
 @Composable
-internal fun AboutDialog(onClose: () -> Unit) {
-    val context = LocalContext.current
-    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+fun AboutDialog(neuralFill: Boolean = false, onClose: () -> Unit) {
+    val version = appVersion()
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(Res.string.about)) },
@@ -1111,7 +944,15 @@ internal fun AboutDialog(onClose: () -> Unit) {
                     stringResource(Res.string.about_licence),
                     stringResource(Res.string.about_source, stringResource(Res.string.source_url)),
                     stringResource(Res.string.about_licence_text, stringResource(Res.string.licence_url)),
-                )
+                ) + if (neuralFill) {
+                    listOf(
+                        stringResource(Res.string.about_neural),
+                        stringResource(Res.string.mit_licence, "Copyright (c) 2024 Picsart AI Research (PAIR)"),
+                        stringResource(Res.string.mit_licence, "Copyright (c) Microsoft Corporation"),
+                    )
+                } else {
+                    emptyList()
+                }
                 for (text in texts) {
                     // Without a pointer, the focus is what scrolls the text.
                     Text(text, Modifier.focusRing().focusable())

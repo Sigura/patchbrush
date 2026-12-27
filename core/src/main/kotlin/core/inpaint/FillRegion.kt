@@ -81,3 +81,15 @@ private fun union(a: IntRect, b: IntRect): IntRect {
     val y = min(a.y, b.y)
     return IntRect(x, y, max(a.x + a.w, b.x + b.w) - x, max(a.y + a.h, b.y + b.h) - y)
 }
+
+/** The holes of `regions` in one mask of the w×h image they come from. */
+fun joinedHoles(regions: List<FillRegion>, w: Int, h: Int): ByteArray {
+    val mask = ByteArray(w * h)
+    for (region in regions) {
+        val area = region.area
+        for (row in 0 until area.h) for (col in 0 until area.w) {
+            if (region.hole[row * area.w + col].toInt() != 0) mask[(area.y + row) * w + area.x + col] = 1
+        }
+    }
+    return mask
+}

@@ -35,11 +35,14 @@ import com.patchbrush.editor.Desktop
 import com.patchbrush.editor.EditorScreen
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.ErrorLog
+import com.patchbrush.editor.FileLog
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
+import com.patchbrush.editor.SavedWindow
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.file
 import com.patchbrush.editor.galleryItemOf
 import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
@@ -76,7 +79,7 @@ open class MainActivity : ComponentActivity() {
                 // Still null when a restored window loads its image from the constructor.
                 var own: CanvasState? = null
                 EditorViewModel(
-                    createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
+                    SavedWindow(createSavedStateHandle()), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
                     load = {
                         app.contentResolver.keepAccess(it)
                         val held = openCanvases.sumOf { other -> if (other === own) 0 else other.image?.openedPixels ?: 0 }
@@ -91,7 +94,7 @@ open class MainActivity : ComponentActivity() {
                     },
                     // Not in the backup: it would not fit, and the image is not on the next device.
                     recoveries ?: RecoveryStore(File(app.noBackupFilesDir, RECOVERY_FOLDER)).also { recoveries = it },
-                    errorLog ?: ErrorLog(File(app.filesDir, "error_log.txt"), text = { runBlocking { getString(it) } }).also { errorLog = it },
+                    errorLog ?: ErrorLog(FileLog(File(app.filesDir, "error_log.txt")), text = { runBlocking { getString(it) } }).also { errorLog = it },
                 ).also {
                     val canvas = it.canvas
                     own = canvas
@@ -163,7 +166,7 @@ open class MainActivity : ComponentActivity() {
 
     /** An app that asked for an edit gets the file it was saved to. */
     private fun returnResult(saved: Uri) {
-        if (intent.action != Intent.ACTION_EDIT || model.canvas.image?.source?.uri != intent.data) return
+        if (intent.action != Intent.ACTION_EDIT || model.canvas.image?.file?.uri != intent.data) return
         setResult(RESULT_OK, Intent().setData(saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 

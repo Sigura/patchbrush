@@ -21,6 +21,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -278,8 +280,21 @@ class EditorShellTest {
         rule.onNodeWithText("About Patchbrush").performScrollTo().performClick()
         rule.onNodeWithText("GNU General Public License, version 3 or any later version", substring = true).assertExists()
         rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertExists()
+        rule.onNodeWithText("MI-GAN", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Close").performClick()
         rule.onNodeWithText("https://github.com/Sigura/patchbrush", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun withTheAiFillTheMenuShowsItsLicences() {
+        ui = ui.copy(neuralFill = true)
+        show()
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("About Patchbrush").performScrollTo().performClick()
+        rule.onNodeWithText("MI-GAN by Picsart AI Research", substring = true).assertExists()
+        rule.onNodeWithText("Copyright (c) 2024 Picsart AI Research (PAIR)\n\nPermission is hereby granted", substring = true).assertExists()
+        rule.onNodeWithText("Copyright (c) Microsoft Corporation\n\nPermission", substring = true).assertExists()
+        rule.onAllNodesWithText("PROVIDED \"AS IS\", WITHOUT WARRANTY", substring = true).assertCountEquals(2)
     }
 
     @Test

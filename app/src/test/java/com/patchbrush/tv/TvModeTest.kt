@@ -44,6 +44,7 @@ import com.patchbrush.editor.ShadowRemote
 import com.patchbrush.editor.Tool
 import com.patchbrush.editor.bitmap
 import com.patchbrush.editor.draw
+import com.patchbrush.editor.file
 import com.patchbrush.editor.saveScreenshot
 import com.patchbrush.editor.testImage
 import com.patchbrush.editor.testModel
@@ -220,7 +221,7 @@ class TvModeTest {
     }
 
     private fun waitForImage(n: Int) {
-        waitUntil { canvas.image?.source?.uri == FakeLibrary.uri(n) && !ui.busy }
+        waitUntil { canvas.image?.file?.uri == FakeLibrary.uri(n) && !ui.busy }
         rule.waitForIdle()
     }
 
@@ -693,7 +694,7 @@ class TvModeTest {
         ShadowInputDevices.connect(InputDeviceBuilder.newBuilder().setId(7).setSources(InputDevice.SOURCE_MOUSE).build())
         rule.waitForIdle()
         rule.onNodeWithTag("tool-BRUSH").assertExists()
-        assertEquals(FakeLibrary.uri(1), canvas.image!!.source!!.uri)
+        assertEquals(FakeLibrary.uri(1), canvas.image!!.file!!.uri)
         ShadowInputDevices.connect(null)
         rule.waitForIdle()
         rule.onNodeWithTag("tool-BRUSH").assertDoesNotExist()

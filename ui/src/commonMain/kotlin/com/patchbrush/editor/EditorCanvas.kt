@@ -1,11 +1,5 @@
 package com.patchbrush.editor
 
-import android.graphics.Canvas as NativeCanvas
-import android.graphics.LinearGradient
-import android.graphics.Paint as NativePaint
-import android.graphics.Path as NativePath
-import android.graphics.Shader
-import android.view.PointerIcon as AndroidPointerIcon
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
@@ -21,6 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -39,7 +36,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,7 +47,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -99,7 +94,6 @@ fun EditorCanvas(
     canvas: CanvasState, tool: Tool, settings: ToolSettings, busy: Boolean, oneTap: Boolean, input: ToolInput, onMenu: (Offset) -> Unit,
     modifier: Modifier = Modifier, picking: Boolean = false,
 ) {
-    val context = LocalContext.current
     val background = MaterialTheme.colorScheme.surfaceDim
     val description = stringResource(Res.string.canvas)
     val zoomIn = stringResource(Res.string.shortcut_zoom_in)
@@ -114,9 +108,8 @@ fun EditorCanvas(
     var spaceHeld by remember { mutableStateOf(false) }
     val currentTool by rememberUpdatedState(tool)
     val penOnly by rememberUpdatedState(settings.penOnly)
-    val hiddenIcon = remember(context) {
-        PointerIcon(AndroidPointerIcon.getSystemIcon(context, AndroidPointerIcon.TYPE_NULL))
-    }
+    val hiddenIcon = hiddenPointerIcon
+    val grabIcon = grabPointerIcon
 
     canvas.density = LocalDensity.current.density
     canvas.handleReach = 24 * canvas.density
@@ -167,6 +160,7 @@ fun EditorCanvas(
             }
             .pointerHoverIcon(
                 when {
+                    canvas.panning || spaceHeld || tool == Tool.PAN -> grabIcon
                     picking || tool.selects -> PointerIcon.Crosshair
                     tool.hasBrushSize -> hiddenIcon
                     else -> PointerIcon.Default
@@ -261,7 +255,8 @@ private fun DrawScope.drawScene(
 
 private fun DrawScope.drawStroke(stroke: HealStroke, color: Color) {
     val points = stroke.points
-    if (stroke.shares != null) return drawPath(varyingPath(points, stroke.shares.map { it * stroke.diameter / 2 }), color)
+    val shares = stroke.shares
+    if (shares != null) return drawPath(varyingPath(points, shares.map { it * stroke.diameter / 2 }), color)
     val first = Offset(points[0].x.toFloat(), points[0].y.toFloat())
     if (points.all { it == points[0] }) {
         drawCircle(color, (stroke.diameter / 2).toFloat(), first)
@@ -328,37 +323,41 @@ private class VisibleOutline {
 }
 
 /** Stripes across the screen: the pattern continues from one short segment to the next, which a dash effect would restart. */
-private fun DrawScope.dashPaint(scale: Float, phase: Int) = NativePaint().apply {
+private fun DrawScope.dashBrush(scale: Float, phase: Int): Brush {
     val stripe = 6.dp.toPx() / scale
     val shift = 2 * stripe * phase / DASH_STEPS
-    shader = LinearGradient(
-        shift, shift, shift + stripe, shift + stripe,
-        intArrayOf(BLACK, BLACK, WHITE, WHITE), floatArrayOf(0f, 0.5f, 0.5f, 1f), Shader.TileMode.REPEAT,
+    val black = Color(BLACK)
+    val white = Color(WHITE)
+    return Brush.linearGradient(
+        0f to black, 0.5f to black, 0.5f to white, 1f to white,
+        start = Offset(shift, shift), end = Offset(shift + stripe, shift + stripe), tileMode = TileMode.Repeated,
     )
-    style = NativePaint.Style.STROKE
-    strokeWidth = 1.5.dp.toPx() / scale
 }
 
 private fun DrawScope.drawSelection(canvas: CanvasState, image: EditorImage, outline: VisibleOutline, phase: Int) {
     val view = canvas.view
-    fun dashed(scale: Double, draw: (NativeCanvas, NativePaint) -> Unit) = withTransform({
+    fun dashed(scale: Double, draw: DrawScope.(Brush, Stroke) -> Unit) = withTransform({
         translate(view.tx.toFloat(), view.ty.toFloat())
         scale(scale.toFloat(), scale.toFloat(), Offset.Zero)
-    }) { draw(drawContext.canvas.nativeCanvas, dashPaint(scale.toFloat(), phase)) }
+    }) { draw(dashBrush(scale.toFloat(), phase), Stroke(1.5.dp.toPx() / scale.toFloat())) }
 
     canvas.selection?.let { selection ->
         val scale = view.scale * image.width / image.document.width
-        dashed(scale) { target, paint -> target.drawLines(outline.lines(selection, view, scale, size), paint) }
+        dashed(scale) { brush, stroke ->
+            val lines = outline.lines(selection, view, scale, size)
+            val points = List(lines.size / 2) { Offset(lines[2 * it], lines[2 * it + 1]) }
+            drawPoints(points, PointMode.Lines, brush, stroke.width)
+        }
     }
     when (val shape = canvas.dragged) {
-        is RectangleShape -> dashed(view.scale) { target, paint ->
+        is RectangleShape -> dashed(view.scale) { brush, stroke ->
             val r = shape.rect
-            target.drawRect(r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat(), paint)
+            drawRect(brush, Offset(r.x.toFloat(), r.y.toFloat()), Size(r.w.toFloat(), r.h.toFloat()), style = stroke)
         }
-        is LassoShape -> dashed(view.scale) { target, paint ->
-            val path = NativePath()
+        is LassoShape -> dashed(view.scale) { brush, stroke ->
+            val path = Path()
             shape.points.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x.toFloat(), p.y.toFloat()) else path.lineTo(p.x.toFloat(), p.y.toFloat()) }
-            target.drawPath(path, paint)
+            drawPath(path, brush, style = stroke)
         }
         else -> Unit
     }

@@ -1,6 +1,5 @@
 package com.patchbrush.editor
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
@@ -13,7 +12,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.SavedStateHandle
-import androidx.test.core.app.ApplicationProvider
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
 import org.jetbrains.compose.resources.getString
@@ -98,11 +96,12 @@ fun testModel(
     toClipboard: suspend (Rendering) -> Unit = {},
     recoveries: RecoveryStore = RecoveryStore(File.createTempFile("recovery", null).apply { delete(); deleteOnExit() }),
     errors: ErrorLog = testErrorLog(),
-) = EditorViewModel(saved, store, inpainter, load, write, share, toClipboard, recoveries, errors)
+    neural: Inpainter? = null,
+) = EditorViewModel(SavedWindow(saved), store, inpainter, load, write, share, toClipboard, recoveries, errors, neural)
 
 /** Reads and writes on the calling thread. */
 fun testErrorLog(file: File = File.createTempFile("errors", ".txt").apply { delete(); deleteOnExit() }) =
-    ErrorLog(file, { runBlocking { getString(it) } }, CoroutineScope(Dispatchers.Unconfined))
+    ErrorLog(FileLog(file), { runBlocking { getString(it) } }, CoroutineScope(Dispatchers.Unconfined))
 
 /** The button, not the one in the top bar. */
 val undoInMessage = hasText("Undo") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))

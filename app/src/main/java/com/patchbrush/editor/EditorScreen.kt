@@ -18,12 +18,9 @@ import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.currentWindowSize
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,10 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,7 +74,7 @@ fun EditorScreen(
     }
     val activity = LocalActivity.current
     LaunchedEffect(ui.saveStep) {
-        val source = image?.source
+        val source = image?.file
         when (ui.saveStep) {
             SaveStep.CHOOSE_FILE -> {
                 model.saveStepShown()
@@ -116,13 +114,9 @@ fun EditorScreen(
     }
     val sender = model.sender
     val senderName = remember(sender) { sender?.let(context.packageManager::imageReceiverName) }
-    val actions = EditorActions(
-        selectTool = model::selectTool,
-        changeSettings = model::changeSettings,
+    val actions = model.actions(
         openImage = { pickImage(picker) },
         openInNewWindow = if (severalWindows) ({ pickImage(newWindow) }) else null,
-        undo = model::undo,
-        redo = model::redo,
         openFile = {
             try {
                 files.launch(arrayOf("image/*"))
@@ -131,55 +125,19 @@ fun EditorScreen(
             }
         },
         browse = { browsing = true },
-        save = { model.requestSave() },
-        saveAs = { model.requestSave(asNewFile = true) },
-        share = { model.share() },
         sendBack = if (sender != null && senderName != null) SendBack(senderName) { model.share(sender) } else null,
-        confirmSaveStep = model::confirmSaveStep,
-        cancelSave = model::cancelSave,
-        openOffered = model::open,
-        saveThenOpen = { model.openAfterSave(it); model.requestSave() },
-        declineOffer = model::declineOffer,
-        cancelFill = model::cancelFill,
-        errorLog = model.errors,
-        setCompact = model::setCompact,
-        startColorPick = model::startColorPick,
-        skipColorPick = model::skipColorPick,
-        applyMask = model::applyMask,
-        clearMask = model::clearMask,
-        fillSelection = model::fillSelection,
-        deselect = model::deselect,
-        setCloneSource = model::setCloneSource,
-        resetCloneSource = model::resetCloneSource,
-        setSelectionMode = model::setSelectionMode,
-        clearSelection = model::clearSelection,
-        invertSelection = model::invertSelection,
-        selectAll = model::selectAll,
-        applyCrop = model::applyCrop,
-        cancelCrop = model::resetCrop,
-        turn = model::turn,
-        setActiveLayer = model::setActiveLayer,
-        setLayerVisible = model::setLayerVisible,
-        moveLayer = model::moveLayer,
-        mergeLayerDown = model::mergeLayerDown,
-        removeLayer = model::removeLayer,
-        nudgeLayer = model::nudgeLayer,
-        endNudge = model::endNudge,
         pasteImage = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.open(uri) else model.showMessage(Res.string.paste_failed)
         },
         recentImages = recent::list,
-        recentThumbnail = recent::thumbnail,
-        openRecent = model::open,
+        recentThumbnail = { uri, size -> recent.thumbnail(uri, size)?.asImageBitmap() },
         pasteLayer = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.pasteLayer(uri) else model.showMessage(Res.string.paste_failed)
         },
-        copy = model::copy,
-        cut = model::cut,
-        exportLayer = model::exportLayer,
-        dropImage = { event, at ->
+        dropImage = { dropped, at ->
+            val event = dropped.toAndroidDragEvent()
             val uri = event.clipData?.contentUri
             if (uri == null || ui.busy) {
                 false
@@ -190,14 +148,16 @@ fun EditorScreen(
                 true
             }
         },
-        messageShown = model::messageShown,
-        discardRestored = model::discardRestored,
-        exit = { model.discardChanges(); onExit() },
+        exit = onExit,
     )
     when {
         rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)
         browsing -> TvScreen(model, ui, actions, library, reviews, onLeave = { browsing = false })
-        else -> EditorTheme { EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp) }
+        else -> EditorTheme {
+            CompositionLocalProvider(LocalPenLayerView provides penLayerView) {
+                EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp)
+            }
+        }
     }
 }
 
@@ -224,19 +184,11 @@ private fun currentFold(): Fold? {
     }
 }
 
-/** The resolved androidx.window has no width class above 840 dp. */
-fun editorLayout(width: Dp): EditorLayout = when {
-    width < 600.dp -> EditorLayout.COMPACT
-    width < 840.dp -> EditorLayout.MEDIUM
-    width < 1600.dp -> EditorLayout.EXPANDED
-    else -> EditorLayout.EXTRA_LARGE
-}
 
 fun severalWindows(isDesktop: Boolean, layout: EditorLayout) = isDesktop || layout != EditorLayout.COMPACT
 
-@Composable
-fun EditorTheme(content: @Composable () -> Unit) =
-    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
+// The front buffer needs Android 10.
+private val penLayerView: @Composable (CanvasState) -> Unit = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) StrokeLayerView(it) }
 
 private object NoInput : ToolInput {
     override fun down(x: Float, y: Float, keys: HeldKeys, pressure: Float, eraser: Boolean) = Unit

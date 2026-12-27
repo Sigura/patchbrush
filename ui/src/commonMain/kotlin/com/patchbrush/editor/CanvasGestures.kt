@@ -1,8 +1,5 @@
 package com.patchbrush.editor
 
-import android.os.Build
-import android.view.InputDevice
-import android.view.MotionEvent
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -14,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
@@ -25,13 +23,13 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
-import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 data class HeldKeys(val shift: Boolean = false, val alt: Boolean = false, val ctrl: Boolean = false)
 
@@ -60,7 +58,7 @@ private enum class Mode { IDLE, TOOL, PINCH, FINGER_PAN, MOUSE_PAN, IGNORED }
 private const val IGNORED_AFTER_PEN_MS = 300
 
 /**
- * Two fingers zoom and pan, the wheel scrolls, Shift + wheel scrolls sideways, Ctrl + wheel zooms,
+ * Two fingers zoom and pan, the wheel zooms at the pointer, a trackpad swipe and Alt + wheel scroll, Shift + wheel scrolls sideways,
  * the middle button and Space + left button pan, the right button opens the menu. Everything else
  * goes to the tool. A second finger takes a running tool gesture over as a pinch, and the rest of
  * that gesture never reaches the tool again. A pen comes before fingers, which may be a resting palm:
@@ -78,11 +76,19 @@ fun Modifier.canvasGestures(
     onMenu: (Offset) -> Unit,
 ): Modifier {
     val device = remember { PointerDevice() }
-    return motionEventSpy {
-        device.update(it)
-        canvas.layer?.record(it)
-    }.canvasPointerInput(canvas, tool, device, isSpaceHeld, doubleTapZooms, penOnly, onMenu)
+    return watchPointerDevice(device, canvas).canvasPointerInput(canvas, tool, device, isSpaceHeld, doubleTapZooms, penOnly, onMenu)
 }
+
+/** A pointer icon that shows nothing, for when the brush outline stands for the pointer. */
+expect val hiddenPointerIcon: PointerIcon
+    @Composable get
+
+/** The pointer while it moves the image: a hand, where the platform has one. */
+expect val grabPointerIcon: PointerIcon
+    @Composable get
+
+/** Keeps `device` up to date with what the platform says about the pointer, and passes pen events to the front buffer. */
+expect fun Modifier.watchPointerDevice(device: PointerDevice, canvas: CanvasState): Modifier
 
 private fun Modifier.canvasPointerInput(
     canvas: CanvasState,
@@ -192,13 +198,14 @@ private fun Modifier.canvasPointerInput(
                 if (event.type == PointerEventType.Scroll) {
                     val change = event.changes.first()
                     val delta = change.scrollDelta
-                    if (event.keyboardModifiers.isCtrlPressed) {
-                        val levels = zoomLimit.allowed(-delta.y, change.uptimeMillis)
-                        canvas.zoomBy(ZOOM_STEP.pow(levels), change.position.x, change.position.y)
-                    } else if (event.keyboardModifiers.isShiftPressed) {
-                        canvas.panBy(-(delta.x + delta.y) * wheelStep, 0f)
-                    } else {
-                        canvas.panBy(-delta.x * wheelStep, -delta.y * wheelStep)
+                    val keys = event.keyboardModifiers
+                    when {
+                        keys.isShiftPressed -> canvas.panBy(-(delta.x + delta.y) * wheelStep, 0f)
+                        keys.isAltPressed || !keys.isCtrlPressed && !isWheelNotch(delta) -> canvas.panBy(-delta.x * wheelStep, -delta.y * wheelStep)
+                        else -> {
+                            val levels = zoomLimit.allowed(-delta.y, change.uptimeMillis)
+                            canvas.zoomBy(ZOOM_STEP.pow(levels), change.position.x, change.position.y)
+                        }
                     }
                     change.consume()
                     continue
@@ -239,11 +246,13 @@ private fun Modifier.canvasPointerInput(
                     event.changes.forEach { it.consume() }
                 }
                 canvas.touched = mode != Mode.IDLE
+                canvas.panning = mode == Mode.MOUSE_PAN
                 canvas.drawing = mode == Mode.TOOL && gesture.moved
             }
         } finally {
             if (mode == Mode.TOOL) tool.cancel()
             canvas.touched = false
+            canvas.panning = false
             canvas.drawing = false
         }
     }
@@ -253,30 +262,20 @@ private fun Modifier.canvasPointerInput(
  * What Compose does not tell about a pointer. From Android 14 on a trackpad is a mouse whose pointer
  * has the type of a finger, and its gestures arrive as invisible fingers: one for a swipe, two for a pinch.
  */
-private class PointerDevice {
-    private var mouseSource = false
+class PointerDevice {
+    var mouseSource = false
+        internal set
     var isSwipe = false
-        private set
+        internal set
     var isPinch = false
-        private set
+        internal set
 
     /** The side button of the pen is held. */
     var penButton = false
-        private set
+        internal set
 
     /** Pressure of the pen by event time. Compose passes on only the positions of the history. */
-    private val penHistory = HashMap<Long, Float>()
-
-    fun update(event: MotionEvent) {
-        penHistory.clear()
-        val pen = event.penIndex()
-        if (pen != null) for (h in 0 until event.historySize) penHistory[event.getHistoricalEventTime(h)] = event.getHistoricalPressure(pen, h)
-        penButton = event.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)
-        mouseSource = event.isFromSource(InputDevice.SOURCE_MOUSE)
-        val gesture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) event.classification else MotionEvent.CLASSIFICATION_NONE
-        isSwipe = gesture == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE
-        isPinch = gesture == MotionEvent.CLASSIFICATION_PINCH
-    }
+    internal val penHistory = HashMap<Long, Float>()
 
     /** A pen can have the source of a mouse too, but it stays a pen. */
     fun isMouse(change: PointerInputChange) = change.type == PointerType.Mouse || change.type == PointerType.Touch && mouseSource
@@ -290,6 +289,12 @@ private class PointerDevice {
     fun pressure(change: PointerInputChange, time: Long = change.uptimeMillis): Float =
         if (isPen(change)) (penHistory[time] ?: change.pressure).coerceIn(0f, 1f) else 1f
 }
+
+/**
+ * A mouse wheel moves in whole steps and only up and down. A trackpad swipe also arrives as scrolling,
+ * in fractions of a step or sideways, and moves the image instead of zooming it.
+ */
+private fun isWheelNotch(delta: Offset) = delta.x == 0f && delta.y != 0f && abs(delta.y - delta.y.roundToInt()) < 0.001f
 
 private const val ZOOM_LEVELS_PER_SECOND = 10
 

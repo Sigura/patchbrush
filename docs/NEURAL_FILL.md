@@ -186,6 +186,8 @@ The test screen does the first two points below, and fills the selection with Sm
 
 Starts after stage 8.2, and only if its results do not stop M8. It uses the crop and feather code that stage 8.2 adds to `core`. The branch starts from master.
 
+The Linux app gets the Neural engine first, decided by the owner on 2026-12-27: the 2 s and 300 MB limits are for phones. It runs `migan-512-generator.onnx`, the generator of the official `migan_pipeline_v2.onnx`, on ONNX Runtime on the processor. With the same input, its fill differs from the official pipeline's by at most 1 of 255. `NeuralInpainter` and the Engine option ("Fill with") are in `:ui`, so Android needs only a `FillModel` on LiteRT once stage 8.2 lets it.
+
 The model is part of the APK, decided by the owner on 2026-12-20. The app needs no download, no `INTERNET` permission and no model setting.
 
 The release has one APK for each processor type (arm64, armv7 and x86_64), and one that installs on all three for people who do not know their type. Decided by the owner on 2026-12-20. Measured in stage 8.2, the APK for all three grows from 2.4 MB to 50.6 MB: 16.3 MB for the model and 31.8 MB for LiteRT. The APK for arm64 is about 29 MB (estimate).

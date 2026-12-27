@@ -47,6 +47,13 @@ enum class RailItem(val tool: Tool?) {
 enum class SizeMode(val label: StringResource) { SCREEN(Res.string.size_screen), IMAGE(Res.string.size_image) }
 
 /** How far around the hole Smart Patch looks for material, as a share of the hole's longer side. */
+/** What fills the holes of Heal and of a filled selection. */
+enum class FillEngine(val label: StringResource) {
+    /** Smart Patch: texture copied from around the hole. */
+    TEXTURE(Res.string.engine_texture),
+    NEURAL(Res.string.engine_neural),
+}
+
 enum class SearchArea(val label: StringResource, val marginFactor: Double) {
     NEAR(Res.string.search_near, 0.5),
     NORMAL(Res.string.search_normal, 0.75),
@@ -101,6 +108,8 @@ data class ToolSettings(
     val cropRatio: CropRatio = CropRatio.FREE,
     val cropSnap: Int = 1,
     val searchArea: SearchArea = SearchArea.NORMAL,
+    /** Neural only where the app has a model. */
+    val fillEngine: FillEngine = FillEngine.TEXTURE,
     /** Smart Patch compares squares of 2 × this + 1 pixels. */
     val patchRadius: Int = 3,
     /** How much of the rebuilt pixels one Heal mixes in; a few heals in a row reach a full fill. */

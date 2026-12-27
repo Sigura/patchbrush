@@ -1,9 +1,9 @@
 package com.patchbrush.editor
 
-import android.util.Log
 import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,17 +12,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
-import java.io.IOException
-
-private const val TAG = "Patchbrush"
+import kotlin.concurrent.Volatile
 
 /** An error that was shown as a message. `cause` is the exception's class and text. */
 class LoggedError(val time: Long, val image: String, val message: String, val cause: String)
 
+/** Where [ErrorLog] keeps its lines. A file that is missing or cannot be read has none; one that cannot be written stays as it was. */
+interface LogFile {
+    fun readLines(): List<String>
+    fun writeText(text: String)
+}
+
+/** The current time in milliseconds since 1970. */
+expect fun currentTimeMillis(): Long
+
 /** The last [MAX_ERRORS] errors that showed a message, kept in a file so they outlive the app. */
 class ErrorLog(
-    private val file: File,
+    private val file: LogFile,
     private val text: (StringResource) -> String,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
@@ -38,16 +44,11 @@ class ErrorLog(
     private var cleared = false
 
     private val loaded = scope.launch {
-        val read = try {
-            if (file.exists()) file.readLines().mapNotNull(::parse) else emptyList()
-        } catch (e: IOException) {
-            Log.w(TAG, "The error log could not be read", e)
-            emptyList()
-        }
+        val read = file.readLines().mapNotNull(::parse)
         all.update { if (cleared) it else (read + it).takeLast(MAX_ERRORS) }
     }
 
-    fun add(message: StringResource, image: String, cause: Throwable, time: Long = System.currentTimeMillis()) {
+    fun add(message: StringResource, image: String, cause: Throwable, time: Long = currentTimeMillis()) {
         val entry = LoggedError(time, image.oneLine(), text(message).oneLine(), cause.toString().oneLine())
         all.update { (it + entry).takeLast(MAX_ERRORS) }
         save()
@@ -62,11 +63,7 @@ class ErrorLog(
     private fun save() = scope.launch {
         loaded.join()
         writing.withLock {
-            try {
-                file.writeText(all.value.joinToString("") { "${it.time}\t${it.image}\t${it.message}\t${it.cause}\n" })
-            } catch (e: IOException) {
-                Log.w(TAG, "The error log could not be saved", e)
-            }
+            file.writeText(all.value.joinToString("") { "${it.time}\t${it.image}\t${it.message}\t${it.cause}\n" })
         }
     }
 

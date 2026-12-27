@@ -104,7 +104,7 @@ private fun Thumbnail(surface: ImageSurface, @Suppress("UNUSED_PARAMETER") revis
 }
 
 /** The whole surface, as large as it fits. */
-internal fun DrawScope.drawFitted(surface: ImageSurface) {
+fun DrawScope.drawFitted(surface: ImageSurface) {
     val fit = min(size.width / surface.width, size.height / surface.height)
     withTransform({
         translate((size.width - surface.width * fit) / 2, (size.height - surface.height * fit) / 2)

@@ -1,13 +1,7 @@
 package com.patchbrush.editor
 
-import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.os.SystemClock
-import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import core.IntRect
@@ -35,7 +29,9 @@ import core.inpaint.Inpainter
 import core.inpaint.NotEnoughSurroundingsException
 import core.inpaint.Stroke
 import core.inpaint.blendFill
+import core.inpaint.joinedHoles
 import core.inpaint.maskRegion
+import core.inpaint.neuralRegion
 import core.layer.Corner
 import core.layer.cropResult
 import core.layer.fitRatio
@@ -77,37 +73,39 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class EditorViewModel(
-    private val saved: SavedStateHandle,
-    private val store: ToolSettingsStore,
+    private val saved: WindowMemory,
+    private val store: SettingsStore,
     private val inpainter: Inpainter,
-    private val load: suspend (Uri) -> EditorImage,
-    private val write: suspend (Rendering, Uri) -> Unit,
-    private val share: suspend (Rendering) -> Uri,
+    private val load: suspend (PlatformUri) -> EditorImage,
+    private val write: suspend (Rendering, PlatformUri) -> Unit,
+    private val share: suspend (Rendering) -> PlatformUri,
     private val toClipboard: suspend (Rendering) -> Unit,
-    private val recoveries: RecoveryStore,
+    private val recoveries: UnsavedWorkStore,
     val errors: ErrorLog,
+    /** Fills with [FillEngine.NEURAL]; null where the app has no model. */
+    private val neural: Inpainter? = null,
 ) : ViewModel(), ToolInput {
     val canvas = CanvasState()
 
     private val state = MutableStateFlow(
-        EditorUiState(tool = Tool.entries.find { it.name == saved.get<String>(KEY_TOOL) } ?: Tool.HEAL),
+        EditorUiState(tool = Tool.entries.find { it.name == saved.tool } ?: Tool.HEAL, neuralFill = neural != null),
     )
     val ui: StateFlow<EditorUiState> = state.asStateFlow()
 
     /** The file that is open, being opened or could not be opened. */
-    val opened: StateFlow<Uri?> = saved.getStateFlow(KEY_URI, null)
+    val opened: StateFlow<PlatformUri?> = saved.opened
 
     /** The package of the app that sent the open image. */
-    val sender: String? get() = opened.value?.let { saved[KEY_SENDER + it] }
+    val sender: String? get() = opened.value?.let { saved.sender(it) }
 
-    fun sentBy(image: Uri, sender: String?) {
-        saved[KEY_SENDER + image] = sender
+    fun sentBy(image: PlatformUri, sender: String?) {
+        saved.setSender(image, sender)
     }
 
     private var openJob: Job? = null
 
     /** Of the image that is open. */
-    private var recovery: Recovery? = null
+    private var recovery: UnsavedWork? = null
     private var fillJob: Job? = null
     private var selectJob: Job? = null
     private var areaJob: Job? = null
@@ -173,9 +171,9 @@ class EditorViewModel(
     private var anchor = Point(0.0, 0.0)
 
     init {
-        val savedView = saved.get<Bundle>(KEY_VIEW)
-        saved.setSavedStateProvider(KEY_VIEW) { if (canvas.image == null && savedView != null) savedView else canvas.saveView() }
-        saved.get<Uri>(KEY_URI)?.let { open(it, savedView) }
+        val savedView = saved.keptView
+        saved.keepView { if (canvas.image == null && savedView != null) savedView else canvas.viewState() }
+        saved.opened.value?.let { open(it, savedView) }
         viewModelScope.launch {
             var synced = store.load()
             state.update { it.copy(settings = synced, pickingColor = it.pickingColor && synced.pickOnSelect) }
@@ -200,10 +198,10 @@ class EditorViewModel(
         }
     }
 
-    fun open(uri: Uri) = open(uri, null)
+    fun open(uri: PlatformUri) = open(uri, null)
 
-    private fun open(uri: Uri, savedView: Bundle?) {
-        saved[KEY_URI] = uri
+    private fun open(uri: PlatformUri, savedView: ViewState?) {
+        saved.setOpened(uri)
         cancelFill()
         cancel()
         openJob?.cancel()
@@ -259,7 +257,7 @@ class EditorViewModel(
     /** Drops the image and its unsaved changes. */
     fun close() {
         discardChanges()
-        saved[KEY_URI] = null as Uri?
+        saved.setOpened(null)
         afterSave = null
         cancelFill()
         cancel()
@@ -269,16 +267,16 @@ class EditorViewModel(
     }
 
     /** `release` gives up the access to the file. */
-    fun openDropped(uri: Uri, release: () -> Unit) {
+    fun openDropped(uri: PlatformUri, release: () -> Unit) {
         open(uri)
         openJob?.invokeOnCompletion { release() }
     }
 
     /** Opens an image that another app sent; asks first when there are unsaved changes. */
-    fun offer(uri: Uri) = if (ui.value.dirty) state.update { it.copy(offered = uri) } else open(uri)
+    fun offer(uri: PlatformUri) = if (ui.value.dirty) state.update { it.copy(offered = uri) } else open(uri)
 
     /** Opens `uri` once the next save succeeds. */
-    fun openAfterSave(uri: Uri) {
+    fun openAfterSave(uri: PlatformUri) {
         afterSave = { offer(uri) }
     }
 
@@ -293,10 +291,10 @@ class EditorViewModel(
     fun showMessage(message: StringResource) = state.update { it.copy(message = Message(message)) }
 
     private fun showMessage(message: StringResource, cause: Throwable) {
-        Log.w(TAG, "An action failed and shows a message", cause)
+        logWarning("An action failed and shows a message", cause)
         val uri = opened.value
         // While another image opens, the canvas still shows the previous one.
-        val name = canvas.image?.source?.takeIf { it.uri == uri }?.name ?: uri?.lastPathSegment
+        val name = canvas.image?.source?.takeIf { it.uri == uri }?.name ?: uri?.fileName
         errors.add(message, name.orEmpty(), cause)
         state.update { it.copy(message = Message(message, MessageAction.DETAILS)) }
     }
@@ -304,7 +302,7 @@ class EditorViewModel(
     fun messageShown(message: Message) = state.update { if (it.message === message) it.copy(message = null) else it }
 
     fun selectTool(tool: Tool) {
-        saved[KEY_TOOL] = tool.name
+        saved.tool = tool.name
         // Choosing Clone, even again, makes the next tap set its source.
         state.update { it.copy(tool = tool, pickingColor = it.picksFirst(tool), settingCloneSource = tool == Tool.CLONE) }
         resetCrop()
@@ -382,7 +380,7 @@ class EditorViewModel(
      * Adds the image as a layer, made smaller when it is larger than the document. It goes around
      * `at`, in image coordinates, or in the middle. `release` gives up the access to the file.
      */
-    fun pasteLayer(uri: Uri, at: Point? = null, release: () -> Unit = {}) {
+    fun pasteLayer(uri: PlatformUri, at: Point? = null, release: () -> Unit = {}) {
         val image = canvas.image
         if (image == null || ui.value.busy) return release()
         val failed = if (at == null) Res.string.paste_failed else Res.string.drop_failed
@@ -417,7 +415,7 @@ class EditorViewModel(
             copying { image ->
                 toClipboard(renderCopy(image, image.document.activeIndex, canvas.selection?.mask) ?: return@copying)
                 // Newer versions show the copy themselves.
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showMessage(Res.string.copied)
+                if (!systemShowsCopies) showMessage(Res.string.copied)
             }
         }
     }
@@ -443,8 +441,8 @@ class EditorViewModel(
     }
 
     /** The file of a layer, for other apps. Null when there is none; a message then tells why. */
-    suspend fun exportLayer(index: Int): Uri? {
-        var uri: Uri? = null
+    suspend fun exportLayer(index: Int): PlatformUri? {
+        var uri: PlatformUri? = null
         copying { image -> uri = renderCopy(image, index, mask = null)?.let { share(it) } }
         return uri
     }
@@ -475,9 +473,9 @@ class EditorViewModel(
             showMessage(if (area == null) Res.string.copy_empty else Res.string.copy_too_large)
             return null
         }
-        val bitmap = withContext(Dispatchers.Default) { document.copyLayer(index, area, mask).tiles.single().surface.bitmap }
+        val copy = withContext(Dispatchers.Default) { document.copyLayer(index, area, mask) }
         val name = document.layers[index].name.ifEmpty { image.source?.name ?: "image" }.substringBeforeLast('.')
-        return Rendering(bitmap, "$name.png", ImageFormat.PNG, quality = 100, source = null)
+        return Rendering(copy, "$name.png", ImageFormat.PNG, quality = 100, source = null)
     }
 
     private fun documentChanged(image: EditorImage) {
@@ -844,7 +842,7 @@ class EditorViewModel(
 
     /** Draws points as they arrive, all waiting ones at once. `k` is the number of document pixels per image pixel. */
     private suspend fun runStroke(
-        image: EditorImage, samples: Channel<Sample>, k: Double, layer: StrokeLayer.LayerStroke?, create: (ImageSurface) -> PaintStroke<*>,
+        image: EditorImage, samples: Channel<Sample>, k: Double, layer: PenStroke?, create: (ImageSurface) -> PaintStroke<*>,
     ) {
         val document = image.document
         var stroke: PaintStroke<*>? = null
@@ -1058,8 +1056,14 @@ class EditorViewModel(
             try {
                 strokeJob?.join()
                 val mark = image.document.historyMark()
-                val regions = withContext(Dispatchers.Default) { findRegions(image, image.document.active.box, settings.searchArea.marginFactor) }
-                val filled = fill(image, regions, InpaintOptions(settings.patchRadius, seed), strength)
+                val box = image.document.active.box
+                val engine = neural?.takeIf { settings.fillEngine == FillEngine.NEURAL }
+                val regions = withContext(Dispatchers.Default) {
+                    val found = findRegions(image, box, settings.searchArea.marginFactor)
+                    // The squares of the model around several holes could overlap, and the last one would undo the fills under it.
+                    if (engine == null) found else listOfNotNull(neuralRegion(joinedHoles(found, box.w, box.h), box.w, box.h))
+                }
+                val filled = fill(image, regions, engine ?: inpainter, InpaintOptions(settings.patchRadius, seed), strength)
                 if (canvas.image !== image || image.document.historyMark() != mark) {
                     showMessage(Res.string.fill_outdated)
                 } else {
@@ -1071,6 +1075,8 @@ class EditorViewModel(
                 showMessage(Res.string.fill_no_surroundings)
             } catch (e: OutOfMemoryError) {
                 showMessage(Res.string.fill_out_of_memory, e)
+            } catch (e: FillModelException) {
+                showMessage(Res.string.fill_model_failed, e)
             } finally {
                 onEnd(applied)
                 state.update { it.copy(busy = false, progress = null) }
@@ -1078,8 +1084,8 @@ class EditorViewModel(
         }
     }
 
-    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, options: InpaintOptions, strength: Double): List<PixelChange> {
-        val start = SystemClock.elapsedRealtime()
+    private suspend fun fill(image: EditorImage, regions: List<FillRegion>, inpainter: Inpainter, options: InpaintOptions, strength: Double): List<PixelChange> {
+        val start = elapsedMillis()
         val total = regions.sumOf { it.hole.size.toLong() }.toFloat()
         var finished = 0L
         val filled = regions.map { region ->
@@ -1093,7 +1099,7 @@ class EditorViewModel(
             PixelChange(area, withContext(Dispatchers.Default) { blendFill(rgba, result, region.hole, strength) })
         }
         val sizes = regions.joinToString { "${it.area.w}x${it.area.h}" }
-        Log.i(TAG, "Filled areas of $sizes px in ${SystemClock.elapsedRealtime() - start} ms")
+        logInfo("Filled areas of $sizes px in ${elapsedMillis() - start} ms")
         return filled
     }
 
@@ -1182,7 +1188,7 @@ class EditorViewModel(
     }
 
     /** Writes the image to `target`, or over the file it came from. Editing goes on meanwhile. */
-    fun save(target: Uri? = null) {
+    fun save(target: PlatformUri? = null) {
         val image = canvas.image ?: return
         val uri = target ?: image.source?.target ?: return
         export(image, Res.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
@@ -1250,9 +1256,5 @@ class EditorViewModel(
         /** How far, in dp, a pointer moves with Shift before it sets the brush size. */
         const val SHIFT_DRAG_SLOP = 4f
 
-        const val KEY_TOOL = "tool"
-        const val KEY_URI = "uri"
-        const val KEY_SENDER = "sender "
-        const val KEY_VIEW = "view"
     }
 }
