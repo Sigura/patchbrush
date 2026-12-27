@@ -1,104 +1,202 @@
 package com.patchbrush.desktop
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import core.IntRect
-import core.document.EditDocument
-import core.document.PixelSurface
-import core.document.SurfaceFactory
-import core.document.composite
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.jetbrains.skia.Bitmap
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.ImageInfo
+import androidx.compose.ui.window.rememberWindowState
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.ViewModelProvider
+import com.patchbrush.editor.DesktopFile
+import com.patchbrush.editor.EditorImage
+import com.patchbrush.editor.EditorShell
+import com.patchbrush.editor.EditorTheme
+import com.patchbrush.editor.EditorViewModel
+import com.patchbrush.editor.ErrorLog
+import com.patchbrush.editor.FileLog
+import com.patchbrush.editor.PatchMatchInpainter
+import com.patchbrush.editor.PlatformUri
+import com.patchbrush.editor.Res
+import com.patchbrush.editor.SaveStep
+import com.patchbrush.editor.SettingsStore
+import com.patchbrush.editor.ToolSettings
+import com.patchbrush.editor.UnsavedDialog
+import com.patchbrush.editor.UnsavedWork
+import com.patchbrush.editor.UnsavedWorkStore
+import com.patchbrush.editor.ViewState
+import com.patchbrush.editor.WindowMemory
+import com.patchbrush.editor.actions
+import com.patchbrush.editor.copyName
+import com.patchbrush.editor.droppedImages
+import com.patchbrush.editor.editorLayout
+import com.patchbrush.editor.paste_failed
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
+import java.awt.FileDialog
 import java.io.File
-import org.jetbrains.skia.Image as SkiaImage
 
-/** Premultiplied RGBA bytes, row-major, as `core` reads and writes them. */
-private class ArraySurface(override val width: Int, override val height: Int, val data: ByteArray = ByteArray(width * height * 4)) :
-    PixelSurface {
-    override fun read(area: IntRect) = ByteArray(area.w * area.h * 4).also {
-        for (y in 0 until area.h) {
-            val from = ((area.y + y) * width + area.x) * 4
-            data.copyInto(it, y * area.w * 4, from, from + area.w * 4)
-        }
+private class Memory : WindowMemory {
+    private val uri = MutableStateFlow<PlatformUri?>(null)
+    private val senders = mutableMapOf<PlatformUri, String?>()
+    override val opened: StateFlow<PlatformUri?> = uri.asStateFlow()
+    override fun setOpened(uri: PlatformUri?) {
+        this.uri.value = uri
     }
 
-    override fun write(area: IntRect, pixels: ByteArray) {
-        for (y in 0 until area.h) {
-            pixels.copyInto(data, ((area.y + y) * width + area.x) * 4, y * area.w * 4, (y + 1) * area.w * 4)
-        }
+    override var tool: String? = null
+    override fun sender(of: PlatformUri) = senders[of]
+    override fun setSender(of: PlatformUri, sender: String?) {
+        senders[of] = sender
+    }
+
+    // A desktop window is never made again while the app runs.
+    override val keptView: ViewState? get() = null
+    override fun keepView(view: () -> ViewState) = Unit
+}
+
+/** Shared by the windows while the app runs. */
+private class SessionSettings : SettingsStore {
+    private val state = MutableStateFlow(ToolSettings())
+    override val settings = state.asStateFlow()
+    override suspend fun load() = state.value
+    override suspend fun save(s: ToolSettings) {
+        state.value = s
     }
 }
 
-private object ArraySurfaces : SurfaceFactory<ArraySurface> {
-    override fun create(width: Int, height: Int, opaque: Boolean) = ArraySurface(width, height)
-    override fun copy(surface: ArraySurface) = ArraySurface(surface.width, surface.height, surface.data.copyOf())
+private object NoUnsavedWork : UnsavedWorkStore, UnsavedWork {
+    override suspend fun open(uri: PlatformUri) = this
+    override suspend fun forget(uri: PlatformUri) = Unit
+    override suspend fun attach(image: EditorImage) = false
+    override fun saved(mark: Int) = Unit
+    override fun discard() = Unit
+    override fun close() = Unit
 }
 
-private fun rgbaInfo(width: Int, height: Int) = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL)
+private fun folder(variable: String, fallback: String) =
+    File(System.getenv(variable)?.takeIf { it.isNotEmpty() } ?: (System.getProperty("user.home") + fallback), "patchbrush")
 
-private fun decode(file: File): ArraySurface {
-    val image = SkiaImage.makeFromEncoded(file.readBytes())
-    val bitmap = Bitmap()
-    bitmap.allocPixels(rgbaInfo(image.width, image.height))
-    check(image.readPixels(bitmap)) { "Could not read the pixels of $file" }
-    val pixels = checkNotNull(bitmap.readPixels()) { "Could not read the pixels of $file" }
-    return ArraySurface(image.width, image.height, pixels)
+private val dataFolder = folder("XDG_DATA_HOME", "/.local/share")
+private val cacheFolder = folder("XDG_CACHE_HOME", "/.cache")
+
+private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "gif")
+
+private fun chooseFile(window: ComposeWindow, title: String, save: String? = null): File? {
+    val dialog = FileDialog(window, title, if (save == null) FileDialog.LOAD else FileDialog.SAVE)
+    if (save != null) dialog.file = save else dialog.setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in imageExtensions }
+    dialog.isVisible = true
+    return dialog.file?.let { File(dialog.directory, it) }
 }
 
-private fun shown(file: File): ImageBitmap {
-    val document = EditDocument(decode(file), file.name, ArraySurfaces, Runtime.getRuntime().maxMemory() / 4)
-    val pixels = composite(document.layers, IntRect(0, 0, document.width, document.height))
-    return SkiaImage.makeRaster(rgbaInfo(document.width, document.height), pixels, document.width * 4).toComposeImageBitmap()
-}
-
-private sealed interface Loading {
-    data object Busy : Loading
-    data class Done(val image: ImageBitmap) : Loading
-    data class Failed(val message: String) : Loading
+private class Session {
+    val settings = SessionSettings()
+    val errors = ErrorLog(FileLog(File(dataFolder.apply { mkdirs() }, "error_log.txt")), text = { runBlocking { getString(it) } })
 }
 
 @Composable
-private fun Viewer(path: String?) {
-    val state by produceState<Loading>(Loading.Busy, path) {
-        value = if (path == null) {
-            Loading.Failed("Pass the path of an image as the first argument.")
-        } else {
-            withContext(Dispatchers.Default) {
-                runCatching { Loading.Done(shown(File(path))) }.getOrElse { Loading.Failed("Could not open $path: ${it.message}") }
+private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> Unit, onClose: () -> Unit) {
+    val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val model = remember {
+        val factory = viewModelFactory {
+            initializer {
+                EditorViewModel(
+                    Memory(), session.settings, PatchMatchInpainter(),
+                    load = { loadImage(it.file) },
+                    write = { image, uri -> saveImage(image, uri.file) },
+                    share = { DesktopFile(exportImage(it, File(cacheFolder, "shared")).path) },
+                    toClipboard = ::copyToClipboard,
+                    NoUnsavedWork,
+                    session.errors,
+                )
             }
         }
+        ViewModelProvider.create(owner, factory)[EditorViewModel::class].also { model -> first?.let { model.open(DesktopFile(it.path)) } }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        when (val s = state) {
-            Loading.Busy -> Text("Opening…")
-            is Loading.Done -> Image(s.image, contentDescription = path, modifier = Modifier.fillMaxSize())
-            is Loading.Failed -> Text(s.message)
+    val ui by model.ui.collectAsState()
+    var closing by remember { mutableStateOf(false) }
+    val name = model.canvas.image?.source?.name
+    val title = if (name == null) APP_NAME else "${if (ui.dirty) "*" else ""}$name — $APP_NAME"
+    val state = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+    Window(onCloseRequest = { if (ui.dirty) closing = true else onClose() }, state = state, title = title) {
+        val window = this.window
+        fun open(file: File?) = file?.let { model.open(DesktopFile(it.path)) }
+        fun paste(into: (PlatformUri) -> Unit) {
+            val file = clipboardImage(File(cacheFolder, "pasted"))
+            if (file != null) into(DesktopFile(file.path)) else model.showMessage(Res.string.paste_failed)
+        }
+        LaunchedEffect(ui.saveStep) {
+            if (ui.saveStep == SaveStep.CHOOSE_FILE) {
+                model.saveStepShown()
+                val image = model.canvas.image
+                val file = image?.let { chooseFile(window, title, save = it.copyName) }
+                if (file != null) model.save(DesktopFile(file.path)) else model.cancelSave()
+            }
+        }
+        val actions = model.actions(
+            openImage = { open(chooseFile(window, title)) },
+            openFile = { open(chooseFile(window, title)) },
+            openInNewWindow = { chooseFile(window, title)?.let(onNewWindow) },
+            // There is no share sheet: the copy goes where the user saves it.
+            share = { model.requestSave(asNewFile = true) },
+            pasteImage = { paste(model::open) },
+            pasteLayer = { paste { model.pasteLayer(it) } },
+            dropImage = { event, at ->
+                val file = event.droppedImages().firstOrNull()
+                when {
+                    file == null || ui.busy -> false
+                    model.canvas.image == null -> { model.openDropped(file) {}; true }
+                    else -> { model.pasteLayer(file, at); true }
+                }
+            },
+            exit = onClose,
+        )
+        EditorTheme {
+            Surface(Modifier.fillMaxSize()) {
+                BoxWithConstraints {
+                    EditorShell(ui, model.canvas, model, editorLayout(maxWidth), actions, isShort = maxHeight < 400.dp)
+                }
+            }
+            if (closing) {
+                UnsavedDialog(canSave = model.canvas.image != null, onSave = { model.requestSave() }, onDiscard = actions.exit, onClose = { closing = false })
+            }
         }
     }
 }
 
+private const val APP_NAME = "Patchbrush"
+
+private class OpenWindow(val first: File?)
+
 fun main(args: Array<String>) = application {
-    val path = args.firstOrNull()
-    Window(onCloseRequest = ::exitApplication, title = path?.let { "${File(it).name} — Patchbrush" } ?: "Patchbrush") {
-        MaterialTheme {
-            Surface(Modifier.fillMaxSize()) { Viewer(path) }
+    val session = remember { Session() }
+    val windows = remember { mutableStateListOf<OpenWindow>().apply { if (args.isEmpty()) add(OpenWindow(null)) else args.forEach { add(OpenWindow(File(it))) } } }
+    for (window in windows) {
+        androidx.compose.runtime.key(window) {
+            EditorWindow(session, window.first, onNewWindow = { windows += OpenWindow(it) }, onClose = {
+                windows -= window
+                if (windows.isEmpty()) exitApplication()
+            })
         }
     }
 }

@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,13 +114,9 @@ fun EditorScreen(
     }
     val sender = model.sender
     val senderName = remember(sender) { sender?.let(context.packageManager::imageReceiverName) }
-    val actions = EditorActions(
-        selectTool = model::selectTool,
-        changeSettings = model::changeSettings,
+    val actions = model.actions(
         openImage = { pickImage(picker) },
         openInNewWindow = if (severalWindows) ({ pickImage(newWindow) }) else null,
-        undo = model::undo,
-        redo = model::redo,
         openFile = {
             try {
                 files.launch(arrayOf("image/*"))
@@ -130,54 +125,17 @@ fun EditorScreen(
             }
         },
         browse = { browsing = true },
-        save = { model.requestSave() },
-        saveAs = { model.requestSave(asNewFile = true) },
-        share = { model.share() },
         sendBack = if (sender != null && senderName != null) SendBack(senderName) { model.share(sender) } else null,
-        confirmSaveStep = model::confirmSaveStep,
-        cancelSave = model::cancelSave,
-        openOffered = model::open,
-        saveThenOpen = { model.openAfterSave(it); model.requestSave() },
-        declineOffer = model::declineOffer,
-        cancelFill = model::cancelFill,
-        errorLog = model.errors,
-        setCompact = model::setCompact,
-        startColorPick = model::startColorPick,
-        skipColorPick = model::skipColorPick,
-        applyMask = model::applyMask,
-        clearMask = model::clearMask,
-        fillSelection = model::fillSelection,
-        deselect = model::deselect,
-        setCloneSource = model::setCloneSource,
-        resetCloneSource = model::resetCloneSource,
-        setSelectionMode = model::setSelectionMode,
-        clearSelection = model::clearSelection,
-        invertSelection = model::invertSelection,
-        selectAll = model::selectAll,
-        applyCrop = model::applyCrop,
-        cancelCrop = model::resetCrop,
-        turn = model::turn,
-        setActiveLayer = model::setActiveLayer,
-        setLayerVisible = model::setLayerVisible,
-        moveLayer = model::moveLayer,
-        mergeLayerDown = model::mergeLayerDown,
-        removeLayer = model::removeLayer,
-        nudgeLayer = model::nudgeLayer,
-        endNudge = model::endNudge,
         pasteImage = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.open(uri) else model.showMessage(Res.string.paste_failed)
         },
         recentImages = recent::list,
         recentThumbnail = { uri, size -> recent.thumbnail(uri, size)?.asImageBitmap() },
-        openRecent = model::open,
         pasteLayer = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
             if (uri != null) model.pasteLayer(uri) else model.showMessage(Res.string.paste_failed)
         },
-        copy = model::copy,
-        cut = model::cut,
-        exportLayer = model::exportLayer,
         dropImage = { dropped, at ->
             val event = dropped.toAndroidDragEvent()
             val uri = event.clipData?.contentUri
@@ -190,9 +148,7 @@ fun EditorScreen(
                 true
             }
         },
-        messageShown = model::messageShown,
-        discardRestored = model::discardRestored,
-        exit = { model.discardChanges(); onExit() },
+        exit = onExit,
     )
     when {
         rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)
@@ -228,13 +184,6 @@ private fun currentFold(): Fold? {
     }
 }
 
-/** The resolved androidx.window has no width class above 840 dp. */
-fun editorLayout(width: Dp): EditorLayout = when {
-    width < 600.dp -> EditorLayout.COMPACT
-    width < 840.dp -> EditorLayout.MEDIUM
-    width < 1600.dp -> EditorLayout.EXPANDED
-    else -> EditorLayout.EXTRA_LARGE
-}
 
 fun severalWindows(isDesktop: Boolean, layout: EditorLayout) = isDesktop || layout != EditorLayout.COMPACT
 

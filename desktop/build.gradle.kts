@@ -23,6 +23,13 @@ dependencies {
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    // Dispatchers.Main on the desktop, which the editor model runs on.
+    implementation(libs.kotlinx.coroutines.swing)
+    testImplementation(libs.junit)
+}
+
+tasks.test {
+    System.getProperty("screenshotDir")?.let { systemProperty("screenshotDir", it) }
 }
 
 compose.desktop {

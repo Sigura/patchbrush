@@ -8,8 +8,8 @@ command -v java >/dev/null || { echo "Java 17 or newer is required, and Java 21 
 
 echo "== Core unit tests"
 ./gradlew :core:test
-echo "== Shared UI tests and the desktop build"
-./gradlew :ui:jvmTest :desktop:compileKotlin
+echo "== Shared UI tests and the desktop tests"
+./gradlew :ui:jvmTest :desktop:test
 echo "== App JVM unit tests"
 ./gradlew :app:testDebugUnitTest
 echo "== Android lint"

@@ -124,6 +124,14 @@ import kotlinx.coroutines.CancellationException
 
 enum class EditorLayout { COMPACT, MEDIUM, EXPANDED, EXTRA_LARGE }
 
+/** The window size classes, with one above 840 dp, which the resolved androidx.window lacks. */
+fun editorLayout(width: Dp): EditorLayout = when {
+    width < 600.dp -> EditorLayout.COMPACT
+    width < 840.dp -> EditorLayout.MEDIUM
+    width < 1600.dp -> EditorLayout.EXPANDED
+    else -> EditorLayout.EXTRA_LARGE
+}
+
 /** A hinge that divides the window into two halves: `before` is the size of the upper or the left one, `after` of the other. */
 class Fold(val isTabletop: Boolean, val before: Dp, val hinge: Dp, val after: Dp)
 
