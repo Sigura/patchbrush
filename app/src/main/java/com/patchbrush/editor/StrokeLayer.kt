@@ -38,8 +38,6 @@ import core.LRect
 import core.Point
 import core.brush.strokeBounds
 import core.document.Layer
-import core.intersect
-import core.layer.intersectRect
 import core.layer.unionRect
 import core.view.ViewTransform
 import core.view.surfacePart
@@ -77,7 +75,7 @@ class Ahead(val dx: Float, val dy: Float, val pressure: Float)
  * a large photo would copy all of it to the graphics memory. When the pen is lifted, the window draws
  * the result and the layer is emptied.
  */
-class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffer) : PenLayer {
+class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffer) : PenLayer, MotionRecorder {
     private class Drawing(val stroke: LayerStroke, val inputTime: Long, val draw: (NativeCanvas) -> Unit)
 
     private val waiting = ConcurrentLinkedQueue<Drawing>()
@@ -97,7 +95,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
 
     override val isDrawing get() = running > 0 && newest?.isShown == true
 
-    fun record(event: MotionEvent) {
+    override fun record(event: MotionEvent) {
         if (canvas.timing?.usesLayer != false) front.record(event)
     }
 
@@ -316,6 +314,3 @@ private class LowLatencyFront(private val view: LowLatencyCanvasView) : FrontBuf
         return ahead
     }
 }
-
-fun MotionEvent.penIndex(): Int? =
-    (0 until pointerCount).firstOrNull { getToolType(it) == MotionEvent.TOOL_TYPE_STYLUS || getToolType(it) == MotionEvent.TOOL_TYPE_ERASER }

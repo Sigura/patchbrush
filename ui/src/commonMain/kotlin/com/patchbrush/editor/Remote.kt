@@ -1,8 +1,5 @@
 package com.patchbrush.editor
 
-import android.content.res.Configuration
-import android.content.res.Resources
-import android.view.InputDevice
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -11,18 +8,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import kotlin.math.min
 
-internal val isTelevision: Boolean
-    get() = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+/** The device is a TV. */
+expect val isTelevision: Boolean
 
-/**
- * A remote has no Tab key: its arrows are the only way off the canvas. Keys of a remote that come
- * through HDMI have no device of their own.
- */
-internal val KeyEvent.isFromRemote: Boolean
-    get() {
-        val device = nativeKeyEvent.device
-        return device?.keyboardType == InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC || isTelevision && (device == null || device.isVirtual)
-    }
+/** A remote has no Tab key: its arrows are the only way off the canvas. */
+expect val KeyEvent.isFromRemote: Boolean
 
 private val KeyEvent.isOk: Boolean
     get() = key == Key.DirectionCenter || (key == Key.Enter || key == Key.NumPadEnter) && isFromRemote
@@ -44,7 +34,7 @@ class RemoteKeys(private val canvas: CanvasState, private val input: ToolInput) 
         if (canvas.image == null) return false
         if (event.isOk) {
             if (event.type == KeyEventType.KeyDown) {
-                okHeld = okDown && event.nativeKeyEvent.repeatCount > 0
+                okHeld = okDown && event.repeatCount > 0
                 okDown = true
             } else if (okDown) {
                 // The menu opens on the release: one that is open before it would take the release as a click.
@@ -54,7 +44,7 @@ class RemoteKeys(private val canvas: CanvasState, private val input: ToolInput) 
             return true
         }
         if (canvas.pointer == null || event.type != KeyEventType.KeyDown) return false
-        val step = min(FIRST_STEP + event.nativeKeyEvent.repeatCount, LONGEST_STEP) * canvas.density
+        val step = min(FIRST_STEP + event.repeatCount, LONGEST_STEP) * canvas.density
         val by = when (event.key) {
             Key.DirectionLeft -> Offset(-step, 0f)
             Key.DirectionRight -> Offset(step, 0f)
