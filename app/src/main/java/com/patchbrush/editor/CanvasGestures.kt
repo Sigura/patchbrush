@@ -80,7 +80,7 @@ fun Modifier.canvasGestures(
     val device = remember { PointerDevice() }
     return motionEventSpy {
         device.update(it)
-        canvas.layer?.record(it)
+        (canvas.layer as StrokeLayer?)?.record(it)
     }.canvasPointerInput(canvas, tool, device, isSpaceHeld, doubleTapZooms, penOnly, onMenu)
 }
 

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -49,6 +50,7 @@ import core.layer.slideFrame
 import core.mask.MaskOp
 import core.mask.combineMasks
 import core.mask.invertMask
+import core.view.ViewTransform
 import org.jetbrains.compose.resources.StringResource
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -174,7 +176,7 @@ class EditorViewModel(
 
     init {
         val savedView = saved.get<Bundle>(KEY_VIEW)
-        saved.setSavedStateProvider(KEY_VIEW) { if (canvas.image == null && savedView != null) savedView else canvas.saveView() }
+        saved.setSavedStateProvider(KEY_VIEW) { if (canvas.image == null && savedView != null) savedView else canvas.viewState().toBundle() }
         saved.get<Uri>(KEY_URI)?.let { open(it, savedView) }
         viewModelScope.launch {
             var synced = store.load()
@@ -220,7 +222,7 @@ class EditorViewModel(
                 }
                 recovery?.discard()
                 recovery = new
-                canvas.show(image, savedView)
+                canvas.show(image, savedView?.toViewState())
                 cloneOffset = null
                 resetCrop()
                 state.update {
@@ -296,7 +298,7 @@ class EditorViewModel(
         Log.w(TAG, "An action failed and shows a message", cause)
         val uri = opened.value
         // While another image opens, the canvas still shows the previous one.
-        val name = canvas.image?.source?.takeIf { it.uri == uri }?.name ?: uri?.lastPathSegment
+        val name = canvas.image?.file?.takeIf { it.uri == uri }?.name ?: uri?.lastPathSegment
         errors.add(message, name.orEmpty(), cause)
         state.update { it.copy(message = Message(message, MessageAction.DETAILS)) }
     }
@@ -833,10 +835,10 @@ class EditorViewModel(
     }
 
     /** Only for a pen: the loupe of a finger has to follow the stroke, and the window draws it. */
-    private fun startLayer() = if (canvas.penDown) canvas.layer?.start() else null
+    private fun startLayer() = if (canvas.penDown) (canvas.layer as StrokeLayer?)?.start() else null
 
     private fun showMask(stroke: HealStroke) {
-        val layer = stroke.layer
+        val layer = stroke.layer as StrokeLayer.LayerStroke?
         if (layer?.isShown != true) return canvas.timing?.onWindow(canvas.inputTime) ?: Unit
         layer.mask(stroke, PAINTING.toArgb(), canvas.inputTime)
         layer.show()
@@ -1184,7 +1186,7 @@ class EditorViewModel(
     /** Writes the image to `target`, or over the file it came from. Editing goes on meanwhile. */
     fun save(target: Uri? = null) {
         val image = canvas.image ?: return
-        val uri = target ?: image.source?.target ?: return
+        val uri = target ?: image.file?.target ?: return
         export(image, Res.string.save_failed, onDenied = { if (target == null) requestSave(asNewFile = true) else afterSave = null }) { rendering, mark ->
             write(rendering, uri)
             image.savedMark = mark
@@ -1256,3 +1258,16 @@ class EditorViewModel(
         const val KEY_VIEW = "view"
     }
 }
+
+private fun ViewState.toBundle() = Bundle().apply {
+    putBoolean("fitted", fitted)
+    putDouble("scale", view.scale)
+    putDouble("tx", view.tx)
+    putDouble("ty", view.ty)
+    putInt("w", size.width)
+    putInt("h", size.height)
+}
+
+private fun Bundle.toViewState() = ViewState(
+    getBoolean("fitted"), ViewTransform(getDouble("scale"), getDouble("tx"), getDouble("ty")), IntSize(getInt("w"), getInt("h")),
+)

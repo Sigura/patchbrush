@@ -40,6 +40,7 @@ import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
+import com.patchbrush.editor.file
 import com.patchbrush.editor.galleryItemOf
 import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.imageLimits
@@ -163,7 +164,7 @@ open class MainActivity : ComponentActivity() {
 
     /** An app that asked for an edit gets the file it was saved to. */
     private fun returnResult(saved: Uri) {
-        if (intent.action != Intent.ACTION_EDIT || model.canvas.image?.source?.uri != intent.data) return
+        if (intent.action != Intent.ACTION_EDIT || model.canvas.image?.file?.uri != intent.data) return
         setResult(RESULT_OK, Intent().setData(saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 

@@ -72,24 +72,12 @@ interface FrontBuffer {
 /** Screen pixels from the newest position of the pen, and its pressure there. */
 class Ahead(val dx: Float, val dy: Float, val pressure: Float)
 
-/** Measures how long the stroke takes from the pen event to the screen. Only a debug activity sets one. */
-interface StrokeTiming {
-    /** False draws all strokes the way devices without a front buffer do. */
-    val usesLayer: Boolean
-
-    /** The window is about to draw what the event of `inputTime` has changed. */
-    fun onWindow(inputTime: Long)
-
-    /** The front buffer has drawn it. */
-    fun onLayer(inputTime: Long)
-}
-
 /**
  * Shows the stroke of a pen before the window does. Meanwhile the window is not drawn again, which for
  * a large photo would copy all of it to the graphics memory. When the pen is lifted, the window draws
  * the result and the layer is emptied.
  */
-class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffer) {
+class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffer) : PenLayer {
     private class Drawing(val stroke: LayerStroke, val inputTime: Long, val draw: (NativeCanvas) -> Unit)
 
     private val waiting = ConcurrentLinkedQueue<Drawing>()
@@ -107,14 +95,14 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
     var drawnInputTime = 0L
         private set
 
-    val isDrawing get() = running > 0 && newest?.isShown == true
+    override val isDrawing get() = running > 0 && newest?.isShown == true
 
     fun record(event: MotionEvent) {
         if (canvas.timing?.usesLayer != false) front.record(event)
     }
 
     /** Null when the window has to show the stroke. */
-    fun start(): LayerStroke? {
+    override fun start(): LayerStroke? {
         val image = canvas.image ?: return null
         if (!front.isReady || canvas.comparing || canvas.timing?.usesLayer == false) return null
         running++
@@ -142,8 +130,8 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
     }
 
-    inner class LayerStroke(private val image: EditorImage, private val view: ViewTransform) {
-        var isShown by mutableStateOf(true)
+    inner class LayerStroke(private val image: EditorImage, private val view: ViewTransform) : PenStroke {
+        override var isShown by mutableStateOf(true)
             internal set
         private var ended = false
 
@@ -225,7 +213,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
 
         /** Call it once the window has been told to show the result, or that there is none. */
-        fun end() {
+        override fun end() {
             if (ended) return
             ended = true
             if (!isShown) return

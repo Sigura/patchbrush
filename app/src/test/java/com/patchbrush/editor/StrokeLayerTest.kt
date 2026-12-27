@@ -112,7 +112,7 @@ class StrokeLayerTest {
         document.addLayer("Copy", document.copyLayer(0, document.active.box, null))
         document.setVisible(0, false)
         use(Tool.ERASER)
-        canvas.layer!!.background = Color.BLUE
+        (canvas.layer as StrokeLayer).background = Color.BLUE
         model.down(50f, 150f)
         model.move(300f, 150f)
         waitUntil { front.screen.getPixel(200, 150) == Color.BLUE }
@@ -178,7 +178,7 @@ class StrokeLayerTest {
         model.down(50f, 150f)
         model.move(200f, 150f)
         waitUntil { front.screen.getPixel(190, 150) == RED }
-        canvas.layer!!.reset()
+        (canvas.layer as StrokeLayer).reset()
         assertTrue(front.isEmpty)
         val revision = canvas.revision
         model.move(300f, 150f)

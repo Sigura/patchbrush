@@ -34,13 +34,16 @@ enum class ImageFormat(val mimeType: String, val extension: String) {
  */
 class ImageSource(
     val uri: Uri,
-    val name: String,
-    val mimeType: String?,
-    @Volatile var writable: Boolean,
+    override val name: String,
+    override val mimeType: String?,
+    @Volatile override var writable: Boolean,
     val exif: Map<String, String> = emptyMap(),
     val mayAsk: Boolean = false,
     val target: Uri = uri,
-)
+) : ImageOrigin
+
+/** Where the file of an image opened on Android is. */
+val EditorImage.file: ImageSource? get() = source as ImageSource?
 
 /** True for gallery items that [MediaStore.createWriteRequest] accepts. Photo Picker items are read-only. */
 fun canRequestWrite(uri: Uri): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isGalleryItem(uri)
@@ -73,7 +76,7 @@ private val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeT
 val EditorImage.canReplaceSource: Boolean get() = keepsFormat && source?.writable == true
 
 /** Like [canReplaceSource], once the user has allowed it. */
-val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && source?.mayAsk == true
+val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && file?.mayAsk == true
 
 val EditorImage.copyName: String
     get() = "${source?.name?.substringBeforeLast('.') ?: "image"}-edited.${format.extension}"
@@ -87,7 +90,7 @@ fun EditorImage.render(quality: Int): Rendering {
     val copy = if (document.layers.any { it.surface === flat } || flat.tiles.size > 1) flat.toBitmap() else flat.tiles[0].surface.bitmap
     // JPEG has no transparency and would show it as black.
     if (format == ImageFormat.JPEG && copy.hasAlpha()) Canvas(copy).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
-    return Rendering(copy, copyName, format, quality, source)
+    return Rendering(copy, copyName, format, quality, file)
 }
 
 private fun Rendering.encode(file: File) {

@@ -76,7 +76,7 @@ fun EditorScreen(
     }
     val activity = LocalActivity.current
     LaunchedEffect(ui.saveStep) {
-        val source = image?.source
+        val source = image?.file
         when (ui.saveStep) {
             SaveStep.CHOOSE_FILE -> {
                 model.saveStepShown()

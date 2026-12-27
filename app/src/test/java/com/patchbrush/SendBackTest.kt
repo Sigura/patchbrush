@@ -19,6 +19,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.bitmap
+import com.patchbrush.editor.file
 import com.patchbrush.editor.testImage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -141,7 +142,7 @@ class SendBackTest {
         rule.onNodeWithText("Send back to Chat").assertExists()
         val other = photo("b.png")
         controller.model.open(other)
-        waitFor("the other image") { controller.model.canvas.image?.source?.uri == other }
+        waitFor("the other image") { controller.model.canvas.image?.file?.uri == other }
         rule.waitForIdle()
         rule.onNodeWithText("Share").assertExists()
         rule.onNodeWithText("Send back to Chat").assertDoesNotExist()

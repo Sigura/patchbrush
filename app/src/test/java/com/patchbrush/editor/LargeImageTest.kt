@@ -215,7 +215,7 @@ class LargeImageTest {
         val surface = tiles.surfaces(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)).create(2000, 1500)
         surface.tiles.forEach { it.surface.bitmap.eraseColor(Color.BLUE) }
         surface.reduce()
-        assertTrue(surface.tiles.all { it.surface.reduced.isNotEmpty() })
+        assertTrue(surface.tiles.all { (it.surface as BitmapSurface).reduced.isNotEmpty() })
         for (scale in listOf(0.061f, 0.13f, 0.37f, 0.5f, 0.77f, 1f, 1.9f)) {
             val out = drawn(surface, scale, shift = 0.4f)
             val w = minOf(700, (2000 * scale).toInt())

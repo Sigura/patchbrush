@@ -261,7 +261,8 @@ private fun DrawScope.drawScene(
 
 private fun DrawScope.drawStroke(stroke: HealStroke, color: Color) {
     val points = stroke.points
-    if (stroke.shares != null) return drawPath(varyingPath(points, stroke.shares.map { it * stroke.diameter / 2 }), color)
+    val shares = stroke.shares
+    if (shares != null) return drawPath(varyingPath(points, shares.map { it * stroke.diameter / 2 }), color)
     val first = Offset(points[0].x.toFloat(), points[0].y.toFloat())
     if (points.all { it == points[0] }) {
         drawCircle(color, (stroke.diameter / 2).toFloat(), first)

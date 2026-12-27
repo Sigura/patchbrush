@@ -8,12 +8,10 @@ import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.Matrix
 import android.graphics.RectF
-import android.graphics.RenderNode
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
-import core.document.SizeLimit
 import core.document.TiledSurfaces
 import core.layer.sampleSize
 import core.format.isAnimated
@@ -26,21 +24,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Android refuses to draw bitmaps over 100 MB, which is 25 million pixels at 4 bytes each. */
-const val MAX_PIXELS = 25_000_000L
-
-fun maxBitmapSide(): Int {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 4096
-    val node = RenderNode("size probe")
-    val side = node.beginRecording().maximumBitmapWidth
-    node.endRecording()
-    return side
-}
-
-/** `bitmap` is for one bitmap that can be drawn, `pixels` for a whole image made of them. */
-class ImageLimits(val bitmap: SizeLimit = SizeLimit(maxBitmapSide(), MAX_PIXELS), val pixels: Long = bitmap.pixels) {
-    fun surfaces(colorSpace: ColorSpace) = TiledSurfaces(BitmapSurfaces(colorSpace), bitmap)
-}
+fun ImageLimits.surfaces(colorSpace: ColorSpace) = TiledSurfaces(BitmapSurfaces(colorSpace), bitmap)
 
 /**
  * Bitmaps are in native memory, and an image needs up to 20 bytes there for each pixel: 4 bytes for

@@ -1,0 +1,14 @@
+package com.patchbrush.editor
+
+import android.graphics.RenderNode
+import android.os.Build
+
+actual fun maxBitmapSide(): Int {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 4096
+    val node = RenderNode("size probe")
+    val side = node.beginRecording().maximumBitmapWidth
+    node.endRecording()
+    return side
+}
+
+actual fun heapBytes(): Long = Runtime.getRuntime().maxMemory()
