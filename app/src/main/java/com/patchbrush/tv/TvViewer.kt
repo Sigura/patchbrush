@@ -55,7 +55,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -238,6 +241,12 @@ fun TvViewer(
     LaunchedEffect(mode) { if (mode == Mode.VIEW) focus.requestFocus() }
 
     var okDown by remember { mutableStateOf(false) }
+    // A review has chips for its steps, which TalkBack can reach already.
+    val browse = if (reviewing != null) emptyList() else listOf(
+        CustomAccessibilityAction(stringResource(R.string.tv_previous)) { step(-1); true },
+        CustomAccessibilityAction(stringResource(R.string.tv_next)) { step(1); true },
+    )
+    val viewerActions = browse + CustomAccessibilityAction(stringResource(R.string.tv_actions)) { if (isLoaded) mode = Mode.ACTIONS; isLoaded }
     Column(Modifier.fillMaxSize().padding(if (mode == Mode.VIEW) PaddingValues() else safeArea), Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier.weight(1f).fillMaxWidth().testTag("tv-viewer").focusRequester(focus)
@@ -264,7 +273,8 @@ fun TvViewer(
                     }
                     true
                 }
-                .focusProperties { canFocus = mode == Mode.VIEW }.focusable(),
+                .focusProperties { canFocus = mode == Mode.VIEW }.focusable()
+                .semantics { customActions = viewerActions },
         ) {
             if (isLoaded || ui.message == null) {
                 EditorCanvas(
@@ -396,8 +406,19 @@ private fun AreaRow(progress: Float?, onMove: (Int, Int) -> Unit, onResize: (Int
     var resized by remember { mutableStateOf(false) }
     var okDown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    val remove = stringResource(R.string.tv_remove_area)
+    val moves = listOf(
+        R.string.tv_move_left to Key.DirectionLeft, R.string.tv_move_right to Key.DirectionRight,
+        R.string.tv_move_up to Key.DirectionUp, R.string.tv_move_down to Key.DirectionDown,
+    ).map { (label, key) ->
+        val (x, y) = ARROWS.getValue(key)
+        CustomAccessibilityAction(stringResource(label)) { onMove(x, y); true }
+    }
     Box(
-        Modifier.fillMaxWidth().testTag("tv-area").focusRequester(focus).onKeyEvent { event ->
+        Modifier.fillMaxWidth().testTag("tv-area").focusRequester(focus).semantics {
+            onClick(remove) { onFill(); true }
+            customActions = moves
+        }.onKeyEvent { event ->
             val isDown = event.type == KeyEventType.KeyDown
             val arrow = ARROWS[event.key]
             if (arrow == null && event.key !in OK_KEYS) return@onKeyEvent false

@@ -142,10 +142,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -446,7 +451,13 @@ private fun EditorTopBar(
         actions = {
             BarButton(Icons.AutoMirrored.Outlined.Undo, R.string.undo, labels, ui.canUndo && !ui.busy, Shortcut.UNDO, onClick = actions.undo)
             BarButton(Icons.AutoMirrored.Outlined.Redo, R.string.redo, labels, ui.canRedo && !ui.busy, Shortcut.REDO, onClick = actions.redo)
-            BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, Shortcut.COMPARE, press) {}
+            // Holding is not possible with TalkBack, so its double tap turns the original on and off.
+            val showing = stringResource(R.string.comparing)
+            val toggle = Modifier.semantics {
+                if (canvas.comparing) stateDescription = showing
+                if (canvas.image != null) onClick { canvas.comparing = !canvas.comparing; true }
+            }
+            BarButton(Icons.Outlined.Compare, R.string.compare, labels, canvas.image != null, Shortcut.COMPARE, press, toggle) {}
             val ready = !ui.busy && !ui.saving
             BarButton(Icons.Outlined.Save, R.string.save, labels, ui.dirty && ready, Shortcut.SAVE, onClick = actions.save)
             BarButton(Icons.Outlined.Fullscreen, R.string.full_screen, labels, canvas.image != null) { canvas.fullScreen = true }
@@ -570,9 +581,10 @@ internal fun TipIconButton(
     enabled: Boolean = true,
     shortcut: Shortcut? = null,
     interaction: MutableInteractionSource? = null,
+    buttonModifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) = Tip(withKeys(label, shortcut)) {
-    IconButton(onClick, Modifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
+    IconButton(onClick, buttonModifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
 }
 
 @Composable
@@ -583,19 +595,20 @@ private fun BarButton(
     enabled: Boolean = true,
     shortcut: Shortcut? = null,
     interaction: MutableInteractionSource? = null,
+    buttonModifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val text = stringResource(label)
     if (showLabel) {
         val button = @Composable {
-            TextButton(onClick, Modifier.hand(), enabled = enabled, interactionSource = interaction) {
+            TextButton(onClick, buttonModifier.hand(), enabled = enabled, interactionSource = interaction) {
                 Icon(icon, contentDescription = null, Modifier.padding(end = 8.dp))
                 Text(text)
             }
         }
         if (shortcut == null) button() else Tip(withKeys(text, shortcut), button)
     } else {
-        TipIconButton(icon, text, enabled = enabled, shortcut = shortcut, interaction = interaction, onClick = onClick)
+        TipIconButton(icon, text, enabled = enabled, shortcut = shortcut, interaction = interaction, buttonModifier = buttonModifier, onClick = onClick)
     }
 }
 
@@ -713,7 +726,7 @@ private fun CanvasArea(
         canvas.revision
         val percent = (canvas.view.scale * 100).roundToInt()
         if (ui.pickingColor) {
-            Chip(Modifier.align(Alignment.TopCenter).testTag("pick-color")) {
+            Chip(Modifier.align(Alignment.TopCenter).testTag("pick-color").semantics { liveRegion = LiveRegionMode.Polite }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.pick_color_hint), style = MaterialTheme.typography.labelLarge)
                     TextButton(actions.skipColorPick, Modifier.padding(start = 8.dp).hand()) { Text(stringResource(R.string.skip)) }
@@ -721,10 +734,14 @@ private fun CanvasArea(
             }
         }
         Chip(bars.align(Alignment.BottomEnd)) {
-            Text(stringResource(R.string.image_status, image.width, image.height, percent), style = MaterialTheme.typography.labelMedium)
+            val spoken = stringResource(R.string.image_status_spoken, image.width, image.height, percent)
+            Text(
+                stringResource(R.string.image_status, image.width, image.height, percent),
+                Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium,
+            )
         }
         if (ui.progress != null) FillProgress(ui.progress, actions.cancelFill, Modifier.align(Alignment.TopCenter), Modifier.focusRequester(cancelFocus))
-        if (ui.saving) Chip(Modifier.align(Alignment.TopCenter)) { Text(stringResource(R.string.saving)) }
+        if (ui.saving) Chip(Modifier.align(Alignment.TopCenter).semantics { liveRegion = LiveRegionMode.Polite }) { Text(stringResource(R.string.saving)) }
         MessageBar(
             ui.message, actions, Modifier.align(Alignment.BottomCenter),
             Modifier.focusRequester(undoFocus).onFocusChanged { undoFocused = it.isFocused }.focusProperties { up = canvasFocus },
@@ -829,7 +846,15 @@ internal fun MessageBar(
 private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifier, buttonModifier: Modifier) = Chip(modifier.testTag("fill-progress")) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator({ progress }, Modifier.size(20.dp))
-        Text(stringResource(R.string.filling, (progress * 100).roundToInt()), Modifier.padding(start = 12.dp, end = 4.dp))
+        // Announced once: the indicator carries the percentage, so every step is not read out.
+        val spoken = stringResource(R.string.filling_spoken)
+        Text(
+            stringResource(R.string.filling, (progress * 100).roundToInt()),
+            Modifier.padding(start = 12.dp, end = 4.dp).clearAndSetSemantics {
+                contentDescription = spoken
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
         TextButton(onCancel, buttonModifier.hand()) { Text(stringResource(R.string.cancel)) }
     }
 }
@@ -839,7 +864,9 @@ private fun FillProgress(progress: Float, onCancel: () -> Unit, modifier: Modifi
 private fun BrushSizeSlider(settings: ToolSettings, image: EditorImage, onChange: (ToolSettings) -> Unit, modifier: Modifier, sliderModifier: Modifier) {
     val name = stringResource(R.string.brush_size)
     val range = sizeSliderRange(settings.sizes(image))
-    val position = sizeToSlider(settings.sizeIn(image))
+    val size = settings.sizeIn(image)
+    val position = sizeToSlider(size)
+    val value = stringResource(if (settings.sizeMode == SizeMode.SCREEN) R.string.value_dp else R.string.value_px, size.roundToInt())
     Box(modifier.systemGestureExclusion()) {
         Slider(
             position,
@@ -847,7 +874,10 @@ private fun BrushSizeSlider(settings: ToolSettings, image: EditorImage, onChange
             sliderModifier
                 .sliderKeys(position, range, upright = true, step = { onChange(settings.resized(it > 0, image)) }) { onChange(settings.withSize(sliderToSize(it))) }
                 .focusRing()
-                .semantics { contentDescription = name }
+                .semantics {
+                    contentDescription = name
+                    stateDescription = value
+                }
                 .graphicsLayer {
                     rotationZ = 270f
                     transformOrigin = TransformOrigin(0f, 0f)
@@ -920,7 +950,7 @@ private fun SidePane(ui: EditorUiState, canvas: CanvasState, actions: EditorActi
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
-            Text(stringResource(ui.tool.label), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(ui.tool.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             ToolOptions(ui.tool, ui.settings, canvas, actions.changeSettings, Modifier.padding(vertical = 8.dp))
             ToolButtons(ui, canvas, actions)
             if (layers) {

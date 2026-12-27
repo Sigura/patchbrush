@@ -14,10 +14,13 @@
 
     <string name="canvas">Image canvas</string>
     <string name="image_status">%1$d x %2$d, %3$d%%</string>
+    <string name="image_status_spoken">%1$d by %2$d pixels, zoom %3$d%%</string>
+    <string name="canvas_menu">Menu</string>
     <string name="back">Back</string>
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
     <string name="compare">Hold to compare</string>
+    <string name="comparing">Showing the original</string>
     <string name="more_options">More options</string>
     <string name="full_screen">Full screen</string>
     <string name="leave_full_screen">Leave full screen</string>
@@ -63,6 +66,7 @@
     <string name="show_options">Show tool options</string>
     <string name="hide_options">Hide tool options</string>
     <string name="filling">Filling, %1$d%%</string>
+    <string name="filling_spoken">Filling</string>
     <string name="fill_done">Area filled</string>
     <string name="fill_outdated">The image changed while filling, so the fill was not applied</string>
     <string name="fill_no_surroundings">Not enough surrounding pixels to fill from. Choose a smaller area</string>
@@ -241,9 +245,16 @@
     <string name="tv_access_settings">Open settings</string>
     <string name="tv_opening">Opening…</string>
     <string name="tv_position">%1$d / %2$d</string>
+    <string name="tv_previous">Previous image</string>
+    <string name="tv_next">Next image</string>
+    <string name="tv_actions">Actions</string>
     <string name="tv_viewer_hint">Left and right: other images. OK: actions. Back: close</string>
     <string name="tv_crop_hint">Left and right: ratio. Up and down: move the frame. OK: crop. Back: cancel</string>
     <string name="tv_remove_area">Remove area</string>
+    <string name="tv_move_left">Move left</string>
+    <string name="tv_move_right">Move right</string>
+    <string name="tv_move_up">Move up</string>
+    <string name="tv_move_down">Move down</string>
     <string name="tv_area_hint">Arrows: move. Hold an arrow: change the size. OK: remove. Back: cancel</string>
     <string name="tv_flip">Flip</string>
     <string name="tv_compare">Compare</string>

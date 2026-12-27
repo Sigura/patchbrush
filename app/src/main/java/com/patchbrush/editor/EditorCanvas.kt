@@ -55,8 +55,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.patchbrush.R
 import core.LRect
@@ -72,6 +76,7 @@ import core.view.ViewTransform
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 val PAINTING = Color(0x73FF00FF)
 private val FILLING = Color(0x73FFAA00)
@@ -98,6 +103,13 @@ fun EditorCanvas(
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.surfaceDim
     val description = stringResource(R.string.canvas)
+    val zoomIn = stringResource(R.string.shortcut_zoom_in)
+    val zoomOut = stringResource(R.string.shortcut_zoom_out)
+    val fit = stringResource(R.string.shortcut_fit)
+    val menu = stringResource(R.string.canvas_menu)
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    canvas.revision
+    val status = canvas.image?.let { stringResource(R.string.image_status_spoken, it.width, it.height, (canvas.view.scale * 100).roundToInt()) }
     val focus = remember { FocusRequester() }
     val remote = remember(canvas, input) { RemoteKeys(canvas, input) }
     var spaceHeld by remember { mutableStateOf(false) }
@@ -117,8 +129,21 @@ fun EditorCanvas(
             .fillMaxSize()
             .clipToBounds()
             .testTag("canvas")
-            .semantics { contentDescription = description }
-            .onSizeChanged(canvas::resize)
+            .semantics {
+                contentDescription = description
+                if (status != null) stateDescription = status
+                // Painting and handles need gestures or keys; the view itself can be changed without them.
+                customActions = listOf(
+                    CustomAccessibilityAction(zoomIn) { canvas.zoomBy(ZOOM_STEP); true },
+                    CustomAccessibilityAction(zoomOut) { canvas.zoomBy(1 / ZOOM_STEP); true },
+                    CustomAccessibilityAction(fit) { canvas.fit(); true },
+                    CustomAccessibilityAction(menu) { onMenu(Offset(area.width / 2f, area.height / 2f)); true },
+                )
+            }
+            .onSizeChanged {
+                canvas.resize(it)
+                area = it
+            }
             .onKeyEvent {
                 if (it.key != Key.Spacebar) return@onKeyEvent remote.onKey(it, tool, oneTap, busy, onMenu)
                 spaceHeld = it.type == KeyEventType.KeyDown

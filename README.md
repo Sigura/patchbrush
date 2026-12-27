@@ -39,9 +39,11 @@ You need JDK 17 or newer (JDK 21 for the app tests) and an Android SDK with plat
 
 ```bash
 ./build-apk.sh                       # debug APK in release/patchbrush-debug.apk
-./build-apk.sh --variant release     # minified APK, signed with the debug key for now
+./build-apk.sh --variant release     # minified APK, signed with the key in keystore.properties, else the debug key
 ./build-apk.sh --help                # all options
 ```
+
+`keystore.properties` sits in the project root, outside git, with `storeFile` (a path from the root), `storePassword`, `keyAlias` and `keyPassword`.
 
 `build-apk.sh` finds Java and the SDK on its own and says how to install them when they are missing.
 

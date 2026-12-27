@@ -40,6 +40,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +67,7 @@ fun StartScreen(message: Message?, actions: EditorActions, openFocus: FocusReque
             OutlinedButton(actions.pasteImage, Modifier.hand()) { Label(Icons.Outlined.ContentPaste, R.string.paste) }
         }
         if (recent.isNotEmpty()) {
-            Text(stringResource(R.string.recent_images), Modifier.fillMaxWidth().padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.recent_images), Modifier.fillMaxWidth().padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.forEach { RecentTile(it, actions) }
             }
