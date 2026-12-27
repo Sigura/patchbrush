@@ -7,7 +7,21 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Approval
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoFixNormal
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.HighlightAlt
+import androidx.compose.material.icons.outlined.HorizontalRule
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,14 +32,15 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -33,8 +48,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.dp
@@ -95,4 +117,58 @@ fun TipIconButton(
     onClick: () -> Unit,
 ) = Tip(withKeys(label, shortcut)) {
     IconButton(onClick, buttonModifier.hand(), enabled, interactionSource = interaction) { Icon(icon, label, modifier) }
+}
+
+val Tool.icon: ImageVector
+    get() = when (this) {
+        Tool.PAN -> Icons.Outlined.PanTool
+        Tool.BRUSH -> Icons.Outlined.Brush
+        Tool.LINE -> Icons.Outlined.HorizontalRule
+        Tool.ERASER -> Icons.Outlined.AutoFixNormal
+        Tool.WET -> Icons.Outlined.WaterDrop
+        Tool.CLONE -> Icons.Outlined.Approval
+        Tool.HEAL -> Icons.Outlined.Healing
+        Tool.EYEDROPPER -> Icons.Outlined.Colorize
+        Tool.CROP -> Icons.Outlined.Crop
+        Tool.MOVE -> Icons.Outlined.OpenWith
+        Tool.RECTANGLE -> Icons.Outlined.HighlightAlt
+        Tool.LASSO -> Icons.Outlined.Gesture
+        Tool.WAND -> Icons.Outlined.AutoFixHigh
+    }
+
+/** How often the key has repeated while it is held; 0 where the platform does not count. */
+expect val KeyEvent.repeatCount: Int
+
+/**
+ * The arrows along a slider change it; the other two go on to the next control, which Material 1.4
+ * no longer does, as it takes all four arrows. One press is 1%, or one unit of a longer range, and
+ * a held key speeds up. `step`, when given, takes a press instead, with +1 or -1.
+ */
+fun Modifier.sliderKeys(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    upright: Boolean = false,
+    step: ((Int) -> Unit)? = null,
+    onChange: (Float) -> Unit,
+) = composed {
+    val focus = LocalFocusManager.current
+    onPreviewKeyEvent { event ->
+        val down = event.type == KeyEventType.KeyDown
+        val sign = when (event.key) {
+            if (upright) Key.DirectionUp else Key.DirectionRight -> 1
+            if (upright) Key.DirectionDown else Key.DirectionLeft -> -1
+            Key.DirectionUp -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Up))
+            Key.DirectionDown -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Down))
+            Key.DirectionLeft -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Left))
+            Key.DirectionRight -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Right))
+            else -> return@onPreviewKeyEvent false
+        }
+        if (down && step != null) {
+            step(sign)
+        } else if (down) {
+            val unit = if (range.endInclusive - range.start <= 1f) 0.01f else 1f
+            onChange((value + sign * unit * (1 + event.repeatCount / 4)).coerceIn(range))
+        }
+        true
+    }
 }

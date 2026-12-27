@@ -50,28 +50,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Approval
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.AutoFixNormal
-import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Compare
-import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material.icons.outlined.Healing
-import androidx.compose.material.icons.outlined.HighlightAlt
-import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenWith
-import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -156,23 +144,6 @@ class Fold(val isTabletop: Boolean, val before: Dp, val hinge: Dp, val after: Dp
 /** Shows the canvas in a window of its own. */
 typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
 
-
-internal val Tool.icon: ImageVector
-    get() = when (this) {
-        Tool.PAN -> Icons.Outlined.PanTool
-        Tool.BRUSH -> Icons.Outlined.Brush
-        Tool.LINE -> Icons.Outlined.HorizontalRule
-        Tool.ERASER -> Icons.Outlined.AutoFixNormal
-        Tool.WET -> Icons.Outlined.WaterDrop
-        Tool.CLONE -> Icons.Outlined.Approval
-        Tool.HEAL -> Icons.Outlined.Healing
-        Tool.EYEDROPPER -> Icons.Outlined.Colorize
-        Tool.CROP -> Icons.Outlined.Crop
-        Tool.MOVE -> Icons.Outlined.OpenWith
-        Tool.RECTANGLE -> Icons.Outlined.HighlightAlt
-        Tool.LASSO -> Icons.Outlined.Gesture
-        Tool.WAND -> Icons.Outlined.AutoFixHigh
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

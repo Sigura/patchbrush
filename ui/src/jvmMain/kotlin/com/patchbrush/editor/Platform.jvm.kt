@@ -15,3 +15,6 @@ data class DesktopFile(val path: String) : PlatformUri() {
 }
 
 actual fun currentTimeMillis() = System.currentTimeMillis()
+
+// AWT sends a held key again and again without counting.
+actual val androidx.compose.ui.input.key.KeyEvent.repeatCount: Int get() = 0

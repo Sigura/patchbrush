@@ -3,17 +3,12 @@ package com.patchbrush.editor
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.view.InputDevice
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import kotlin.math.min
 
 internal val isTelevision: Boolean
@@ -106,36 +101,3 @@ class RemoteKeys(private val canvas: CanvasState, private val input: ToolInput) 
     }
 }
 
-/**
- * The arrows along a slider change it; the other two go on to the next control, which Material 1.4
- * no longer does, as it takes all four arrows. One press is 1%, or one unit of a longer range, and
- * a held key speeds up. `step`, when given, takes a press instead, with +1 or -1.
- */
-internal fun Modifier.sliderKeys(
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    upright: Boolean = false,
-    step: ((Int) -> Unit)? = null,
-    onChange: (Float) -> Unit,
-) = composed {
-    val focus = LocalFocusManager.current
-    onPreviewKeyEvent { event ->
-        val down = event.type == KeyEventType.KeyDown
-        val sign = when (event.key) {
-            if (upright) Key.DirectionUp else Key.DirectionRight -> 1
-            if (upright) Key.DirectionDown else Key.DirectionLeft -> -1
-            Key.DirectionUp -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Up))
-            Key.DirectionDown -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Down))
-            Key.DirectionLeft -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Left))
-            Key.DirectionRight -> return@onPreviewKeyEvent (!down || focus.moveFocus(FocusDirection.Right))
-            else -> return@onPreviewKeyEvent false
-        }
-        if (down && step != null) {
-            step(sign)
-        } else if (down) {
-            val unit = if (range.endInclusive - range.start <= 1f) 0.01f else 1f
-            onChange((value + sign * unit * (1 + event.nativeKeyEvent.repeatCount / 4)).coerceIn(range))
-        }
-        true
-    }
-}

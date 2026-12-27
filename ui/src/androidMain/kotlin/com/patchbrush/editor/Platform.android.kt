@@ -16,3 +16,5 @@ actual fun heapBytes(): Long = Runtime.getRuntime().maxMemory()
 actual typealias PlatformUri = android.net.Uri
 
 actual fun currentTimeMillis() = System.currentTimeMillis()
+
+actual val androidx.compose.ui.input.key.KeyEvent.repeatCount: Int get() = nativeKeyEvent.repeatCount

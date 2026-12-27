@@ -1,6 +1,5 @@
 package com.patchbrush.editor
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +53,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import core.brush.TipShape
+import core.brush.argbOf
+import core.brush.hsvOf
 import core.document.Turn
 import core.layer.cropResult
 import core.mask.MaskOp
@@ -219,7 +220,7 @@ private fun TurnButton(icon: ImageVector, label: StringResource, enabled: Boolea
     TipIconButton(icon, stringResource(label), modifier, enabled, onClick = onClick)
 
 @Composable
-internal fun ActionButton(label: StringResource, enabled: Boolean, onClick: () -> Unit) =
+fun ActionButton(label: StringResource, enabled: Boolean, onClick: () -> Unit) =
     TextButton(onClick, Modifier.hand(), enabled = enabled) { Text(stringResource(label)) }
 
 @Composable
@@ -256,7 +257,7 @@ private fun Percent(label: StringResource, value: Float, min: Float, onChange: (
     ValueSlider(label, value, min..1f, stringResource(Res.string.value_percent, (value * 100).roundToInt()), onChange = onChange)
 
 @Composable
-internal fun ValueSlider(
+fun ValueSlider(
     label: StringResource,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -298,8 +299,8 @@ private fun <T> Choices(all: List<T>, selected: T, text: @Composable (T) -> Stri
 
 @Composable
 private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
-    var hsv by remember { mutableStateOf(FloatArray(3).also { AndroidColor.colorToHSV(color, it) }) }
-    val chosen = AndroidColor.HSVToColor(hsv)
+    var hsv by remember { mutableStateOf(hsvOf(color)) }
+    val chosen = argbOf(hsv)
     fun with(i: Int, value: Float) = hsv.copyOf().also { it[i] = value }
     AlertDialog(
         onDismissRequest = onClose,
@@ -319,7 +320,7 @@ private fun ColorDialog(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) 
 
 /** Each button can be hidden and moved; changes apply at once. */
 @Composable
-internal fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
+fun ToolbarDialog(s: ToolSettings, onChange: (ToolSettings) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(Res.string.edit_toolbar)) },
