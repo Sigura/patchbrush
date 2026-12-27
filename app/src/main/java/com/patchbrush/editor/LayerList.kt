@@ -29,14 +29,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
 import core.document.Layer
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
 
 /** The layers from top to bottom, and what can be done with the active one. */
@@ -44,10 +44,10 @@ import kotlin.math.min
 @Composable
 fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier) {
     Column(modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.layers), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(Res.string.layers), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         val document = canvas.image?.document
         if (document == null) {
-            Text(stringResource(R.string.no_image), Modifier.padding(vertical = 16.dp))
+            Text(stringResource(Res.string.no_image), Modifier.padding(vertical = 16.dp))
             return@Column
         }
         // The document is no Compose state: the revision tells when it has changed.
@@ -57,22 +57,22 @@ fun LayerList(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, mo
         for (i in layers.indices.reversed()) LayerRow(layers[i], i, i == active, !ui.busy, canvas.revision, actions)
         FlowRow {
             val ready = !ui.busy
-            LayerButton(Icons.Outlined.ArrowUpward, R.string.layer_up, ready && active < layers.lastIndex) { actions.moveLayer(active, active + 1) }
-            LayerButton(Icons.Outlined.ArrowDownward, R.string.layer_down, ready && active > 0) { actions.moveLayer(active, active - 1) }
-            LayerButton(Icons.AutoMirrored.Outlined.MergeType, R.string.layer_merge, ready && active > 0) { actions.mergeLayerDown(active) }
-            LayerButton(Icons.Outlined.Delete, R.string.layer_delete, ready && layers.size > 1) { actions.removeLayer(active) }
-            LayerButton(Icons.Outlined.ContentPaste, R.string.layer_paste, ready, actions.pasteLayer)
+            LayerButton(Icons.Outlined.ArrowUpward, Res.string.layer_up, ready && active < layers.lastIndex) { actions.moveLayer(active, active + 1) }
+            LayerButton(Icons.Outlined.ArrowDownward, Res.string.layer_down, ready && active > 0) { actions.moveLayer(active, active - 1) }
+            LayerButton(Icons.AutoMirrored.Outlined.MergeType, Res.string.layer_merge, ready && active > 0) { actions.mergeLayerDown(active) }
+            LayerButton(Icons.Outlined.Delete, Res.string.layer_delete, ready && layers.size > 1) { actions.removeLayer(active) }
+            LayerButton(Icons.Outlined.ContentPaste, Res.string.layer_paste, ready, actions.pasteLayer)
         }
     }
 }
 
 @Composable
-private fun LayerButton(icon: ImageVector, label: Int, enabled: Boolean, onClick: () -> Unit) =
+private fun LayerButton(icon: ImageVector, label: StringResource, enabled: Boolean, onClick: () -> Unit) =
     TipIconButton(icon, stringResource(label), enabled = enabled, onClick = onClick)
 
 @Composable
 private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, enabled: Boolean, revision: Int, actions: EditorActions) {
-    val name = layer.name.ifEmpty { stringResource(R.string.background_layer) }
+    val name = layer.name.ifEmpty { stringResource(Res.string.background_layer) }
     Surface(color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -90,7 +90,7 @@ private fun LayerRow(layer: Layer<ImageSurface>, index: Int, active: Boolean, en
                 Text(name, Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val icon = if (layer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff
-            TipIconButton(icon, stringResource(if (layer.visible) R.string.layer_hide else R.string.layer_show, name), enabled = enabled) {
+            TipIconButton(icon, stringResource(if (layer.visible) Res.string.layer_hide else Res.string.layer_show, name), enabled = enabled) {
                 actions.setLayerVisible(index, !layer.visible)
             }
         }

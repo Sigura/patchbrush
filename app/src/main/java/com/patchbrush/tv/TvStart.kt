@@ -61,7 +61,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,8 +68,22 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.patchbrush.R
 import com.patchbrush.editor.AboutDialog
+import com.patchbrush.editor.Res
+import com.patchbrush.editor.about
+import com.patchbrush.editor.back
+import com.patchbrush.editor.review_continue
+import com.patchbrush.editor.review_start
+import com.patchbrush.editor.tv_access
+import com.patchbrush.editor.tv_access_settings
+import com.patchbrush.editor.tv_access_text
+import com.patchbrush.editor.tv_empty
+import com.patchbrush.editor.tv_folder
+import com.patchbrush.editor.tv_folders
+import com.patchbrush.editor.tv_recent
+import com.patchbrush.editor.tv_unnamed_folder
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 
 private val ACCESS = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
@@ -113,9 +126,9 @@ fun TvStart(
         }
     }
     BackHandler(enabled = folder != null || onLeave != null, onBack = goBack)
-    val recent = stringResource(R.string.tv_recent)
-    val folders = stringResource(R.string.tv_folders)
-    val unnamed = stringResource(R.string.tv_unnamed_folder)
+    val recent = stringResource(Res.string.tv_recent)
+    val folders = stringResource(Res.string.tv_folders)
+    val unnamed = stringResource(Res.string.tv_unnamed_folder)
     val tile = { image: TvImage -> Tile(image.uri, image.name, image) { onOpen(image.uri) } }
     key(folder) {
         val sections by produceState<List<Section>?>(null, library, visits) {
@@ -126,7 +139,7 @@ fun TvStart(
                 listOf(
                     Section(recent, home.recent.map(tile)),
                     Section(folders, home.folders.map { f ->
-                        Tile(f.id, context.getString(R.string.tv_folder, f.name.ifEmpty { unnamed }, f.count), f.cover) { onFolder(f.id) }
+                        Tile(f.id, getString(Res.string.tv_folder, f.name.ifEmpty { unnamed }, f.count), f.cover) { onFolder(f.id) }
                     }),
                 )
             }.filter { it.tiles.isNotEmpty() }
@@ -136,17 +149,17 @@ fun TvStart(
         when {
             shown == null -> Unit
             shown.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.tv_empty), style = MaterialTheme.typography.titleMedium)
             }
             else -> Column {
                 Row(Modifier.padding(safeArea).padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
-                    if (onLeave != null) OutlinedButton(goBack, Modifier.tvFocus()) { Text(stringResource(R.string.back)) }
+                    if (onLeave != null) OutlinedButton(goBack, Modifier.tvFocus()) { Text(stringResource(Res.string.back)) }
                     if (folder != null) {
                         Button({ onReview(folder) }, Modifier.tvFocus()) {
-                            Text(stringResource(if (started) R.string.review_continue else R.string.review_start))
+                            Text(stringResource(if (started) Res.string.review_continue else Res.string.review_start))
                         }
                     } else {
-                        OutlinedButton({ aboutOpen = true }, Modifier.tvFocus()) { Text(stringResource(R.string.about)) }
+                        OutlinedButton({ aboutOpen = true }, Modifier.tvFocus()) { Text(stringResource(Res.string.about)) }
                     }
                 }
                 TileGrid(library, shown, if (folder == null) leftFolder ?: lastViewed else lastViewed, safeArea)
@@ -169,7 +182,7 @@ private fun AccessPanel(safeArea: PaddingValues, onResult: (Boolean) -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(safeArea), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.tv_access_text), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(Res.string.tv_access_text), style = MaterialTheme.typography.titleMedium)
         Button(
             {
                 if (refused) {
@@ -179,7 +192,7 @@ private fun AccessPanel(safeArea: PaddingValues, onResult: (Boolean) -> Unit) {
                 }
             },
             Modifier.focusRequester(focus).tvFocus(),
-        ) { Text(stringResource(if (refused) R.string.tv_access_settings else R.string.tv_access)) }
+        ) { Text(stringResource(if (refused) Res.string.tv_access_settings else Res.string.tv_access)) }
     }
 }
 

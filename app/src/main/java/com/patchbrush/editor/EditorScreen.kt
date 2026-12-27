@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
-import com.patchbrush.R
 import com.patchbrush.tv.ReviewStore
 import com.patchbrush.tv.TvLibrary
 import com.patchbrush.tv.TvScreen
@@ -85,7 +84,7 @@ fun EditorScreen(
                     if (image != null) saveAs.launch(image.copyName)
                 } catch (_: ActivityNotFoundException) {
                     model.cancelSave()
-                    model.showMessage(R.string.no_save_dialog)
+                    model.showMessage(Res.string.no_save_dialog)
                 }
             }
             SaveStep.ASK_ACCESS -> if (source != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -107,13 +106,13 @@ fun EditorScreen(
         try {
             context.startActivity(if (to == null) Intent.createChooser(send, null) else send.setPackage(to))
         } catch (_: ActivityNotFoundException) {
-            model.showMessage(R.string.share_failed)
+            model.showMessage(Res.string.share_failed)
         }
     }
     fun pickImage(launcher: ActivityResultLauncher<PickVisualMediaRequest>) = try {
         launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     } catch (_: ActivityNotFoundException) {
-        model.showMessage(R.string.no_picker)
+        model.showMessage(Res.string.no_picker)
     }
     val sender = model.sender
     val senderName = remember(sender) { sender?.let(context.packageManager::imageReceiverName) }
@@ -128,7 +127,7 @@ fun EditorScreen(
             try {
                 files.launch(arrayOf("image/*"))
             } catch (_: ActivityNotFoundException) {
-                model.showMessage(R.string.no_picker)
+                model.showMessage(Res.string.no_picker)
             }
         },
         browse = { browsing = true },
@@ -168,14 +167,14 @@ fun EditorScreen(
         endNudge = model::endNudge,
         pasteImage = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
-            if (uri != null) model.open(uri) else model.showMessage(R.string.paste_failed)
+            if (uri != null) model.open(uri) else model.showMessage(Res.string.paste_failed)
         },
         recentImages = recent::list,
         recentThumbnail = recent::thumbnail,
         openRecent = model::open,
         pasteLayer = {
             val uri = context.getSystemService(ClipboardManager::class.java).primaryClip?.contentUri
-            if (uri != null) model.pasteLayer(uri) else model.showMessage(R.string.paste_failed)
+            if (uri != null) model.pasteLayer(uri) else model.showMessage(Res.string.paste_failed)
         },
         copy = model::copy,
         cut = model::cut,

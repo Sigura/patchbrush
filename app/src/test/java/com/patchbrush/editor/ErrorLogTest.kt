@@ -17,9 +17,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
-import com.patchbrush.R
-import java.io.File
-import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,6 +24,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w400dp-h800dp-mdpi")
@@ -38,7 +37,7 @@ class ErrorLogTest {
     fun theLastTwoHundredErrorsAreKeptAcrossStarts() {
         val file = File.createTempFile("errors", ".txt").apply { delete(); deleteOnExit() }
         val log = testErrorLog(file)
-        for (i in 1..205) log.add(R.string.save_failed, "photo\t$i.jpg", IOException("disk\nfull $i"), time = i.toLong())
+        for (i in 1..205) log.add(Res.string.save_failed, "photo\t$i.jpg", IOException("disk\nfull $i"), time = i.toLong())
 
         val entries = testErrorLog(file).entries.value
         assertEquals(200, entries.size)

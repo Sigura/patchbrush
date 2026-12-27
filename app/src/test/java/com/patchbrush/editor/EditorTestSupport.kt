@@ -16,6 +16,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
+import org.jetbrains.compose.resources.getString
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +102,7 @@ fun testModel(
 
 /** Reads and writes on the calling thread. */
 fun testErrorLog(file: File = File.createTempFile("errors", ".txt").apply { delete(); deleteOnExit() }) =
-    ErrorLog(file, ApplicationProvider.getApplicationContext<Context>()::getString, CoroutineScope(Dispatchers.Unconfined))
+    ErrorLog(file, { runBlocking { getString(it) } }, CoroutineScope(Dispatchers.Unconfined))
 
 /** The button, not the one in the top bar. */
 val undoInMessage = hasText("Undo") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))

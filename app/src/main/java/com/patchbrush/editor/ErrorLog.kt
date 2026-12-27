@@ -1,7 +1,7 @@
 package com.patchbrush.editor
 
 import android.util.Log
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +23,7 @@ class LoggedError(val time: Long, val image: String, val message: String, val ca
 /** The last [MAX_ERRORS] errors that showed a message, kept in a file so they outlive the app. */
 class ErrorLog(
     private val file: File,
-    private val text: (Int) -> String,
+    private val text: (StringResource) -> String,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     private val all = MutableStateFlow<List<LoggedError>>(emptyList())
@@ -47,7 +47,7 @@ class ErrorLog(
         all.update { if (cleared) it else (read + it).takeLast(MAX_ERRORS) }
     }
 
-    fun add(@StringRes message: Int, image: String, cause: Throwable, time: Long = System.currentTimeMillis()) {
+    fun add(message: StringResource, image: String, cause: Throwable, time: Long = System.currentTimeMillis()) {
         val entry = LoggedError(time, image.oneLine(), text(message).oneLine(), cause.toString().oneLine())
         all.update { (it + entry).takeLast(MAX_ERRORS) }
         save()
