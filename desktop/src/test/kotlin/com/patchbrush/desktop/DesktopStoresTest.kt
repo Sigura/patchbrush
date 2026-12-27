@@ -88,4 +88,30 @@ class DesktopStoresTest {
         assertEquals(listOf("/pictures/a.png"), instance.nextPaths())
         later.join()
     }
+
+    @Test
+    fun recentImagesAreNewestFirstWithoutDoublesOrMissingFiles() {
+        val recent = RecentFiles(folder.root.resolve("state/recent_images.txt"))
+        val a = folder.newFile("a.png")
+        val b = folder.newFile("b.png")
+        val gone = folder.newFile("gone.png")
+        recent.add(a.path)
+        recent.add(gone.path)
+        recent.add(b.path)
+        recent.add(a.path)
+        gone.delete()
+        assertEquals(listOf(a, b), recent.list())
+        assertEquals(listOf(a, b), RecentFiles(folder.root.resolve("state/recent_images.txt")).list())
+    }
+
+    @Test
+    fun theWindowPlaceComesBackAfterARestart() {
+        val file = folder.root.resolve("state/window.properties")
+        assertEquals(null, WindowPlaces(file).load())
+        val place = WindowPlace(1000f, 700.5f, 40f, 60f, maximized = true)
+        WindowPlaces(file).save(place)
+        assertEquals(place, WindowPlaces(file).load())
+        WindowPlaces(file).save(place.copy(x = null, y = null))
+        assertEquals(place.copy(x = null, y = null), WindowPlaces(file).load())
+    }
 }

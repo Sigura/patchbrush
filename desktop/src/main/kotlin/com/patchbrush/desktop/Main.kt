@@ -12,13 +12,22 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -34,6 +43,7 @@ import com.patchbrush.editor.FileLog
 import com.patchbrush.editor.NeuralInpainter
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.PlatformUri
+import com.patchbrush.editor.RecentImage
 import com.patchbrush.editor.RecoveryStore
 import com.patchbrush.editor.Res
 import com.patchbrush.editor.SaveStep
@@ -48,12 +58,21 @@ import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.logWarning
 import com.patchbrush.editor.paste_failed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.skia.FilterMipmap
+import org.jetbrains.skia.FilterMode
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.MipmapMode
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface as RasterSurface
 import java.awt.FileDialog
 import java.io.File
 import java.io.IOException
@@ -66,6 +85,7 @@ import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
+import java.util.Properties
 
 private class Memory : WindowMemory {
     private val uri = MutableStateFlow<PlatformUri?>(null)
@@ -98,6 +118,110 @@ private val instanceSocket = File(System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.
 
 private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "gif")
 
+/** The images last opened, newest first, one path a line. */
+internal class RecentFiles(private val file: File) {
+    @Synchronized
+    fun add(path: String) {
+        val paths = listOf(path) + read().filter { it != path }
+        write(paths.take(COUNT))
+    }
+
+    /** Those that still exist. The others are taken off the list. */
+    @Synchronized
+    fun list(): List<File> {
+        val all = read()
+        val existing = all.map(::File).filter { it.isFile }
+        if (existing.size < all.size) write(existing.map { it.path })
+        return existing
+    }
+
+    private fun read(): List<String> = try {
+        file.readLines().filter { it.isNotEmpty() }
+    } catch (_: IOException) {
+        emptyList()
+    }
+
+    private fun write(paths: List<String>) {
+        try {
+            file.parentFile.mkdirs()
+            file.writeText(paths.joinToString("\n"))
+        } catch (e: IOException) {
+            logWarning("The recent images could not be saved", e)
+        }
+    }
+
+    private companion object {
+        const val COUNT = 8
+    }
+}
+
+/** Where the last window was, how large and whether it was maximized, in dp. */
+internal data class WindowPlace(val width: Float, val height: Float, val x: Float?, val y: Float?, val maximized: Boolean)
+
+internal class WindowPlaces(private val file: File) {
+    fun load(): WindowPlace? = try {
+        val p = Properties().apply { file.inputStream().use(::load) }
+        WindowPlace(
+            p.getProperty("width").toFloat(), p.getProperty("height").toFloat(),
+            p.getProperty("x")?.toFloat(), p.getProperty("y")?.toFloat(), p.getProperty("maximized").toBoolean(),
+        )
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        // Missing or broken values: the window opens at its default place.
+        null
+    }
+
+    fun save(place: WindowPlace) {
+        val p = Properties()
+        p.setProperty("width", place.width.toString())
+        p.setProperty("height", place.height.toString())
+        place.x?.let { p.setProperty("x", it.toString()) }
+        place.y?.let { p.setProperty("y", it.toString()) }
+        p.setProperty("maximized", place.maximized.toString())
+        try {
+            file.parentFile.mkdirs()
+            file.outputStream().use { p.store(it, null) }
+        } catch (e: IOException) {
+            logWarning("The window size could not be saved", e)
+        }
+    }
+}
+
+private fun WindowState.place(before: WindowPlace?): WindowPlace {
+    // A maximized or full-screen window keeps the size it goes back to.
+    if (placement != WindowPlacement.Floating && before != null) return before.copy(maximized = placement == WindowPlacement.Maximized)
+    val at = position.takeIf { it.isSpecified }
+    return WindowPlace(size.width.value, size.height.value, at?.x?.value, at?.y?.value, placement == WindowPlacement.Maximized)
+}
+
+private fun WindowPlace?.toWindowState(first: Boolean) = WindowState(
+    placement = if (this?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
+    // Later windows go where the system puts them, so they do not cover the first one exactly.
+    position = if (first && this?.x != null && y != null) WindowPosition(x.dp, y.dp) else WindowPosition.PlatformDefault,
+    size = if (this == null) DpSize(1280.dp, 800.dp) else DpSize(width.dp, height.dp),
+)
+
+/** A small picture of `file` that fits in `size` px. */
+private fun thumbnail(file: File, size: Int): ImageBitmap? = try {
+    Image.makeFromEncoded(file.readBytes()).use { image ->
+        val k = minOf(1f, size.toFloat() / maxOf(image.width, image.height))
+        val w = maxOf(1, (image.width * k).toInt())
+        val h = maxOf(1, (image.height * k).toInt())
+        RasterSurface.makeRasterN32Premul(w, h).use { surface ->
+            surface.canvas.drawImageRect(image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true)
+            surface.makeImageSnapshot().toComposeImageBitmap()
+        }
+    }
+} catch (e: IOException) {
+    logWarning("No thumbnail for ${file.name}", e)
+    null
+} catch (e: IllegalArgumentException) {
+    // Skia cannot decode the file.
+    logWarning("No thumbnail for ${file.name}", e)
+    null
+}
+
 private fun chooseFile(window: ComposeWindow, title: String, save: String? = null): File? {
     val dialog = FileDialog(window, title, if (save == null) FileDialog.LOAD else FileDialog.SAVE)
     if (save != null) dialog.file = save else dialog.setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in imageExtensions }
@@ -112,6 +236,13 @@ private class Session {
     // Loaded with the first AI fill, then kept for every window.
     val neural = NeuralInpainter(OnnxFillModel::miGan)
     val errors = ErrorLog(FileLog(File(dataFolder.apply { mkdirs() }, "error_log.txt")), text = { runBlocking { getString(it) } })
+    val recent = RecentFiles(File(stateFolder, "recent_images.txt"))
+    val places = WindowPlaces(File(stateFolder, "window.properties"))
+    var lastPlace = places.load()
+    var windowsOpened = 0
+
+    /** Each window closes, asking first when it has unsaved changes. */
+    val quitRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }
 
 @Composable
@@ -139,8 +270,34 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
     var closing by remember { mutableStateOf(false) }
     val name = model.canvas.image?.source?.name
     val title = if (name == null) APP_NAME else "${if (ui.dirty) "*" else ""}$name — $APP_NAME"
-    val state = rememberWindowState(size = DpSize(1280.dp, 800.dp))
-    Window(onCloseRequest = { if (ui.dirty) closing = true else onClose() }, state = state, title = title) {
+    val state = remember { session.lastPlace.toWindowState(first = session.windowsOpened++ == 0) }
+    val requestClose = { if (ui.dirty) closing = true else onClose() }
+    LaunchedEffect(state) {
+        snapshotFlow { state.place(session.lastPlace) }.collectLatest {
+            // Waits until a drag or resize has stopped.
+            delay(500)
+            session.lastPlace = it
+            withContext(Dispatchers.IO) { session.places.save(it) }
+        }
+    }
+    LaunchedEffect(Unit) { session.quitRequests.collect { requestClose() } }
+    val fullScreen = model.canvas.fullScreen
+    var beforeFullScreen by remember { mutableStateOf(WindowPlacement.Floating) }
+    LaunchedEffect(fullScreen) {
+        if (fullScreen && state.placement != WindowPlacement.Fullscreen) {
+            beforeFullScreen = state.placement
+            state.placement = WindowPlacement.Fullscreen
+        } else if (!fullScreen && state.placement == WindowPlacement.Fullscreen) {
+            state.placement = beforeFullScreen
+        }
+    }
+    val opened = model.canvas.image?.source?.uri
+    LaunchedEffect(opened) {
+        val file = opened?.file ?: return@LaunchedEffect
+        // Pasted pictures live in the cache only while they are needed.
+        if (file.isFile && !file.startsWith(cacheFolder)) withContext(Dispatchers.IO) { session.recent.add(file.path) }
+    }
+    Window(onCloseRequest = requestClose, state = state, title = title, icon = appIcon) {
         val window = this.window
         fun open(file: File?) = file?.let { model.open(DesktopFile(it.path)) }
         fun paste(into: (PlatformUri) -> Unit) {
@@ -173,6 +330,9 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
             },
             exit = onClose,
             hasBack = false,
+            quit = { session.quitRequests.tryEmit(Unit) },
+            recentImages = { withContext(Dispatchers.IO) { session.recent.list().map { RecentImage(DesktopFile(it.path), it.name) } } },
+            recentThumbnail = { uri, size -> withContext(Dispatchers.IO) { thumbnail(uri.file, size) } },
         )
         EditorTheme {
             Surface(Modifier.fillMaxSize()) {
@@ -188,6 +348,9 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
 }
 
 private const val APP_NAME = "Patchbrush"
+
+/** The icon that the build draws for the package, see `appIcon` in build.gradle.kts. */
+private val appIcon: Painter? = Session::class.java.getResourceAsStream("/patchbrush.png")?.use { BitmapPainter(loadImageBitmap(it)) }
 
 private class OpenWindow(val first: File?)
 

@@ -1,6 +1,14 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.awt.BasicStroke
+import java.awt.Color
+import java.awt.RenderingHints
+import java.awt.geom.Ellipse2D
+import java.awt.geom.Rectangle2D
+import java.awt.geom.RoundRectangle2D
+import java.awt.image.BufferedImage
 import java.net.URI
 import java.security.MessageDigest
+import javax.imageio.ImageIO
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -95,8 +103,41 @@ val downloadModel = tasks.register<DownloadModel>("downloadModel") {
     folder = layout.buildDirectory.dir("generated/model")
 }
 
+/** The launcher icon of the Android app on a rounded square, for the package and the window. */
+abstract class AppIcon : DefaultTask() {
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun draw() {
+        val size = 512
+        val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+        val g = image.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
+        // The `brand` colour of app/src/main/res/values/colors.xml.
+        g.color = Color(0x2D, 0x5B, 0x8A)
+        val inset = 16.0
+        g.fill(RoundRectangle2D.Double(inset, inset, size - 2 * inset, size - 2 * inset, 192.0, 192.0))
+        // ic_launcher_foreground.xml draws in 108 units, of which a launcher shows the middle 72.
+        val unit = (size - 2 * inset) / 72
+        fun at(v: Double) = inset + (v - 18) * unit
+        g.color = Color.WHITE
+        g.stroke = BasicStroke((4 * unit).toFloat())
+        g.draw(Rectangle2D.Double(at(36.0), at(36.0), 36 * unit, 36 * unit))
+        g.fill(Ellipse2D.Double(at(44.0), at(44.0), 20 * unit, 20 * unit))
+        g.dispose()
+        ImageIO.write(image, "png", folder.get().file("patchbrush.png").asFile)
+    }
+}
+
+val appIcon = tasks.register<AppIcon>("appIcon") {
+    folder = layout.buildDirectory.dir("generated/icon")
+}
+
 sourceSets.main {
     resources.srcDir(downloadModel)
+    resources.srcDir(appIcon)
 }
 
 tasks.test {
@@ -120,6 +161,7 @@ compose.desktop {
                 menuGroup = "Graphics"
                 appCategory = "graphics"
                 shortcut = true
+                iconFile.set(appIcon.flatMap { it.folder.file("patchbrush.png") })
                 // Lists the app under "Open with" in file managers. Matches the formats DesktopImages.kt reads.
                 fileAssociation("image/png", "png", "PNG image")
                 fileAssociation("image/jpeg", "jpg", "JPEG image")
