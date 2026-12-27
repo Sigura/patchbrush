@@ -416,7 +416,7 @@ class SaveTest {
         val image = testImage()
         val model = modelWith(image) { rendering, _ ->
             release.await()
-            written = IntArray(400 * 300).also { rendering.bitmap.getPixels(it, 0, 400, 0, 0, 400, 300) }
+            written = IntArray(400 * 300).also { rendering.toBitmap().getPixels(it, 0, 400, 0, 0, 400, 300) }
         }
         model.heal()
         val healed = image.pixels()

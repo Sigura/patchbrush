@@ -6,12 +6,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import core.IntRect
+import core.Point
+import core.brush.averageColor
 import core.document.SurfaceFactory
+import core.document.composite
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
+import kotlin.math.floor
 
 private fun rgba(width: Int, height: Int) = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL)
 
@@ -59,4 +63,16 @@ actual fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Bo
             part.drawable, dstOffset = IntOffset(tile.area.x, tile.area.y), dstSize = IntSize(tile.area.w, tile.area.h), filterQuality = quality,
         )
     }
+}
+
+// Skia scales while it draws; there are no reduced copies to make.
+actual fun ImageSurface.reduce() = Unit
+
+actual fun ImageSurface.components(argb: Int): IntArray = intArrayOf(argb shr 16 and 255, argb shr 8 and 255, argb and 255)
+
+actual fun EditorImage.colorAt(p: Point, size: Int): Int? {
+    val k = document.width.toDouble() / width
+    val area = IntRect(floor(p.x * k).toInt() - size / 2, floor(p.y * k).toInt() - size / 2, size, size)
+    val rgb = averageColor(composite(listOf(document.active.copy(visible = true)), area)) ?: return null
+    return (0xFF shl 24) or (rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2]
 }

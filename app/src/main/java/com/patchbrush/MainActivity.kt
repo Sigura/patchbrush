@@ -39,6 +39,7 @@ import com.patchbrush.editor.FileLog
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.RECOVERY_FOLDER
 import com.patchbrush.editor.RecoveryStore
+import com.patchbrush.editor.SavedWindow
 import com.patchbrush.editor.ToolSettingsStore
 import com.patchbrush.editor.canRequestWrite
 import com.patchbrush.editor.file
@@ -78,7 +79,7 @@ open class MainActivity : ComponentActivity() {
                 // Still null when a restored window loads its image from the constructor.
                 var own: CanvasState? = null
                 EditorViewModel(
-                    createSavedStateHandle(), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
+                    SavedWindow(createSavedStateHandle()), ToolSettingsStore(app.toolSettingsData, app.resources.displayMetrics.density), PatchMatchInpainter(),
                     load = {
                         app.contentResolver.keepAccess(it)
                         val held = openCanvases.sumOf { other -> if (other === own) 0 else other.image?.openedPixels ?: 0 }

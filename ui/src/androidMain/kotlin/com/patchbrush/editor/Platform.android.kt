@@ -18,3 +18,17 @@ actual typealias PlatformUri = android.net.Uri
 actual fun currentTimeMillis() = System.currentTimeMillis()
 
 actual val androidx.compose.ui.input.key.KeyEvent.repeatCount: Int get() = nativeKeyEvent.repeatCount
+
+actual fun logWarning(message: String, cause: Throwable?) {
+    android.util.Log.w("Patchbrush", message, cause)
+}
+
+actual fun logInfo(message: String) {
+    android.util.Log.i("Patchbrush", message)
+}
+
+actual fun elapsedMillis(): Long = android.os.SystemClock.elapsedRealtime()
+
+actual val systemShowsCopies: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+actual val PlatformUri.fileName: String? get() = lastPathSegment

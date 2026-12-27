@@ -21,9 +21,6 @@ import core.Point
 import core.brush.averageColor
 import core.document.SurfaceFactory
 import core.document.composite
-import core.inpaint.FillRegion
-import core.inpaint.Stroke
-import core.inpaint.strokeRegions
 import java.nio.ByteBuffer
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -130,8 +127,7 @@ private val PlatformSurface.bitmapSurface get() = this as BitmapSurface
 
 val ImageSurface.colorSpace: ColorSpace get() = tiles[0].surface.bitmap.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)
 
-/** Prepares drawing at any zoom. Slow for a new surface, so call it off the main thread. */
-fun ImageSurface.reduce() {
+actual fun ImageSurface.reduce() {
     if (tiles.size == 1) return
     try {
         tiles.forEach { it.surface.bitmapSurface.reduce() }
@@ -184,26 +180,17 @@ actual fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Bo
 /** One pixel that converts between sRGB and the raw bytes of this image. */
 private fun ImageSurface.pixel() = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888, true, colorSpace)
 
-/** The three colour channels of an opaque sRGB colour as stored in this image. */
-fun ImageSurface.components(argb: Int): IntArray {
+actual fun ImageSurface.components(argb: Int): IntArray {
     val raw = ByteArray(4)
     pixel().apply { eraseColor(argb) }.copyPixelsToBuffer(ByteBuffer.wrap(raw))
     return IntArray(3) { raw[it].toInt() and 255 }
 }
 
-/** The average sRGB colour of a square of the active layer; null when it is transparent there. */
-fun EditorImage.colorAt(p: Point, size: Int): Int? {
+actual fun EditorImage.colorAt(p: Point, size: Int): Int? {
     val k = document.width.toDouble() / width
     val area = IntRect(floor(p.x * k).toInt() - size / 2, floor(p.y * k).toInt() - size / 2, size, size)
     val layer = document.active
     val rgb = averageColor(composite(listOf(layer.copy(visible = true)), area)) ?: return null
     val raw = byteArrayOf(rgb[0].toByte(), rgb[1].toByte(), rgb[2].toByte(), OPAQUE)
     return layer.surface.pixel().apply { copyPixelsFromBuffer(ByteBuffer.wrap(raw)) }.getPixel(0, 0)
-}
-
-/** What to fill in the active layer, whose box is `box`, for strokes painted in image coordinates. */
-fun EditorImage.regionsOf(strokes: List<Stroke>, box: IntRect, marginFactor: Double): List<FillRegion> {
-    val k = document.width.toDouble() / width
-    val scaled = strokes.map { s -> Stroke(s.points.map { Point(it.x * k - box.x, it.y * k - box.y) }, s.diameter * k, s.shares) }
-    return strokeRegions(scaled, box.w, box.h, marginFactor)
 }

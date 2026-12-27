@@ -30,6 +30,7 @@ kotlin {
             implementation(compose.materialIconsExtended)
             implementation(compose.ui)
             api(compose.components.resources)
+            implementation(libs.jetbrains.lifecycle.viewmodel)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

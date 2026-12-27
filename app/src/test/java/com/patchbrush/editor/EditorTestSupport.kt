@@ -96,7 +96,7 @@ fun testModel(
     toClipboard: suspend (Rendering) -> Unit = {},
     recoveries: RecoveryStore = RecoveryStore(File.createTempFile("recovery", null).apply { delete(); deleteOnExit() }),
     errors: ErrorLog = testErrorLog(),
-) = EditorViewModel(saved, store, inpainter, load, write, share, toClipboard, recoveries, errors)
+) = EditorViewModel(SavedWindow(saved), store, inpainter, load, write, share, toClipboard, recoveries, errors)
 
 /** Reads and writes on the calling thread. */
 fun testErrorLog(file: File = File.createTempFile("errors", ".txt").apply { delete(); deleteOnExit() }) =

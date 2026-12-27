@@ -37,7 +37,7 @@ private const val MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000L
  * Unsaved work, so that it survives when Android ends the process. Each open image has a file of
  * its own. Above `limitBytes` a file holds the flattened image without the history.
  */
-class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L shl 20) {
+class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L shl 20) : UnsavedWorkStore {
     // Outlives the windows: the last step is still written when one closes.
     @OptIn(ExperimentalCoroutinesApi::class)
     private val thread = Dispatchers.IO.limitedParallelism(1)
@@ -47,7 +47,7 @@ class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L s
     private val inUse = mutableSetOf<File>()
 
     /** The unsaved work on `uri` that no window has open, or an empty file. */
-    suspend fun open(uri: Uri): Recovery = withContext(thread) {
+    override suspend fun open(uri: Uri): Recovery = withContext(thread) {
         val old = System.currentTimeMillis() - MAX_AGE_MS
         val unused = synchronized(inUse) { dir.listFiles().orEmpty().filter { it !in inUse } }
         // A new file that the end of the process cut off is of no use.
@@ -59,7 +59,7 @@ class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L s
     }
 
     /** The image is gone, and with it what its steps belong to. */
-    suspend fun forget(uri: Uri) = withContext(thread) {
+    override suspend fun forget(uri: Uri) = withContext(thread) {
         synchronized(inUse) { dir.listFiles().orEmpty().filter { it !in inUse && it.name.startsWith(uri.key) } }.forEach { it.delete() }
     }
 
@@ -71,7 +71,7 @@ class RecoveryStore(private val dir: File, private val limitBytes: Long = 256L s
 class Recovery(
     private val file: File, private val limitBytes: Long, private val writer: CoroutineScope,
     private val thread: CoroutineDispatcher, private val release: () -> Unit,
-) : Journal<ImageSurface> {
+) : Journal<ImageSurface>, UnsavedWork {
     private lateinit var image: EditorImage
     private var openedWidth = 0
     private var openedHeight = 0
@@ -95,7 +95,7 @@ class Recovery(
         private set
 
     /** Follows `image` from now on. True when unsaved changes were brought back. */
-    suspend fun attach(image: EditorImage): Boolean {
+    override suspend fun attach(image: EditorImage): Boolean {
         this.image = image
         openedWidth = image.document.width
         openedHeight = image.document.height
@@ -145,7 +145,7 @@ class Recovery(
 
     /** The state with this mark is in a file. Later changes are still unsaved. */
     @Synchronized
-    fun saved(mark: Int) {
+    override fun saved(mark: Int) {
         if (!hasBase) return
         if (image.document.historyMark() == mark) return drop()
         // The flattened image is written with the next change.
@@ -154,14 +154,14 @@ class Recovery(
 
     /** The changes are not wanted any more. */
     @Synchronized
-    fun discard() {
+    override fun discard() {
         drop()
         close()
     }
 
     /** The window is gone. What is not saved stays for the next one. */
     @Synchronized
-    fun close() {
+    override fun close() {
         isClosed = true
         if (::image.isInitialized) image.document.journal = null
         write {

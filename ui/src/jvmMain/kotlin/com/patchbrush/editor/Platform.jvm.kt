@@ -18,3 +18,15 @@ actual fun currentTimeMillis() = System.currentTimeMillis()
 
 // AWT sends a held key again and again without counting.
 actual val androidx.compose.ui.input.key.KeyEvent.repeatCount: Int get() = 0
+
+actual fun logWarning(message: String, cause: Throwable?) {
+    System.err.println("Patchbrush: $message" + (cause?.let { ": $it" } ?: ""))
+}
+
+actual fun logInfo(message: String) = println("Patchbrush: $message")
+
+actual fun elapsedMillis(): Long = System.nanoTime() / 1_000_000
+
+actual val systemShowsCopies: Boolean = false
+
+actual val PlatformUri.fileName: String? get() = (this as? DesktopFile)?.path?.substringAfterLast(java.io.File.separatorChar)

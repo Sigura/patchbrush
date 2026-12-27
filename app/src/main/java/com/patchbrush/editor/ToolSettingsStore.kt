@@ -17,11 +17,11 @@ import kotlinx.coroutines.flow.map
 val Context.toolSettingsData: DataStore<Preferences> by preferencesDataStore("tool_settings")
 
 /** `density` converts a brush size stored in pixels by earlier versions. */
-class ToolSettingsStore(private val data: DataStore<Preferences>, private val density: Float) {
+class ToolSettingsStore(private val data: DataStore<Preferences>, private val density: Float) : SettingsStore {
     /** Changes whenever any window saves. */
-    val settings: Flow<ToolSettings> = data.data.map(::read)
+    override val settings: Flow<ToolSettings> = data.data.map(::read)
 
-    suspend fun load(): ToolSettings = settings.first()
+    override suspend fun load(): ToolSettings = settings.first()
 
     private fun read(p: Preferences): ToolSettings {
         val d = ToolSettings()
@@ -64,7 +64,7 @@ class ToolSettingsStore(private val data: DataStore<Preferences>, private val de
         )
     }
 
-    suspend fun save(s: ToolSettings) {
+    override suspend fun save(s: ToolSettings) {
         data.edit {
             it[SIZE_SCREEN_DP] = s.sizeScreen
             it[SIZE_IMAGE] = s.sizeImage

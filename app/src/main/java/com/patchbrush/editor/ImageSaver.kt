@@ -27,13 +27,13 @@ import java.util.UUID
  * Photo Picker item: the picker's copy is read-only, the gallery item behind it is not.
  */
 class ImageSource(
-    val uri: Uri,
+    override val uri: Uri,
     override val name: String,
     override val mimeType: String?,
     @Volatile override var writable: Boolean,
     val exif: Map<String, String> = emptyMap(),
-    val mayAsk: Boolean = false,
-    val target: Uri = uri,
+    override val mayAsk: Boolean = false,
+    override val target: Uri = uri,
 ) : ImageOrigin
 
 /** Where the file of an image opened on Android is. */
@@ -60,28 +60,22 @@ fun galleryItemOf(uri: Uri): Uri {
 private const val LOCAL_PICKER = "com.android.providers.media.photopicker"
 
 
-/** Like [canReplaceSource], once the user has allowed it. */
-val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && file?.mayAsk == true
 
-val EditorImage.copyName: String
-    get() = "${source?.name?.substringBeforeLast('.') ?: "image"}-edited.${format.extension}"
 
-/** An image ready for encoding, separate from the document, so editing can go on. */
-class Rendering(val bitmap: Bitmap, val name: String, val format: ImageFormat, val quality: Int, val source: ImageSource?)
-
-fun EditorImage.render(quality: Int): Rendering {
-    val flat = document.flatten()
+/** The bitmap the encoder takes. */
+fun Rendering.toBitmap(): Bitmap {
     // Encoders take one bitmap. Its size only limits drawing.
-    val copy = if (document.layers.any { it.surface === flat } || flat.tiles.size > 1) flat.toBitmap() else flat.tiles[0].surface.bitmap
+    val copy = if (surface.tiles.size > 1) surface.toBitmap() else surface.tiles[0].surface.bitmap
     // JPEG has no transparency and would show it as black.
     if (format == ImageFormat.JPEG && copy.hasAlpha()) Canvas(copy).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
-    return Rendering(copy, copyName, format, quality, file)
+    return copy
 }
 
 private fun Rendering.encode(file: File) {
+    val bitmap = toBitmap()
     val written = file.outputStream().use { bitmap.compress(format.encoder, quality, it) }
     if (!written) throw IOException("The image could not be encoded")
-    val tags = source?.exif.orEmpty()
+    val tags = (source as ImageSource?)?.exif.orEmpty()
     // Before Android 11 only JPEG files can take tags.
     if (tags.isNotEmpty() && (format == ImageFormat.JPEG || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)) writeExif(tags, file)
     val check = BitmapFactory.Options().apply { inJustDecodeBounds = true }

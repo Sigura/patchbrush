@@ -141,7 +141,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         private var drawnAhead: LRect? = null
 
         /** Shows the pixels that the document has now in `area`. Nothing may write to them meanwhile. */
-        fun paint(layers: List<Layer<ImageSurface>>, area: IntRect, inputTime: Long) {
+        override fun paint(layers: List<Layer<ImageSurface>>, area: IntRect, inputTime: Long) {
             if (!isShown) return
             // Smoothing spreads a change by a pixel.
             val shown = documentView.screenArea(LRect(area.x.toDouble(), area.y.toDouble(), area.w.toDouble(), area.h.toDouble()), margin = 1)
@@ -174,7 +174,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
 
         /** Shows what is new in the mask, with the end where the pen is expected next. */
-        fun mask(stroke: HealStroke, color: Int, inputTime: Long) {
+        override fun mask(stroke: HealStroke, color: Int, inputTime: Long) {
             if (!isShown) return
             val points = stroke.points.toMutableList()
             val radii = (stroke.shares?.map { it * stroke.diameter / 2 } ?: points.map { stroke.diameter / 2 }).toMutableList()
@@ -206,7 +206,7 @@ class StrokeLayer(private val canvas: CanvasState, private val front: FrontBuffe
         }
 
         /** Brings what was added to the screen. Call it on the main thread. */
-        fun show() {
+        override fun show() {
             if (isShown) front.render()
         }
 

@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntSize
 import core.LRect
+import core.document.Layer
+import core.IntRect
 import core.Point
 import core.document.EditDocument
 import core.document.PixelSurface
@@ -18,6 +20,9 @@ import core.document.SurfaceFactory
 import core.document.TiledSurface
 import core.document.TiledSurfaces
 import core.document.placedPixels
+import core.inpaint.FillRegion
+import core.inpaint.Stroke
+import core.inpaint.strokeRegions
 import core.mask.floodFill
 import core.mask.maskOutline
 import core.mask.polygonMask
@@ -48,14 +53,33 @@ expect abstract class PlatformUri {
 /** Draws the whole surface in its own pixels; `scale` is the size of one of them on the screen. */
 expect fun DrawScope.drawSurface(surface: ImageSurface, scale: Float, smooth: Boolean = true)
 
-/** Where an image came from. Each platform adds where its file is. */
+/** Where an image came from. */
 interface ImageOrigin {
+    val uri: PlatformUri
     val name: String
     val mimeType: String?
 
     /** The app may replace the file. */
     var writable: Boolean
+
+    /** Saving over the original writes here. */
+    val target: PlatformUri get() = uri
+
+    /** The platform can ask the user to allow replacing the file. */
+    val mayAsk: Boolean get() = false
 }
+
+/** The name of the file at `uri`, where it has one. */
+expect val PlatformUri.fileName: String?
+
+/** Prepares drawing at any zoom. Slow for a new surface, so call it off the main thread. */
+expect fun ImageSurface.reduce()
+
+/** The three colour channels of an opaque sRGB colour as stored in this image. */
+expect fun ImageSurface.components(argb: Int): IntArray
+
+/** The average sRGB colour of a square of the active layer; null when it is transparent there. */
+expect fun EditorImage.colorAt(p: Point, size: Int): Int?
 
 /** Android refuses to draw bitmaps over 100 MB, which is 25 million pixels at 4 bytes each. */
 const val MAX_PIXELS = 25_000_000L
@@ -79,7 +103,7 @@ class EditorImage(
     /** The photo had a gain map, which an edit removes. */
     val isUltraHdr: Boolean = false,
 ) {
-    private val surfaces = TiledSurfaces(background.tiles[0].surface.kind, limits.bitmap)
+    val surfaces = TiledSurfaces(background.tiles[0].surface.kind, limits.bitmap)
 
     /** The background layer has no name: the UI shows a translated one. */
     val document = EditDocument(
@@ -176,6 +200,15 @@ data class WandShape(val at: Point, val tolerance: Int) : SelectionShape {
 interface PenStroke {
     /** The front buffer has shown some of it. */
     val isShown: Boolean
+
+    /** Shows `area` of the document, which the stroke has just changed, in the front buffer. */
+    fun paint(layers: List<Layer<ImageSurface>>, area: IntRect, inputTime: Long)
+
+    /** Shows the Heal mask of `stroke` in `color`. */
+    fun mask(stroke: HealStroke, color: Int, inputTime: Long)
+
+    /** Puts what was painted on the screen. */
+    fun show()
 
     /** The stroke is in the document, so the front buffer can let the canvas show it. */
     fun end()
@@ -426,3 +459,13 @@ val EditorImage.keepsFormat: Boolean get() = !isReduced && source?.mimeType == f
 
 /** False when saving would replace the file with another format or with a smaller image. */
 val EditorImage.canReplaceSource: Boolean get() = keepsFormat && source?.writable == true
+
+/** What to fill in the active layer, whose box is `box`, for strokes painted in image coordinates. */
+fun EditorImage.regionsOf(strokes: List<Stroke>, box: IntRect, marginFactor: Double): List<FillRegion> {
+    val k = document.width.toDouble() / width
+    val scaled = strokes.map { s -> Stroke(s.points.map { Point(it.x * k - box.x, it.y * k - box.y) }, s.diameter * k, s.shares) }
+    return strokeRegions(scaled, box.w, box.h, marginFactor)
+}
+
+/** Like [canReplaceSource], once the user has allowed it. */
+val EditorImage.canAskToReplaceSource: Boolean get() = keepsFormat && source?.mayAsk == true
