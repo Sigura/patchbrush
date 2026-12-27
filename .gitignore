@@ -6,3 +6,6 @@ local.properties
 .idea/
 *.iml
 .devbox/
+keystore.properties
+*.jks
+*.keystore
