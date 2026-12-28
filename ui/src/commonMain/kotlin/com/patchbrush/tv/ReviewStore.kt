@@ -1,22 +1,15 @@
 package com.patchbrush.tv
 
-import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import core.review.Review
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-private val Context.reviewData: DataStore<Preferences> by preferencesDataStore("reviews")
 
 /** The unfinished review of each folder. */
 class ReviewStore(private val data: DataStore<Preferences>) {
@@ -33,10 +26,4 @@ class ReviewStore(private val data: DataStore<Preferences>) {
             data.edit { if (review == null) it.remove(key(folder)) else it[key(folder)] = review.save() }
         }
     }
-}
-
-@Composable
-fun rememberReviewStore(): ReviewStore {
-    val context = LocalContext.current
-    return remember(context) { ReviewStore(context.applicationContext.reviewData) }
 }

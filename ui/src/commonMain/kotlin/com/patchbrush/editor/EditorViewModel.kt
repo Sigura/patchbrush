@@ -288,7 +288,7 @@ class EditorViewModel(
 
     fun declineOffer() = state.update { it.copy(offered = null) }
 
-    fun showMessage(message: StringResource) = state.update { it.copy(message = Message(message)) }
+    fun showMessage(message: StringResource, action: MessageAction? = null) = state.update { it.copy(message = Message(message, action)) }
 
     private fun showMessage(message: StringResource, cause: Throwable) {
         logWarning("An action failed and shows a message", cause)

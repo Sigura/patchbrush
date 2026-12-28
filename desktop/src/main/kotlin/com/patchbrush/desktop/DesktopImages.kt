@@ -10,6 +10,8 @@ import com.patchbrush.editor.PlatformUri
 import com.patchbrush.editor.Rendering
 import com.patchbrush.editor.SkiaSurface
 import com.patchbrush.editor.SkiaSurfaces
+import com.patchbrush.editor.imageMimeTypes
+import com.patchbrush.editor.logWarning
 import core.IntRect
 import core.document.TiledSurfaces
 import kotlinx.coroutines.Dispatchers
@@ -39,15 +41,11 @@ import java.nio.file.StandardCopyOption
 import javax.imageio.ImageIO
 import kotlin.math.sqrt
 
-private val mimeTypes = mapOf(
-    "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp", "bmp" to "image/bmp", "gif" to "image/gif",
-)
-
 /** An image file on the desktop. The app may replace it when the user may write to it. */
 class DesktopSource(val file: File) : ImageOrigin {
     override val uri: PlatformUri = DesktopFile(file.path)
     override val name: String = file.name
-    override val mimeType: String? = mimeTypes[file.extension.lowercase()]
+    override val mimeType: String? = imageMimeTypes[file.extension.lowercase()]
     override var writable: Boolean = file.canWrite()
 }
 
@@ -163,21 +161,31 @@ suspend fun copyToClipboard(image: Rendering) {
  * The image on the clipboard as a file: the first image file copied in a file manager, or a pasted
  * picture written as a PNG into `folder`. Null when the clipboard holds neither.
  */
-fun clipboardImage(folder: File): File? {
-    val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+fun clipboardImage(folder: File): File? = Toolkit.getDefaultToolkit().systemClipboard.getContents(null)?.let { transferredImage(it, folder, "pasted") }
+
+/** The first image file in `data`, or else its picture, written to `folder` as a PNG whose name starts with `name`. */
+fun transferredImage(data: Transferable, folder: File, name: String): File? {
     val files = try {
-        if (clipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)) clipboard.getData(DataFlavor.javaFileListFlavor) as List<*> else null
+        if (data.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) data.getTransferData(DataFlavor.javaFileListFlavor) as List<*> else null
     } catch (_: UnsupportedFlavorException) {
         null
+    } catch (e: IOException) {
+        // The other app took the data back while it was read.
+        logWarning("Could not read what was dropped or copied", e)
+        null
     }
-    files?.filterIsInstance<File>()?.firstOrNull { it.extension.lowercase() in mimeTypes }?.let { return it }
+    files?.filterIsInstance<File>()?.firstOrNull { it.extension.lowercase() in imageMimeTypes }?.let { return it }
     val picture = try {
-        if (clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor)) clipboard.getData(DataFlavor.imageFlavor) as? java.awt.Image else null
+        if (data.isDataFlavorSupported(DataFlavor.imageFlavor)) data.getTransferData(DataFlavor.imageFlavor) as? java.awt.Image else null
     } catch (_: UnsupportedFlavorException) {
+        null
+    } catch (e: IOException) {
+        // The other app took the data back while it was read.
+        logWarning("Could not read what was dropped or copied", e)
         null
     } ?: return null
     val copy = BufferedImage(picture.getWidth(null), picture.getHeight(null), BufferedImage.TYPE_INT_ARGB)
     copy.createGraphics().apply { drawImage(picture, 0, 0, null); dispose() }
     folder.mkdirs()
-    return File(folder, "pasted-${System.currentTimeMillis()}.png").also { ImageIO.write(copy, "png", it) }
+    return File(folder, "$name-${System.currentTimeMillis()}.png").also { ImageIO.write(copy, "png", it) }
 }

@@ -11,35 +11,13 @@ import android.provider.MediaStore.Images.Media
 import android.util.Size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import com.patchbrush.editor.isGalleryItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
-
-/** `modified` tells an edited image from the one a thumbnail was made of. */
-data class TvImage(val uri: Uri, val name: String, val modified: Long = 0)
-
-data class TvFolder(val id: Long, val name: String, val cover: TvImage, val count: Int)
-
-/** Newest images first, and folders in the order of their newest image. */
-class TvHome(val recent: List<TvImage>, val folders: List<TvFolder>)
-
-/** The images on the TV. */
-interface TvLibrary {
-    suspend fun home(): TvHome
-
-    suspend fun images(folder: Long): List<TvImage>
-
-    /** The images of the folder `uri` is in, or only `uri` when that is not known. */
-    suspend fun folderOf(uri: Uri): List<TvImage>
-
-    suspend fun thumbnail(image: TvImage): Bitmap?
-
-    /** The system's question whether to delete the images. Null where the app has to ask and call [delete]. */
-    fun deleteRequest(uris: List<Uri>): PendingIntent?
-
-    suspend fun delete(uri: Uri): Boolean
-}
 
 @Composable
 fun rememberMediaLibrary(): TvLibrary {
@@ -62,7 +40,7 @@ class MediaLibrary(private val resolver: ContentResolver) : TvLibrary {
             buildList {
                 while (c.moveToNext()) {
                     val uri = ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, c.getLong(0))
-                    add(Row(TvImage(uri, c.getString(1).orEmpty(), c.getLong(2)), c.getLong(3), c.getString(4).orEmpty()))
+                    add(Row(TvImage(uri, c.getString(1).orEmpty(), c.getLong(0), c.getLong(2)), c.getLong(3), c.getString(4).orEmpty()))
                 }
             }
         }.orEmpty()
@@ -82,14 +60,14 @@ class MediaLibrary(private val resolver: ContentResolver) : TvLibrary {
         } catch (_: SecurityException) {
             emptyList() // Another app sent the image, and the user has not allowed access to the others.
         }
-        val folder = all.find { it.image.uri == uri }?.folder ?: return listOf(TvImage(uri, uri.lastPathSegment.orEmpty()))
+        val folder = all.find { it.image.uri == uri }?.folder ?: return listOf(TvImage(uri, uri.lastPathSegment.orEmpty(), id = -1))
         return all.filter { it.folder == folder }.map { it.image }
     }
 
-    override suspend fun thumbnail(image: TvImage): Bitmap? = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext oldThumbnail(ContentUris.parseId(image.uri))
+    override suspend fun thumbnail(image: TvImage): ImageBitmap? = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext oldThumbnail(image.id)?.asImageBitmap()
         try {
-            resolver.loadThumbnail(image.uri, THUMBNAIL, null)
+            resolver.loadThumbnail(image.uri, THUMBNAIL, null).asImageBitmap()
         } catch (_: IOException) {
             null // A damaged file: the tile shows only its name.
         }
@@ -99,7 +77,10 @@ class MediaLibrary(private val resolver: ContentResolver) : TvLibrary {
     private fun oldThumbnail(id: Long): Bitmap? =
         MediaStore.Images.Thumbnails.getThumbnail(resolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null)
 
-    override fun deleteRequest(uris: List<Uri>): PendingIntent? =
+    override fun canDelete(uri: Uri) = isGalleryItem(uri)
+
+    /** The system's question whether to delete the images. Null where the app has to ask and call [delete]. */
+    fun deleteRequest(uris: List<Uri>): PendingIntent? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MediaStore.createDeleteRequest(resolver, uris) else null
 
     override suspend fun delete(uri: Uri): Boolean = withContext(Dispatchers.IO) {

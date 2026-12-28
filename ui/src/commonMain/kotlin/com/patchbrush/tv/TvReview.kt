@@ -1,12 +1,5 @@
 package com.patchbrush.tv
 
-import android.app.Activity
-import android.content.ContentUris
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,11 +26,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.patchbrush.editor.EditorActions
+import com.patchbrush.editor.EditorBackHandler
 import com.patchbrush.editor.EditorUiState
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.MessageBar
+import com.patchbrush.editor.PlatformUri
 import com.patchbrush.editor.Res
 import com.patchbrush.editor.UnsavedDialog
 import com.patchbrush.editor.review_delete
@@ -49,8 +44,8 @@ import com.patchbrush.editor.review_result
 import com.patchbrush.editor.review_skipped_again
 import core.review.Review
 import core.review.Verdict
-import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 
 /** Android refuses longer lists in one question. */
 private const val MOST_PER_REQUEST = 2000
@@ -58,18 +53,18 @@ private const val MOST_PER_REQUEST = 2000
 /** Goes through a folder image by image. Files are deleted only from the summary at the end. */
 @Composable
 fun TvReview(
-    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, reviews: ReviewStore, folder: Long,
+    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, reviews: ReviewStore, systemDelete: SystemDelete, folder: Long,
     safeArea: PaddingValues, onClose: () -> Unit, onInterrupted: () -> Unit,
 ) {
-    val opened by model.opened.collectAsStateWithLifecycle()
+    val opened by model.opened.collectAsState()
     var images by remember { mutableStateOf(emptyMap<Long, TvImage>()) }
     var review by remember { mutableStateOf<Review?>(null) }
     var unsaved by remember { mutableStateOf<Review?>(null) }
-    var requested by remember { mutableStateOf<Uri?>(null) }
+    var requested by remember { mutableStateOf<PlatformUri?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(folder) {
-        images = library.images(folder).associateBy { ContentUris.parseId(it.uri) }
+        images = library.images(folder).associateBy { it.id }
         review = Review.resume(reviews.load(folder), images.keys.toList())
     }
 
@@ -96,10 +91,10 @@ fun TvReview(
     }
 
     if (uri != null) {
-        TvViewer(model, ui, actions, library, uri, safeArea, ReviewSteps(shown) { step(it) }, onClose = onClose)
+        TvViewer(model, ui, actions, library, systemDelete, uri, safeArea, ReviewSteps(shown) { step(it) }, onClose = onClose)
     } else {
         Summary(
-            shown, images, ui, actions, library, safeArea, onChange = { show(it) },
+            shown, images, ui, actions, library, systemDelete, safeArea, onChange = { show(it) },
             onFailed = { model.showMessage(Res.string.review_delete_failed) },
             onForget = { scope.launch { reviews.save(folder, null); onClose() } },
             onClose = onClose,
@@ -115,26 +110,18 @@ fun TvReview(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Summary(
-    review: Review, images: Map<Long, TvImage>, ui: EditorUiState, actions: EditorActions, library: TvLibrary, safeArea: PaddingValues,
+    review: Review, images: Map<Long, TvImage>, ui: EditorUiState, actions: EditorActions, library: TvLibrary, systemDelete: SystemDelete, safeArea: PaddingValues,
     onChange: (Review) -> Unit, onFailed: () -> Unit, onForget: () -> Unit, onClose: () -> Unit,
 ) {
     val marked = review.marked
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    var asked by remember { mutableStateOf(emptySet<Long>()) }
     var deleting by remember { mutableStateOf(false) }
-    val systemDelete = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
-        if (it.resultCode == Activity.RESULT_OK) onChange(review.without(asked))
-    }
 
     fun delete() {
         if (deleting) return
         val ids = marked.take(MOST_PER_REQUEST)
-        val request = library.deleteRequest(ids.map { images.getValue(it).uri })
-        if (request != null) {
-            asked = ids.toSet()
-            return systemDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
-        }
+        if (systemDelete.ask(ids.map { images.getValue(it).uri }) { onChange(review.without(ids.toSet())) }) return
         deleting = true
         scope.launch {
             val gone = marked.filter { library.delete(images.getValue(it).uri) }
@@ -144,7 +131,7 @@ private fun Summary(
         }
     }
 
-    BackHandler(onBack = onClose)
+    EditorBackHandler(true, onBack = onClose)
     // A tile that disappears takes the focus with it.
     LaunchedEffect(marked) { focus.requestFocus() }
     Box(Modifier.fillMaxSize().testTag("review-summary")) {

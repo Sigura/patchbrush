@@ -17,21 +17,24 @@ class EditorActions(
     val selectTool: (Tool) -> Unit = {},
     val changeSettings: (ToolSettings) -> Unit = {},
     val openImage: () -> Unit = {},
-    val openFile: () -> Unit = {},
+    /** Null where it would open the same dialog as [openImage]. */
+    val openFile: (() -> Unit)? = null,
     /** Opens the image on the clipboard. */
     val pasteImage: () -> Unit = {},
     val recentImages: suspend () -> List<RecentImage> = { emptyList() },
     val recentThumbnail: suspend (uri: PlatformUri, size: Int) -> ImageBitmap? = { _, _ -> null },
     val openRecent: (PlatformUri) -> Unit = {},
     /** Shows the folders, where a folder can be reviewed. */
-    val browse: () -> Unit = {},
+    /** Null where the app cannot review folders. */
+    val browse: (() -> Unit)? = null,
     /** Null where windows do not fit side by side. */
     val openInNewWindow: (() -> Unit)? = null,
     val undo: () -> Unit = {},
     val redo: () -> Unit = {},
     val save: () -> Unit = {},
     val saveAs: () -> Unit = {},
-    val share: () -> Unit = {},
+    /** Null where there is no share sheet. */
+    val share: (() -> Unit)? = null,
     /** Null when no app sent the image, or when that app takes none. */
     val sendBack: SendBack? = null,
     val confirmSaveStep: () -> Unit = {},
@@ -84,17 +87,17 @@ class EditorActions(
 /** The actions of `model`; the platform adds what it does its own way. */
 fun EditorViewModel.actions(
     openImage: () -> Unit,
-    openFile: () -> Unit,
+    openFile: (() -> Unit)?,
     pasteImage: () -> Unit,
     pasteLayer: () -> Unit,
     dropImage: (DragAndDropEvent, Point) -> Boolean,
     exit: () -> Unit,
     hasBack: Boolean = true,
     quit: (() -> Unit)? = null,
-    share: () -> Unit = { this.share() },
+    share: (() -> Unit)? = { this.share() },
     sendBack: SendBack? = null,
     openInNewWindow: (() -> Unit)? = null,
-    browse: () -> Unit = {},
+    browse: (() -> Unit)? = null,
     recentImages: suspend () -> List<RecentImage> = { emptyList() },
     recentThumbnail: suspend (uri: PlatformUri, size: Int) -> ImageBitmap? = { _, _ -> null },
 ) = EditorActions(

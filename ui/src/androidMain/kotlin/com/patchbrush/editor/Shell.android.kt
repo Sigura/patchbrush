@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.jetbrains.compose.resources.StringResource
 import java.text.DateFormat
 import java.util.Date
 
@@ -68,3 +69,6 @@ actual fun appVersion(): String {
 }
 
 actual fun Modifier.excludeSystemGestures(): Modifier = systemGestureExclusion()
+
+actual val openByDefaultHelp: List<StringResource>
+    get() = listOf(Res.string.open_by_default_choose, Res.string.open_by_default_clear, Res.string.open_by_default_share)

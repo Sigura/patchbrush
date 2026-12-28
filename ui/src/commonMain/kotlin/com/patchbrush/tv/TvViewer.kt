@@ -1,11 +1,5 @@
 package com.patchbrush.tv
 
-import android.app.Activity
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,18 +58,19 @@ import androidx.compose.ui.unit.dp
 import com.patchbrush.editor.Chip
 import com.patchbrush.editor.CropRatio
 import com.patchbrush.editor.EditorActions
+import com.patchbrush.editor.EditorBackHandler
 import com.patchbrush.editor.EditorCanvas
 import com.patchbrush.editor.EditorUiState
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.MessageBar
+import com.patchbrush.editor.PlatformUri
 import com.patchbrush.editor.Res
 import com.patchbrush.editor.Tool
 import com.patchbrush.editor.UnsavedDialog
 import com.patchbrush.editor.cancel
 import com.patchbrush.editor.cropChanges
-import com.patchbrush.editor.file
 import com.patchbrush.editor.filling
-import com.patchbrush.editor.isGalleryItem
+import com.patchbrush.editor.repeatCount
 import com.patchbrush.editor.review_actions
 import com.patchbrush.editor.review_back
 import com.patchbrush.editor.review_close
@@ -115,11 +110,11 @@ import core.layer.moveFrame
 import core.layer.scaleFrame
 import core.review.Review
 import core.review.Verdict
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 private enum class Mode { VIEW, ACTIONS, CROP, AREA }
 
@@ -178,7 +173,7 @@ private val ARROWS = mapOf(Key.DirectionLeft to (-1 to 0), Key.DirectionRight to
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvViewer(
-    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, uri: Uri, safeArea: PaddingValues,
+    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, systemDelete: SystemDelete, uri: PlatformUri, safeArea: PaddingValues,
     reviewing: ReviewSteps? = null, removesAreas: Boolean = false, onClose: () -> Unit,
 ) {
     val canvas = model.canvas
@@ -186,26 +181,20 @@ fun TvViewer(
     var lastAction by remember { mutableStateOf(Action.ROTATE_LEFT) }
     var images by remember { mutableStateOf(emptyList<TvImage>()) }
     var leaving by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Uri?>(null) }
+    var deleting by remember { mutableStateOf<PlatformUri?>(null) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
 
     // The canvas keeps the image before this one until this one is loaded.
-    val isLoaded = canvas.image?.file?.uri == uri
+    val isLoaded = canvas.image?.source?.uri == uri
     val ready = isLoaded && !ui.busy && !ui.saving
     val index = images.indexOfFirst { it.uri == uri }
 
-    fun removed(gone: Uri) {
+    fun removed(gone: PlatformUri) {
         val at = images.indexOfFirst { it.uri == gone }
         images = images.filter { it.uri != gone }
         if (gone != uri) return
         if (images.isEmpty()) onClose() else model.open(images[at.coerceIn(images.indices)].uri)
-    }
-
-    var asked by remember { mutableStateOf<Uri?>(null) }
-    val systemDelete = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
-        if (it.resultCode == Activity.RESULT_OK) asked?.let(::removed)
-        asked = null
     }
 
     fun step(by: Int) {
@@ -238,15 +227,7 @@ fun TvViewer(
             }
             Action.COMPARE -> canvas.comparing = !canvas.comparing
             Action.SAVE -> if (ui.dirty) actions.save()
-            Action.DELETE -> if (isGalleryItem(uri)) {
-                val request = library.deleteRequest(listOf(uri))
-                if (request == null) {
-                    deleting = uri
-                } else {
-                    asked = uri
-                    systemDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
-                }
-            }
+            Action.DELETE -> if (library.canDelete(uri) && !systemDelete.ask(listOf(uri)) { removed(uri) }) deleting = uri
         }
     }
 
@@ -255,7 +236,7 @@ fun TvViewer(
         mode = Mode.ACTIONS
     }
 
-    BackHandler {
+    EditorBackHandler(true) {
         when {
             mode == Mode.CROP -> endCrop()
             mode == Mode.AREA -> {
@@ -293,7 +274,7 @@ fun TvViewer(
                     val step = if (reviewing == null) null else Step.entries.find { it.key == event.key }
                     if (step != null) {
                         // One press decides about one image, however long it is.
-                        if (isDown && event.nativeKeyEvent.repeatCount == 0) review(step)
+                        if (isDown && event.repeatCount == 0) review(step)
                         return@onKeyEvent true
                     }
                     when (event.key) {
@@ -304,7 +285,7 @@ fun TvViewer(
                         }
                         Key.DirectionLeft, Key.DirectionRight -> {
                             // A held key waits for each image, so that decoding does not pile up.
-                            val waits = event.nativeKeyEvent.repeatCount > 0 && !isLoaded
+                            val waits = event.repeatCount > 0 && !isLoaded
                             if (isDown && !waits) step(if (event.key == Key.DirectionLeft) -1 else 1)
                         }
                         else -> return@onKeyEvent false
@@ -347,7 +328,7 @@ fun TvViewer(
         when (mode) {
             Mode.VIEW -> Unit
             Mode.ACTIONS -> ActionRow(
-                Action.entries.filter { (reviewing == null || it != Action.DELETE) && (removesAreas || it != Action.REMOVE_AREA) }, lastAction, { it.isAvailable(ready, ui.dirty, uri) }, { run(it) },
+                Action.entries.filter { (reviewing == null || it != Action.DELETE) && (removesAreas || it != Action.REMOVE_AREA) }, lastAction, { it.isAvailable(ready, ui.dirty, library.canDelete(uri)) }, { run(it) },
             )
             Mode.AREA -> AreaRow(
                 ui.progress,
@@ -375,9 +356,9 @@ fun TvViewer(
     }
 }
 
-private fun Action.isAvailable(ready: Boolean, dirty: Boolean, uri: Uri) = ready && when (this) {
+private fun Action.isAvailable(ready: Boolean, dirty: Boolean, deletable: Boolean) = ready && when (this) {
     Action.SAVE -> dirty
-    Action.DELETE -> isGalleryItem(uri)
+    Action.DELETE -> deletable
     else -> true
 }
 
@@ -466,7 +447,7 @@ private fun AreaRow(progress: Float?, onMove: (Int, Int) -> Unit, onResize: (Int
             } else if (!isDown) {
                 if (!resized) onMove(arrow.first, arrow.second)
                 resized = false
-            } else if (event.nativeKeyEvent.repeatCount > 0) {
+            } else if (event.repeatCount > 0) {
                 resized = true
                 onResize(arrow.first, arrow.second)
             }

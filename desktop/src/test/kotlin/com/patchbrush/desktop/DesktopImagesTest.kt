@@ -8,9 +8,12 @@ import core.document.SizeLimit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -55,5 +58,21 @@ class DesktopImagesTest {
         assertEquals(100, image.document.height)
         val middle = image.document.active.surface.read(IntRect(100, 50, 1, 1))
         assertArrayEquals(byteArrayOf(0x33, 0x66, 0x99.toByte(), -1), middle)
+    }
+
+    @Test
+    fun aDroppedPictureIsWrittenAsAPng() {
+        val dropped = BufferedImage(3, 2, BufferedImage.TYPE_INT_ARGB).apply { setRGB(2, 1, 0xff00ff00.toInt()) }
+        val data = object : Transferable {
+            override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+            override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
+            override fun getTransferData(flavor: DataFlavor): Any = dropped
+        }
+        val file = transferredImage(data, folder.root.resolve("dropped"), "dropped")!!
+        assertTrue(file.name, file.name.startsWith("dropped-") && file.name.endsWith(".png"))
+        val read = ImageIO.read(file)
+        assertEquals(3, read.width)
+        assertEquals(0xff00ff00.toInt(), read.getRGB(2, 1))
+        assertEquals(0, read.getRGB(0, 0))
     }
 }

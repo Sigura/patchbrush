@@ -48,8 +48,10 @@ class ErrorLog(
         all.update { if (cleared) it else (read + it).takeLast(MAX_ERRORS) }
     }
 
-    fun add(message: StringResource, image: String, cause: Throwable, time: Long = currentTimeMillis()) {
-        val entry = LoggedError(time, image.oneLine(), text(message).oneLine(), cause.toString().oneLine())
+    fun add(message: StringResource, image: String, cause: Throwable, time: Long = currentTimeMillis()) = add(message, image, cause.toString(), time)
+
+    fun add(message: StringResource, image: String, cause: String, time: Long = currentTimeMillis()) {
+        val entry = LoggedError(time, image.oneLine(), text(message).oneLine(), cause.oneLine())
         all.update { (it + entry).takeLast(MAX_ERRORS) }
         save()
     }
