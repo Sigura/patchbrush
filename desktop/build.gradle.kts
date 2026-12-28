@@ -161,7 +161,6 @@ compose.desktop {
             licenseFile.set(rootProject.file("LICENSE"))
             linux {
                 debMaintainer = "Sigura@users.noreply.github.com"
-                debPackageVersion = "0.1.0+" + (project.findProperty("gitHash") as? String ?: "dev")
                 menuGroup = "Graphics"
                 appCategory = "graphics"
                 shortcut = true
