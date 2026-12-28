@@ -942,4 +942,18 @@ if $DO_INSTALL; then
     success "APK installed on ${DEVICE_NAME}"
 fi
 
-echo ""
+# Every step exits on failure, so reaching this line means all the steps asked for passed.
+DONE_STEPS=()
+if $DO_LINT; then DONE_STEPS+=("lint passed"); fi
+if $DO_CLEAN; then DONE_STEPS+=("cleaned"); fi
+DONE_STEPS+=("built ${VARIANT} APK")
+if [[ "$VARIANT" == "release" ]]; then
+    case "$SIGN_MODE" in
+        gradle)    if $DEBUG_KEY; then DONE_STEPS+=("signed with the debug key"); else DONE_STEPS+=("signed with keystore.properties"); fi ;;
+        apksigner) DONE_STEPS+=("signed with the shared key and verified") ;;
+        none)      DONE_STEPS+=("left unsigned") ;;
+    esac
+fi
+if $DO_INSTALL; then DONE_STEPS+=("installed on ${DEVICE_NAME}"); fi
+printf -v DONE_LIST '%s, ' "${DONE_STEPS[@]}"
+success "All done: ${DONE_LIST%, }"

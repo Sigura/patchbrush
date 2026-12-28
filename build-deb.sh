@@ -522,6 +522,7 @@ success ".deb built successfully: ${DEB_DST}"
 if $DO_INSTALL; then
     header "Installing ${PKG_NAME} with apt"
     INSTALL_START=$(date +%s)
+    INSTALL_NOTE=""
     # apt needs a path with a slash to treat the argument as a file; --reinstall replaces the same version,
     # --allow-downgrades replaces an older build whose version carried a commit hash (0.1.0+84fdf0d > 0.1.0).
     if ! "${SUDO[@]}" apt-get install -y --reinstall --allow-downgrades "$DEB_DST"; then
@@ -535,6 +536,7 @@ if $DO_INSTALL; then
             warn "The errors come from other packages that dpkg could not configure. To see and retry them:"
             warn "  sudo dpkg --audit"
             warn "  sudo dpkg --configure -a"
+            INSTALL_NOTE=" (apt reported errors in other packages)"
         else
             error "apt install failed."
             fix "Common solutions:
@@ -547,5 +549,11 @@ if $DO_INSTALL; then
     success "${PKG_NAME} ${PKG_VERSION} installed: start it from the applications menu or with ${LAUNCHER#.}"
 fi
 
-echo ""
-
+# Every step exits on failure, so reaching this line means all the steps asked for passed.
+DONE_STEPS=()
+if $DO_CLEAN; then DONE_STEPS+=("cleaned"); fi
+DONE_STEPS+=("built ${VARIANT} .deb" "package checked")
+if $DO_SMOKE; then DONE_STEPS+=("smoke-tested"); fi
+if $DO_INSTALL; then DONE_STEPS+=("installed${INSTALL_NOTE}"); fi
+printf -v DONE_LIST '%s, ' "${DONE_STEPS[@]}"
+success "All done: ${DONE_LIST%, }"
