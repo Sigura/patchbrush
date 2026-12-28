@@ -35,17 +35,19 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.lifecycle.ViewModelProvider
+import com.patchbrush.editor.BackKeys
 import com.patchbrush.editor.DesktopFile
 import com.patchbrush.editor.EditorShell
 import com.patchbrush.editor.EditorTheme
 import com.patchbrush.editor.EditorViewModel
 import com.patchbrush.editor.ErrorLog
 import com.patchbrush.editor.FileLog
+import com.patchbrush.editor.MessageAction
 import com.patchbrush.editor.NeuralInpainter
 import com.patchbrush.editor.PatchMatchInpainter
 import com.patchbrush.editor.PlatformUri
@@ -59,21 +61,23 @@ import com.patchbrush.editor.ViewState
 import com.patchbrush.editor.WindowMemory
 import com.patchbrush.editor.actions
 import com.patchbrush.editor.copyName
-import com.patchbrush.editor.droppedImages
-import com.patchbrush.editor.MessageAction
 import com.patchbrush.editor.crash_last_time
+import com.patchbrush.editor.droppedImages
 import com.patchbrush.editor.editorLayout
 import com.patchbrush.editor.formatTime
 import com.patchbrush.editor.imageMimeTypes
 import com.patchbrush.editor.logWarning
 import com.patchbrush.editor.paste_failed
+import com.patchbrush.tv.ReviewStore
+import com.patchbrush.tv.TvPlatform
+import com.patchbrush.tv.TvScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
@@ -214,7 +218,7 @@ private fun WindowPlace?.toWindowState(first: Boolean) = WindowState(
 )
 
 /** A small picture of `file` that fits in `size` px. */
-private fun thumbnail(file: File, size: Int): ImageBitmap? = try {
+internal fun thumbnail(file: File, size: Int): ImageBitmap? = try {
     Image.makeFromEncoded(file.readBytes()).use { image ->
         val k = minOf(1f, size.toFloat() / maxOf(image.width, image.height))
         val w = maxOf(1, (image.width * k).toInt())
@@ -254,6 +258,11 @@ private class Session {
     val errors = ErrorLog(FileLog(File(dataFolder.apply { mkdirs() }, "error_log.txt")), text = { runBlocking { getString(it) } })
     val recent = RecentFiles(File(stateFolder, "recent_images.txt"))
     val places = WindowPlaces(File(stateFolder, "window.properties"))
+    val library = DesktopLibrary(
+        roots = { listOf(picturesFolder(configFolder.parentFile, File(System.getProperty("user.home")))) },
+        recent = { recent.list() },
+    )
+    val reviews = ReviewStore(PreferenceDataStoreFactory.create { File(stateFolder, "reviews.preferences_pb") })
     /** The first window says that the last run crashed. */
     var crashed = takeCrash(crashFile)?.also { errors.add(Res.string.crash_last_time, "", it) } != null
     var lastPlace = places.load()
@@ -292,6 +301,7 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
     }
     val ui by model.ui.collectAsState()
     var closing by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
     val name = model.canvas.image?.source?.name
     val title = if (name == null) APP_NAME else "${if (ui.dirty) "*" else ""}$name — $APP_NAME"
     val state = remember { session.lastPlace.toWindowState(first = session.windowsOpened++ == 0) }
@@ -342,6 +352,7 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
             openInNewWindow = { chooseFile(window, title)?.let(onNewWindow) },
             // There is no share sheet, and Save as already saves a copy.
             share = null,
+            browse = { browsing = true },
             pasteImage = { paste(model::open) },
             pasteLayer = { paste { model.pasteLayer(it) } },
             dropImage = { event, at ->
@@ -360,9 +371,13 @@ private fun EditorWindow(session: Session, first: File?, onNewWindow: (File) -> 
             recentThumbnail = { uri, size -> withContext(Dispatchers.IO) { thumbnail(uri.file, size) } },
         )
         EditorTheme {
-            Surface(Modifier.fillMaxSize()) {
-                BoxWithConstraints {
-                    EditorShell(ui, model.canvas, model, editorLayout(maxWidth), actions, isShort = maxHeight < 400.dp)
+            if (browsing) {
+                BackKeys { TvScreen(model, ui, actions, session.library, session.reviews, TvPlatform(), onLeave = { browsing = false }) }
+            } else {
+                Surface(Modifier.fillMaxSize()) {
+                    BoxWithConstraints {
+                        EditorShell(ui, model.canvas, model, editorLayout(maxWidth), actions, isShort = maxHeight < 400.dp)
+                    }
                 }
             }
             if (closing) {

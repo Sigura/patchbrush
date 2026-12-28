@@ -1,6 +1,5 @@
 package com.patchbrush.tv
 
-import android.net.Uri
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,16 +11,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.patchbrush.editor.EditorActions
 import com.patchbrush.editor.EditorUiState
 import com.patchbrush.editor.EditorViewModel
+import com.patchbrush.editor.PlatformUri
 import com.patchbrush.editor.SaveStepDialog
 import com.patchbrush.editor.UnsavedDialog
 
@@ -34,12 +34,12 @@ private const val OVERSCAN = 0.05f
  */
 @Composable
 fun TvScreen(
-    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, reviews: ReviewStore,
+    model: EditorViewModel, ui: EditorUiState, actions: EditorActions, library: TvLibrary, reviews: ReviewStore, platform: TvPlatform,
     removesAreas: Boolean = false, onLeave: (() -> Unit)? = null,
 ) {
-    val opened by model.opened.collectAsStateWithLifecycle()
+    val opened by model.opened.collectAsState()
     var folder by rememberSaveable { mutableStateOf<Long?>(null) }
-    var lastViewed by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var lastViewed by rememberSaveable { mutableStateOf<PlatformUri?>(null) }
     var reviewing by rememberSaveable { mutableStateOf<Long?>(null) }
     val before = remember(reviewing) { model.opened.value }
     LaunchedEffect(opened, reviewing) {
@@ -61,7 +61,7 @@ fun TvScreen(
                 val inReview = reviewing
                 if (inReview != null) {
                     TvReview(
-                        model, ui, actions, library, reviews, inReview, safeArea,
+                        model, ui, actions, library, reviews, platform.systemDelete, inReview, safeArea,
                         onClose = {
                             model.close()
                             reviewing = null
@@ -73,7 +73,7 @@ fun TvScreen(
                     )
                 } else if (uri == null || onLeave != null) {
                     TvStart(
-                        library, reviews, folder, lastViewed, safeArea, onFolder = { folder = it },
+                        library, reviews, platform, folder, lastViewed, safeArea, onFolder = { folder = it },
                         onOpen = {
                             model.open(it)
                             onLeave?.invoke()
@@ -81,7 +81,7 @@ fun TvScreen(
                         onReview = { reviewing = it }, onLeave,
                     )
                 } else {
-                    TvViewer(model, ui, actions, library, uri, safeArea, removesAreas = removesAreas) {
+                    TvViewer(model, ui, actions, library, platform.systemDelete, uri, safeArea, removesAreas = removesAreas) {
                         lastViewed = uri
                         model.close()
                     }

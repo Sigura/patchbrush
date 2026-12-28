@@ -45,6 +45,7 @@ import com.patchbrush.tv.TvScreen
 import com.patchbrush.tv.rememberMediaLibrary
 import com.patchbrush.tv.rememberReviewStore
 import com.patchbrush.tv.rememberTvMode
+import com.patchbrush.tv.rememberTvPlatform
 import kotlinx.coroutines.launch
 
 @Composable
@@ -150,9 +151,10 @@ fun EditorScreen(
         },
         exit = onExit,
     )
+    val tvPlatform = rememberTvPlatform(library)
     when {
-        rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, removesAreas)
-        browsing -> TvScreen(model, ui, actions, library, reviews, onLeave = { browsing = false })
+        rememberTvMode() -> TvScreen(model, ui, actions, library, reviews, tvPlatform, removesAreas)
+        browsing -> TvScreen(model, ui, actions, library, reviews, tvPlatform, onLeave = { browsing = false })
         else -> EditorTheme {
             CompositionLocalProvider(LocalPenLayerView provides penLayerView) {
                 EditorShell(ui, model.canvas, model, layout, actions, canvasWindow, currentFold(), isShort = window.height < 400.dp)

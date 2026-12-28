@@ -2,8 +2,6 @@ package com.patchbrush.tv
 
 import android.Manifest
 import android.app.Application
-import android.app.PendingIntent
-import android.graphics.Bitmap
 import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Handler
@@ -14,6 +12,8 @@ import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -45,14 +45,13 @@ import com.patchbrush.editor.Tool
 import com.patchbrush.editor.bitmap
 import com.patchbrush.editor.draw
 import com.patchbrush.editor.file
+import com.patchbrush.editor.isGalleryItem
 import com.patchbrush.editor.saveScreenshot
 import com.patchbrush.editor.testImage
 import com.patchbrush.editor.testModel
 import core.LRect
 import core.inpaint.InpaintOptions
 import core.inpaint.Inpainter
-import java.io.File
-import kotlin.math.pow
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +68,8 @@ import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Resetter
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.InputDeviceBuilder
+import java.io.File
+import kotlin.math.pow
 
 /** Two folders: Camera with images 1 to 5, the newest first, and Trips with 6 to 8. */
 private class FakeLibrary : TvLibrary {
@@ -78,9 +79,9 @@ private class FakeLibrary : TvLibrary {
 
     override suspend fun home() = TvHome(camera + trips, listOf(TvFolder(1, "Camera", camera[0], camera.size), TvFolder(2, "Trips", trips[0], trips.size)))
     override suspend fun images(folder: Long) = if (folder == 1L) camera else trips
-    override suspend fun folderOf(uri: Uri) = listOf(camera, trips).find { all -> all.any { it.uri == uri } } ?: listOf(TvImage(uri, ""))
-    override suspend fun thumbnail(image: TvImage): Bitmap = testImage(160, 90).bitmap
-    override fun deleteRequest(uris: List<Uri>): PendingIntent? = null
+    override suspend fun folderOf(uri: Uri) = listOf(camera, trips).find { all -> all.any { it.uri == uri } } ?: listOf(TvImage(uri, "", id = -1))
+    override suspend fun thumbnail(image: TvImage): ImageBitmap = testImage(160, 90).bitmap.asImageBitmap()
+    override fun canDelete(uri: Uri) = isGalleryItem(uri)
 
     override suspend fun delete(uri: Uri): Boolean {
         deleted += uri
@@ -91,7 +92,7 @@ private class FakeLibrary : TvLibrary {
 
     companion object {
         fun uri(n: Int): Uri = Uri.parse("content://media/external/images/media/$n")
-        fun image(n: Int) = TvImage(uri(n), "photo$n.png")
+        fun image(n: Int) = TvImage(uri(n), "photo$n.png", id = n.toLong())
     }
 }
 
