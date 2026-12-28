@@ -114,4 +114,16 @@ class DesktopStoresTest {
         WindowPlaces(file).save(place.copy(x = null, y = null))
         assertEquals(place.copy(x = null, y = null), WindowPlaces(file).load())
     }
+
+    @Test
+    fun aCrashIsReportedOnceAtTheNextStart() {
+        val pending = folder.root.resolve("data/crash_pending.txt")
+        assertEquals(null, takeCrash(pending))
+        writeCrash(pending, Thread.currentThread(), IllegalStateException("No tiles\nfor this layer"))
+        assertEquals("java.lang.IllegalStateException: No tiles", takeCrash(pending))
+        assertEquals(null, takeCrash(pending))
+        val report = folder.root.resolve("data/last_crash.txt").readText()
+        assertTrue(report, "Thread: ${Thread.currentThread().name}" in report)
+        assertTrue(report, "at com.patchbrush.desktop.DesktopStoresTest.aCrashIsReportedOnceAtTheNextStart" in report)
+    }
 }

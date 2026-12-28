@@ -62,7 +62,7 @@ fun StartScreen(message: Message?, actions: EditorActions, openFocus: FocusReque
         if (message?.action == MessageAction.DETAILS) TextButton(onDetails, Modifier.hand()) { Text(stringResource(Res.string.error_details)) }
         Button(actions.openImage, Modifier.focusRequester(openFocus).hand()) { Label(Icons.Outlined.Image, Res.string.open_image) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(actions.openFile, Modifier.hand()) { Label(Icons.Outlined.FolderOpen, Res.string.open_file) }
+            actions.openFile?.let { OutlinedButton(it, Modifier.hand()) { Label(Icons.Outlined.FolderOpen, Res.string.open_file) } }
             OutlinedButton(actions.pasteImage, Modifier.hand()) { Label(Icons.Outlined.ContentPaste, Res.string.paste) }
         }
         if (recent.isNotEmpty()) {

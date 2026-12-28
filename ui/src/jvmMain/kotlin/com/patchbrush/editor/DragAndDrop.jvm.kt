@@ -12,14 +12,17 @@ import java.awt.dnd.DropTargetDropEvent
 import java.io.File
 import java.net.URI
 
-private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "bmp", "gif")
+/** The MIME type of each file extension the desktop app opens. */
+val imageMimeTypes = mapOf(
+    "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp", "bmp" to "image/bmp", "gif" to "image/gif",
+)
 
 /** The image files among what is dragged, in the order given. */
 @OptIn(ExperimentalComposeUiApi::class)
 fun DragAndDropEvent.droppedImages(): List<DesktopFile> {
     val files = dragData() as? DragData.FilesList ?: return emptyList()
     return files.readFiles().mapNotNull { runCatching { File(URI(it)) }.getOrNull() }
-        .filter { it.extension.lowercase() in IMAGE_EXTENSIONS }
+        .filter { it.extension.lowercase() in imageMimeTypes }
         .map { DesktopFile(it.absolutePath) }
 }
 

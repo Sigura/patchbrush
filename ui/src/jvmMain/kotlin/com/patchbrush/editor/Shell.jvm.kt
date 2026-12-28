@@ -2,6 +2,7 @@ package com.patchbrush.editor
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.flow.Flow
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -31,3 +32,6 @@ actual fun formatTime(millis: Long): String = synchronized(timeFormat) { timeFor
 actual fun appVersion(): String = PlatformUri::class.java.`package`?.implementationVersion ?: "dev"
 
 actual fun Modifier.excludeSystemGestures(): Modifier = this
+
+actual val openByDefaultHelp: List<StringResource>
+    get() = listOf(Res.string.open_by_default_linux_choose, Res.string.open_by_default_linux_always)

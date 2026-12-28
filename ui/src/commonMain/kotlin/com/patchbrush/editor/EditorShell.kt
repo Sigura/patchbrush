@@ -163,6 +163,9 @@ expect fun formatTime(millis: Long): String
 @Composable
 expect fun appVersion(): String
 
+/** How to make the system open photos with this app, one paragraph each. */
+expect val openByDefaultHelp: List<StringResource>
+
 /** Shows the canvas in a window of its own. */
 typealias CanvasWindow = @Composable (canvas: @Composable () -> Unit) -> Unit
 
@@ -371,7 +374,7 @@ private fun EditorTopBar(
                 TipIconButton(Icons.Outlined.MoreVert, stringResource(Res.string.more_options)) { menuOpen = true }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
                     MenuItem(Res.string.save_as, ui.dirty && ready, Shortcut.SAVE_AS) { menuOpen = false; actions.saveAs() }
-                    MenuItem(Res.string.share, canvas.image != null && ready) { menuOpen = false; actions.share() }
+                    actions.share?.let { share -> MenuItem(Res.string.share, canvas.image != null && ready) { menuOpen = false; share() } }
                     actions.sendBack?.let {
                         MenuItem(stringResource(Res.string.send_back, it.app), canvas.image != null && ready) { menuOpen = false; it.send() }
                     }
@@ -385,8 +388,8 @@ private fun EditorTopBar(
                     }
                     HorizontalDivider()
                     MenuItem(Res.string.open_image, true) { menuOpen = false; confirmThen(actions.openImage) }
-                    MenuItem(Res.string.open_file, true) { menuOpen = false; confirmThen(actions.openFile) }
-                    MenuItem(Res.string.browse, true) { menuOpen = false; confirmThen(actions.browse) }
+                    actions.openFile?.let { open -> MenuItem(Res.string.open_file, true) { menuOpen = false; confirmThen(open) } }
+                    actions.browse?.let { browse -> MenuItem(Res.string.browse, true) { menuOpen = false; confirmThen(browse) } }
                     actions.openInNewWindow?.let { open -> MenuItem(Res.string.open_in_new_window, true) { menuOpen = false; open() } }
                     MenuItem(Res.string.open_by_default, true) { menuOpen = false; onOpenByDefault() }
                     MenuItem(Res.string.edit_toolbar, true) { menuOpen = false; onToolbar() }
@@ -921,7 +924,7 @@ private fun OpenByDefaultDialog(onClose: () -> Unit) {
         title = { Text(stringResource(Res.string.open_by_default)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (text in listOf(Res.string.open_by_default_choose, Res.string.open_by_default_clear, Res.string.open_by_default_share)) {
+                for (text in openByDefaultHelp) {
                     // Without a pointer, the focus is what scrolls the text.
                     Text(stringResource(text), Modifier.focusRing().focusable())
                 }

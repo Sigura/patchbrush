@@ -82,6 +82,8 @@
     <string name="open_by_default_choose">Open a photo in a file manager or another app. When Android asks which app to use, choose Patchbrush and then Always.</string>
     <string name="open_by_default_clear">If another app opens at once, go to the Android settings of that app, find its defaults and clear them. Then try again.</string>
     <string name="open_by_default_share">Gallery apps show photos themselves. Use Edit with or Share there and choose Patchbrush. This also works for a screenshot.</string>
+    <string name="open_by_default_linux_choose">In a file manager, right-click a photo and choose Open With, then Patchbrush.</string>
+    <string name="open_by_default_linux_always">To open every photo of that type with Patchbrush, choose Open With Other Application, pick Patchbrush and turn on the option to use it by default. File managers name these steps a little differently.</string>
     <string name="share_failed">The image could not be shared</string>
     <string name="save_out_of_memory">Not enough memory to save this image</string>
     <string name="reduced_title">Opened at a smaller size</string>
@@ -223,6 +225,7 @@
     <string name="crash_copy">Copy details</string>
     <string name="crash_copied">Copied</string>
     <string name="crash_no_report">No details of the crash were saved.</string>
+    <string name="crash_last_time">Patchbrush closed after an error last time. Your unsaved changes come back when you open the image again.</string>
     <string name="about">About Patchbrush</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_licence">Patchbrush is free software: you can share it and change it under the GNU General Public License, version 3 or any later version. It comes with no warranty.</string>

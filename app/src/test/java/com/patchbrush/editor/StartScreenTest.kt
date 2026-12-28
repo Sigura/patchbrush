@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -28,7 +29,7 @@ class StartScreenTest {
 
     private val opened = mutableListOf<String>()
 
-    private fun show(recent: List<RecentImage>) {
+    private fun show(recent: List<RecentImage>, openFile: (() -> Unit)? = { opened += "files" }) {
         val model = testModel()
         rule.setContent {
             EditorTheme {
@@ -37,7 +38,7 @@ class StartScreenTest {
                         EditorUiState(), model.canvas, model, EditorLayout.COMPACT,
                         EditorActions(
                             openImage = { opened += "picker" },
-                            openFile = { opened += "files" },
+                            openFile = openFile,
                             pasteImage = { opened += "clipboard" },
                             recentImages = { recent },
                             openRecent = { opened += it.toString() },
@@ -58,6 +59,18 @@ class StartScreenTest {
         rule.onNodeWithText("Recent").assertExists()
         rule.onNodeWithText("wire.png").performClick()
         assertEquals(listOf("picker", "files", "clipboard", "content://test/2"), opened)
+    }
+
+    @Test
+    fun whereFilesWouldOpenTheSameDialogThereIsOneOpenButtonAndNoShareOrBrowse() {
+        show(emptyList(), openFile = null)
+        rule.onNodeWithText("Open image").assertExists()
+        rule.onNodeWithText("Open from Files").assertDoesNotExist()
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("Gestures and shortcuts").assertExists()
+        rule.onNodeWithText("Open from Files").assertDoesNotExist()
+        rule.onNodeWithText("Browse and review folders").assertDoesNotExist()
+        rule.onNodeWithText("Share").assertDoesNotExist()
     }
 
     @Test
