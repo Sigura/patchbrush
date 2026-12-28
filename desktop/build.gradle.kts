@@ -148,6 +148,10 @@ compose.desktop {
     application {
         mainClass = "com.patchbrush.desktop.MainKt"
 
+        buildTypes.release.proguard {
+            configurationFiles.from(project.file("proguard-rules.pro"))
+        }
+
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
             packageName = "patchbrush"
