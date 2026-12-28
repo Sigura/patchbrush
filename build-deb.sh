@@ -524,15 +524,28 @@ success ".deb built successfully: ${DEB_DST}"
 # =============================================================================
 if $DO_INSTALL; then
     header "Installing ${PKG_NAME} with apt"
+    INSTALL_START=$(date +%s)
     # apt needs a path with a slash to treat the argument as a file; --reinstall replaces the same version.
-    "${SUDO[@]}" apt-get install -y --reinstall "$DEB_DST" || {
-        error "apt install failed."
-        fix "Common solutions:
+    if ! "${SUDO[@]}" apt-get install -y --reinstall "$DEB_DST"; then
+        # apt also fails when another package can't be configured (e.g. a DKMS module of a new kernel).
+        # A failed reinstall of the same version leaves the old copy "installed", so the file list
+        # dpkg writes on unpack must be newer than this step too.
+        PKG_LIST="/var/lib/dpkg/info/${PKG_NAME}.list"
+        if [[ "$(dpkg-query -W -f='${Status} ${Version}' "$PKG_NAME")" == "install ok installed ${PKG_VERSION}" \
+              && -f "$PKG_LIST" && "$(stat -c %Y "$PKG_LIST")" -ge "$INSTALL_START" ]]; then
+            warn "apt reported errors, but ${PKG_NAME} ${PKG_VERSION} is installed."
+            warn "The errors come from other packages that dpkg could not configure. To see and retry them:"
+            warn "  sudo dpkg --audit"
+            warn "  sudo dpkg --configure -a"
+        else
+            error "apt install failed."
+            fix "Common solutions:
            • Unmet dependencies → the package was built on a newer distribution than this one;
                rebuild it here, or on the oldest release you support
            • Inspect the package:  dpkg-deb --info ${DEB_DST}"
-        exit 1
-    }
+            exit 1
+        fi
+    fi
     success "${PKG_NAME} ${PKG_VERSION} installed: start it from the applications menu or with ${LAUNCHER#.}"
 fi
 
