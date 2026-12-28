@@ -915,7 +915,8 @@ if $DO_INSTALL; then
     fi
 
     # Check if device is connected
-    DEVICES=$("$ADB" devices | tail -n +2 | grep -v '^$' | wc -l)
+    # grep -c prints 0 but exits 1 when nothing matches, which would end the script here under set -e.
+    DEVICES=$("$ADB" devices | tail -n +2 | grep -c . || true)
     if [[ "$DEVICES" -eq 0 ]]; then
         error "No Android device/emulator connected."
         fix "Connect a device via USB or start an emulator:
@@ -926,7 +927,7 @@ if $DO_INSTALL; then
         exit 1
     fi
 
-    DEVICE_NAME=$("$ADB" devices | tail -n +2 | grep -v '^$' | head -1 | awk '{print $1}')
+    DEVICE_NAME=$("$ADB" devices | tail -n +2 | awk 'NF && !n++ { print $1 }')
 
     info "Installing on ${DEVICE_NAME}..."
     "$ADB" install -r "$APK_DST" || {
