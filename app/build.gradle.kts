@@ -37,8 +37,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Without keystore.properties the release APK is signed with the debug key so it still installs.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Without keystore.properties the release APK comes out unsigned and build-apk.sh signs it with apksigner.
+            signingConfig = signingConfigs.findByName("release")
+                ?: if (project.findProperty("patchbrush.debugKey") == "true") signingConfigs.getByName("debug") else null
         }
     }
 

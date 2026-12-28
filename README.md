@@ -39,7 +39,7 @@ You need JDK 17 or newer (JDK 21 for the app tests) and an Android SDK with plat
 
 ```bash
 ./build-apk.sh                       # debug APK in release/patchbrush-debug.apk
-./build-apk.sh --variant release     # minified APK, signed with the key in keystore.properties, else the debug key
+./build-apk.sh --variant release     # minified APK, signed with keystore.properties or the shared key (see --help)
 ./build-apk.sh --help                # all options
 ```
 

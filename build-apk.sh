@@ -11,6 +11,7 @@ set -euo pipefail
 #   --variant <type>    Build variant: debug (default) or release
 #   --clean             Run ./gradlew clean before building
 #   --install           Install APK via adb after successful build
+#   --debug-key         Release only: sign with the debug key (-Ppatchbrush.debugKey=true)
 #   --lint              Run Android lint checks before building
 #   --no-color          Disable colored output (for CI)
 #   --ci                CI mode: --no-color + strict + non-interactive
@@ -26,6 +27,18 @@ set -euo pipefail
 #
 #   When prerequisites are missing, the script prints platform-specific fix
 #   commands (apt/brew/sdkmanager) and exits with a clear error message.
+#
+# Release signing, first match wins:
+#   1. --debug-key: Gradle signs with the debug key.
+#   2. keystore.properties in the project root: Gradle signs with that key.
+#   3. The shared release key: unless PAGEPATCH_KEYSTORE is already set, the
+#      script sources ~/.android-signing/shared/signing.env if it exists
+#      (another file: PATCHBRUSH_SIGNING_ENV=/path/signing.env). It must export
+#      PAGEPATCH_KEYSTORE (path), PAGEPATCH_KEY_ALIAS and PAGEPATCH_KEYSTORE_PASS.
+#      app-release-unsigned.apk is signed with apksigner from the newest
+#      numbered build-tools folder, then checked with apksigner verify.
+#   4. None of these: release/patchbrush-release-unsigned.apk with a warning;
+#      --install is refused before the build starts.
 #
 # Examples:
 #   ./build-apk.sh                                  # debug build
@@ -45,6 +58,7 @@ APP_PKG="com.patchbrush"
 APK_NAME="patchbrush"
 DO_CLEAN=false
 DO_INSTALL=false
+DEBUG_KEY=false
 DO_LINT=false
 USE_COLOR=true
 CI_MODE=false
@@ -63,6 +77,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --install)
             DO_INSTALL=true
+            shift
+            ;;
+        --debug-key)
+            DEBUG_KEY=true
             shift
             ;;
         --lint)
@@ -92,7 +110,7 @@ done
 
 # ── Help ─────────────────────────────────────────────────────────────────────
 if $SHOW_HELP; then
-    head -36 "$0" | sed -n '/^# =/,/^# ==/p' | sed 's/^# \?//' | head -n -1
+    sed -n '1,/^# =/d; /^# =/q; s/^# \?//p' "$0"
     exit 0
 fi
 
@@ -685,6 +703,67 @@ GRADLE_FLAGS=(--warning-mode=all --build-cache)
 if $CI_MODE; then GRADLE_FLAGS+=(--no-daemon); fi
 
 # =============================================================================
+# RELEASE SIGNING
+# =============================================================================
+# gradle: the APK comes out signed; apksigner: this script signs it; none: unsigned.
+SIGN_MODE="gradle"
+GRADLE_PROPS=()
+if [[ "$VARIANT" == "release" ]]; then
+    header "Release signing"
+    if $DEBUG_KEY; then
+        GRADLE_PROPS+=(-Ppatchbrush.debugKey=true)
+        info "Signing with the debug key (--debug-key)"
+    elif [[ -f keystore.properties ]]; then
+        info "Signing with the key in keystore.properties"
+    else
+        if [[ -z "${PAGEPATCH_KEYSTORE:-}" ]]; then
+            SIGNING_ENV="${PATCHBRUSH_SIGNING_ENV:-$HOME/.android-signing/shared/signing.env}"
+            if [[ -f "$SIGNING_ENV" ]]; then
+                info "Loading signing settings from ${SIGNING_ENV}"
+                # shellcheck source=/dev/null
+                source "$SIGNING_ENV"
+            elif [[ -n "${PATCHBRUSH_SIGNING_ENV:-}" ]]; then
+                error "PATCHBRUSH_SIGNING_ENV points to a missing file: ${PATCHBRUSH_SIGNING_ENV}"
+                exit 1
+            fi
+        fi
+        if [[ -n "${PAGEPATCH_KEYSTORE:-}" ]]; then
+            if [[ -z "${PAGEPATCH_KEY_ALIAS:-}" || -z "${PAGEPATCH_KEYSTORE_PASS:-}" ]]; then
+                error "PAGEPATCH_KEYSTORE is set, but PAGEPATCH_KEY_ALIAS or PAGEPATCH_KEYSTORE_PASS is empty."
+                exit 1
+            fi
+            if [[ ! -f "$PAGEPATCH_KEYSTORE" ]]; then
+                error "Keystore not found: ${PAGEPATCH_KEYSTORE} (PAGEPATCH_KEYSTORE)"
+                exit 1
+            fi
+            # apksigner reads the password from the environment (env:NAME), never from its arguments.
+            export PAGEPATCH_KEYSTORE_PASS
+            APKSIGNER=""
+            for bt in $(ls -d "${SDK_DIR}"/build-tools/[0-9]*/ 2>/dev/null | sort -V -r); do
+                if [[ -x "${bt}apksigner" ]]; then APKSIGNER="${bt}apksigner"; break; fi
+            done
+            if [[ -z "$APKSIGNER" ]]; then
+                error "apksigner not found in ${SDK_DIR}/build-tools/<version>/."
+                fix "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager \"build-tools;${REQUIRED_BUILD_TOOLS}\""
+                exit 1
+            fi
+            SIGN_MODE="apksigner"
+            info "Signing with ${PAGEPATCH_KEYSTORE} (alias ${PAGEPATCH_KEY_ALIAS}) via ${APKSIGNER}"
+        else
+            SIGN_MODE="none"
+            warn "No release key: no keystore.properties, PAGEPATCH_KEYSTORE or signing.env."
+            warn "The APK will be unsigned and cannot be installed."
+            if $DO_INSTALL; then
+                error "--install needs a signed APK. Provide the shared key, keystore.properties or --debug-key."
+                exit 1
+            fi
+        fi
+    fi
+elif $DEBUG_KEY; then
+    warn "--debug-key only affects release builds; debug builds always use the debug key."
+fi
+
+# =============================================================================
 # OPTIONAL: LINT
 # =============================================================================
 if $DO_LINT; then
@@ -726,6 +805,7 @@ info "Git hash: ${GIT_HASH}"
 
 ./gradlew "$GRADLE_TASK" \
     -PgitHash="$GIT_HASH" \
+    ${GRADLE_PROPS[@]+"${GRADLE_PROPS[@]}"} \
     "${GRADLE_FLAGS[@]}" \
     || {
         error "Gradle build failed."
@@ -748,6 +828,7 @@ BUILD_DURATION=$((SECONDS - BUILD_START))
 # =============================================================================
 APK_DIR="app/build/outputs/apk/${VARIANT}"
 APK_SRC="${APK_DIR}/app-${VARIANT}.apk"
+if [[ "$SIGN_MODE" != "gradle" ]]; then APK_SRC="${APK_DIR}/app-${VARIANT}-unsigned.apk"; fi
 APK_DST="./${APK_NAME}-${VARIANT}.apk"
 
 if [[ ! -f "$APK_SRC" ]]; then
@@ -760,8 +841,35 @@ fi
 # ── Copy the finished APK into ./release ────────────────────────────────────
 RELEASE_DIR="./release"
 mkdir -p "$RELEASE_DIR"
-cp "$APK_SRC" "${RELEASE_DIR}/${APK_NAME}-${VARIANT}.apk"
 APK_DST="${RELEASE_DIR}/${APK_NAME}-${VARIANT}.apk"
+UNSIGNED_DST="${RELEASE_DIR}/${APK_NAME}-${VARIANT}-unsigned.apk"
+case "$SIGN_MODE" in
+    gradle)
+        cp "$APK_SRC" "$APK_DST"
+        ;;
+    apksigner)
+        header "Signing APK"
+        "$APKSIGNER" sign \
+            --ks "$PAGEPATCH_KEYSTORE" \
+            --ks-key-alias "$PAGEPATCH_KEY_ALIAS" \
+            --ks-pass env:PAGEPATCH_KEYSTORE_PASS \
+            --key-pass env:PAGEPATCH_KEYSTORE_PASS \
+            --out "$APK_DST" \
+            "$APK_SRC"
+        "$APKSIGNER" verify --print-certs "$APK_DST"
+        info "Signature verified"
+        ;;
+    none)
+        APK_DST="$UNSIGNED_DST"
+        cp "$APK_SRC" "$APK_DST"
+        ;;
+esac
+# Leave only the APK of this build, so a stale signed or unsigned one is not mistaken for it.
+if [[ "$APK_DST" == "$UNSIGNED_DST" ]]; then
+    rm -f "${RELEASE_DIR}/${APK_NAME}-${VARIANT}.apk"
+else
+    rm -f "$UNSIGNED_DST"
+fi
 info "APK ready: ${APK_DST}"
 
 # ── Build summary ───────────────────────────────────────────────────────────
@@ -780,6 +888,9 @@ echo "  Variant:      ${VARIANT}"
 echo ""
 
 success "APK built successfully: ${APK_DST}"
+if [[ "$SIGN_MODE" == "none" ]]; then
+    warn "This APK is unsigned. Sign it or rebuild with the shared key, keystore.properties or --debug-key."
+fi
 
 # =============================================================================
 # OPTIONAL: INSTALL
