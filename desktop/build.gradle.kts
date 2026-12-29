@@ -7,7 +7,9 @@ import java.awt.geom.Rectangle2D
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
 import java.net.URI
+import java.net.URLClassLoader
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 import javax.imageio.ImageIO
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -144,18 +146,23 @@ tasks.test {
     System.getProperty("screenshotDir")?.let { systemProperty("screenshotDir", it) }
 }
 
+// Some jpackage versions add a Debian revision (0.1.0-1), which dpkg sorts above 0.1.0: the package below is rebuilt with this one.
+val debVersion = "0.1.0"
+
 compose.desktop {
     application {
         mainClass = "com.patchbrush.desktop.MainKt"
 
         buildTypes.release.proguard {
             configurationFiles.from(project.file("proguard-rules.pro"))
+            // Optimisation wrote classes the JVM rejected the first time they were used (okio's JvmSystemFileSystem).
+            optimize = false
         }
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
             packageName = "patchbrush"
-            packageVersion = "0.1.0"
+            packageVersion = debVersion
             description = "Raster image editor"
             vendor = "Sigura"
             licenseFile.set(rootProject.file("LICENSE"))
@@ -181,6 +188,7 @@ compose.desktop {
 // Compose gives jpackage no way to replace the entry: the package is unpacked and built again with it fixed.
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     val output = destinationDir
+    val version = debVersion
     doLast {
         fun run(vararg command: String) {
             if (ProcessBuilder(*command).inheritIO().start().waitFor() != 0) throw GradleException("${command.joinToString(" ")} failed")
@@ -198,8 +206,45 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
                     }
                 },
             )
-            run("dpkg-deb", "--root-owner-group", "--build", tree.path, deb.path)
+            val control = tree.resolve("DEBIAN/control")
+            val fields = control.readLines().map { if (it.startsWith("Version:")) "Version: $version" else it }
+            control.writeText(fields.joinToString("\n", postfix = "\n"))
+            fun field(name: String) = fields.single { it.startsWith("$name:") }.substringAfter(':').trim()
+            deb.delete()
+            run("dpkg-deb", "--root-owner-group", "--build", tree.path, deb.resolveSibling("${field("Package")}_${version}_${field("Architecture")}.deb").path)
             tree.deleteRecursively()
         }
+    }
+}
+
+// Classes ProGuard wrote wrong fail only when they are first used, often on a screen a smoke test never opens.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask>().configureEach {
+    val output = destinationDir
+    doLast {
+        val jars = output.get().asFile.walk().filter { it.extension == "jar" }.toList()
+        val rejected = mutableListOf<String>()
+        var unresolved = 0
+        URLClassLoader(jars.map { it.toURI().toURL() }.toTypedArray(), ClassLoader.getPlatformClassLoader()).use { loader ->
+            for (jar in jars) ZipFile(jar).use { zip ->
+                for (entry in zip.entries()) {
+                    if (!entry.name.endsWith(".class") || entry.name.startsWith("META-INF/") || entry.name.endsWith("module-info.class")) continue
+                    val name = entry.name.removeSuffix(".class").replace('/', '.')
+                    try {
+                        // Listing the methods links the class, which runs the verifier; its static initialiser does not run.
+                        Class.forName(name, false, loader).declaredMethods
+                    } catch (e: VerifyError) {
+                        rejected += "$name: $e"
+                    } catch (e: ClassFormatError) {
+                        rejected += "$name: $e"
+                    } catch (e: LinkageError) {
+                        // Code for optional libraries that are not in the app, which the app never reaches.
+                        logger.info("Not linked: $name: $e")
+                        unresolved++
+                    }
+                }
+            }
+        }
+        if (rejected.isNotEmpty()) throw GradleException("The JVM rejects ${rejected.size} classes ProGuard wrote:\n" + rejected.joinToString("\n"))
+        logger.lifecycle("Checked the classes in ${jars.size} jars; $unresolved refer to classes that are not in them (--info lists them)")
     }
 }

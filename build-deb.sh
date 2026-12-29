@@ -416,6 +416,7 @@ PKG_INSTALLED_KB="$(dpkg-deb -f "$DEB_SRC" Installed-Size)"
 PKG_DEPENDS="$(dpkg-deb -f "$DEB_SRC" Depends)"
 PKG_MAINTAINER="$(dpkg-deb -f "$DEB_SRC" Maintainer)"
 PKG_FILES="$(dpkg-deb --contents "$DEB_SRC" | awk '{ print $6 }')"
+EXPECTED_VERSION="$(sed -n 's/^val debVersion = "\(.*\)"$/\1/p' "$MODULE_BUILD_FILE")"
 
 CHECK_FAILED=false
 check_pkg() {
@@ -430,6 +431,7 @@ LAUNCHER="$(grep -E '^\./opt/[^/]+/bin/[^/]+$' <<<"$PKG_FILES" | head -1 || true
 DESKTOP_ENTRY="$(grep -E '\.desktop$' <<<"$PKG_FILES" | head -1 || true)"
 
 check_pkg "Package name and version are set (${PKG_NAME} ${PKG_VERSION})" '[[ -n "$PKG_NAME" && -n "$PKG_VERSION" ]]'
+check_pkg "Version is debVersion in ${MODULE_BUILD_FILE} (${EXPECTED_VERSION:-not found})" '[[ "$PKG_VERSION" == "$EXPECTED_VERSION" ]]'
 check_pkg "Architecture matches this machine (${PKG_ARCH})" '[[ "$PKG_ARCH" == "$DEB_ARCH" ]]'
 check_pkg "Launcher is in the package (${LAUNCHER#.})" '[[ -n "$LAUNCHER" ]]'
 check_pkg "Menu entry is in the package (${DESKTOP_ENTRY#.})" '[[ -n "$DESKTOP_ENTRY" ]]'
@@ -525,7 +527,9 @@ if $DO_INSTALL; then
     INSTALL_NOTE=""
     # apt needs a path with a slash to treat the argument as a file; --reinstall replaces the same version,
     # --allow-downgrades replaces an older build whose version carried a commit hash (0.1.0+84fdf0d > 0.1.0).
-    if ! "${SUDO[@]}" apt-get install -y --reinstall --allow-downgrades "$DEB_DST"; then
+    APT_LOG="${RELEASE_DIR}/apt-install.log"
+    # pipefail keeps apt's exit code; the copy in APT_LOG is read below when it fails.
+    if ! "${SUDO[@]}" apt-get install -y --reinstall --allow-downgrades "$DEB_DST" 2>&1 | tee "$APT_LOG"; then
         # apt also fails when another package can't be configured (e.g. a DKMS module of a new kernel).
         # A failed reinstall of the same version leaves the old copy "installed", so the file list
         # dpkg writes on unpack must be newer than this step too.
@@ -538,7 +542,12 @@ if $DO_INSTALL; then
             warn "  sudo dpkg --configure -a"
             INSTALL_NOTE=" (apt reported errors in other packages)"
         else
-            error "apt install failed."
+            error "apt install failed. Its errors and dpkg's:"
+            # dpkg gives the reason in the indented lines below its "dpkg: error processing ..." line.
+            grep -E -A2 '^(E:|dpkg(-deb)?: |Errors were encountered)' "$APT_LOG" | sed 's/^/    /' || echo "    (none)"
+            info "apt's whole output: ${APT_LOG}"
+            PKG_STATE="$(dpkg-query -W -f='${Status} ${Version}' "$PKG_NAME" 2>/dev/null)" || PKG_STATE="not installed"
+            error "State of ${PKG_NAME}: ${PKG_STATE}"
             fix "Common solutions:
            • Unmet dependencies → the package was built on a newer distribution than this one;
                rebuild it here, or on the oldest release you support
