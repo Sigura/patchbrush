@@ -107,6 +107,7 @@ class EditorViewModel(
     /** Of the image that is open. */
     private var recovery: UnsavedWork? = null
     private var fillJob: Job? = null
+    private var patchRepeats = 0
     private var selectJob: Job? = null
     private var areaJob: Job? = null
     private val selecting = SupervisorJob(viewModelScope.coroutineContext[Job])
@@ -998,7 +999,21 @@ class EditorViewModel(
     private fun fillMask(dropOnFailure: HealStroke?) {
         val strokes = canvas.mask.map { Stroke(it.points.toList(), it.diameter, it.shares?.toList()) }
         startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }, strength = ui.value.settings.healStrength.toDouble()) { applied ->
-            if (applied) canvas.mask.clear() else canvas.mask.remove(dropOnFailure)
+            if (applied) {
+                canvas.mask.clear()
+                canvas.lastPatch = strokes
+                patchRepeats = 0
+            } else {
+                canvas.mask.remove(dropOnFailure)
+            }
+        }
+    }
+
+    /** Fills the place of the last Heal fill again. Another seed, because the same one would give the same pixels. */
+    fun repeatPatch() {
+        val strokes = canvas.lastPatch ?: return
+        startFill({ image, box, margin -> image.regionsOf(strokes, box, margin) }, InpaintOptions().seed + patchRepeats + 1, ui.value.settings.healStrength.toDouble()) { applied ->
+            if (applied) patchRepeats++
         }
     }
 

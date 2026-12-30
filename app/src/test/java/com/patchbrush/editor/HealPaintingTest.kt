@@ -63,7 +63,7 @@ class HealPaintingTest {
                 Box(Modifier.requiredSize(window).testTag("window")) {
                     EditorShell(ui, canvas, model, layout, EditorActions(
                         changeSettings = model::changeSettings, undo = model::undo, cancelFill = model::cancelFill,
-                        applyMask = model::applyMask, clearMask = model::clearMask,
+                        applyMask = model::applyMask, clearMask = model::clearMask, repeatPatch = model::repeatPatch,
                         fillSelection = model::fillSelection, deselect = model::deselect, messageShown = model::messageShown,
                     ))
                 }
@@ -274,6 +274,31 @@ class HealPaintingTest {
         node().performTouchInput { down(at(50.0, 50.0)); up() }
         rule.onNodeWithText("Clear").performClick()
         assertTrue(canvas.mask.isEmpty())
+    }
+
+    @Test
+    fun repeatFillsThePlaceOfTheLastHealAgainAsOneMoreUndoStep() {
+        useRealFill()
+        val image = markedImage()
+        show(image = image)
+        setBrush(70f)
+        rule.onNodeWithContentDescription("Repeat").assertDoesNotExist()
+        node().performTouchInput { down(at(190.0, 160.0)); moveTo(at(210.0, 160.0)); up() }
+        waitUntil { model.ui.value.canUndo && !model.ui.value.busy }
+        val hole = inpainter.hole
+        val seed = inpainter.opts.seed
+        val afterFirst = image.pixels()
+        rule.onNodeWithText("Repeat").assertDoesNotExist()
+
+        rule.onNodeWithContentDescription("Repeat").performClick()
+        waitUntil { inpainter.calls == 2 && !model.ui.value.busy }
+        assertArrayEquals("the same place", hole, inpainter.hole)
+        assertTrue("another seed", inpainter.opts.seed != seed)
+
+        rule.onNodeWithText("Undo").performClick()
+        waitUntil { !model.ui.value.busy }
+        assertArrayEquals("one undo takes only the repeat back", afterFirst, image.pixels())
+        assertTrue(model.ui.value.dirty)
     }
 
     @Test

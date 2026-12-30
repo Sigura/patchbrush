@@ -261,6 +261,9 @@ class CanvasState {
 
     /** Finished strokes that wait for a fill or are being filled. */
     val mask = mutableStateListOf<HealStroke>()
+
+    /** The strokes of the last Heal fill, for filling the same place again. */
+    var lastPatch by mutableStateOf<List<Stroke>?>(null)
     var selection by mutableStateOf<Selection?>(null)
 
     /** The selection shape being drawn. */
@@ -349,6 +352,7 @@ class CanvasState {
         revision++
         stroke = null
         mask.clear()
+        lastPatch = null
         selection = null
         dragged = null
         cloneSource = null
@@ -381,6 +385,7 @@ class CanvasState {
         if (now == geometry) return
         geometry = now
         mask.clear()
+        lastPatch = null
         selection = null
         cloneSource = null
         cloneSet = null
