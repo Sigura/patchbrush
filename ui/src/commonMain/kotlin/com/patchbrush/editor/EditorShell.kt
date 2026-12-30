@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
@@ -752,13 +753,17 @@ private fun OptionsStrip(ui: EditorUiState, canvas: CanvasState, actions: Editor
                     }
                     if (ui.tool != Tool.EYEDROPPER) TipIconButton(Icons.Outlined.Colorize, stringResource(Res.string.pick_color), onClick = actions.startColorPick)
                 }
+                // Here and not with Apply, so the canvas does not shrink after the first fill.
+                if (ui.tool == Tool.HEAL && canvas.lastPatch != null) {
+                    TipIconButton(Icons.Outlined.Replay, stringResource(Res.string.patch_repeat), enabled = !ui.busy, onClick = actions.repeatPatch)
+                }
                 TipIconButton(Icons.Outlined.Layers, stringResource(Res.string.layers), onClick = onLayers)
                 if (!alwaysOpen) {
                     val icon = if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess
                     TipIconButton(icon, stringResource(if (open) Res.string.hide_options else Res.string.show_options)) { open = !open }
                 }
             }
-            ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp))
+            ToolButtons(ui, canvas, actions, Modifier.padding(horizontal = 16.dp), withRepeat = false)
             if (open || alwaysOpen) {
                 ToolOptions(
                     ui.tool, ui.settings, canvas, actions.changeSettings,

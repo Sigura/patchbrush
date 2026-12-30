@@ -178,13 +178,19 @@ fun ToolOptions(tool: Tool, s: ToolSettings, canvas: CanvasState, onChange: (Too
 /** Buttons that act on what is painted or selected. They stay visible while the options are closed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier = Modifier) {
+/** `withRepeat` is false where the bar above already has Repeat. */
+fun ToolButtons(ui: EditorUiState, canvas: CanvasState, actions: EditorActions, modifier: Modifier = Modifier, withRepeat: Boolean = true) {
     val maskPresent = canvas.mask.isNotEmpty()
     when (ui.tool) {
-        Tool.HEAL -> if (!ui.settings.autoApply || maskPresent && !ui.busy) {
-            FlowRow(modifier) {
-                ActionButton(Res.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
-                ActionButton(Res.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
+        Tool.HEAL -> {
+            val masking = !ui.settings.autoApply || maskPresent && !ui.busy
+            val repeats = withRepeat && canvas.lastPatch != null
+            if (masking || repeats) FlowRow(modifier) {
+                if (masking) {
+                    ActionButton(Res.string.mask_apply, maskPresent && !ui.busy, actions.applyMask)
+                    ActionButton(Res.string.mask_clear, maskPresent && !ui.busy, actions.clearMask)
+                }
+                if (repeats) ActionButton(Res.string.patch_repeat, !ui.busy, actions.repeatPatch)
             }
         }
         Tool.CROP -> canvas.image?.document?.let { document ->
